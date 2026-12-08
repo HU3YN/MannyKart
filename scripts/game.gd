@@ -1,0 +1,801 @@
+extends Node
+## Global game state, settings, input map, audio and scene switching.
+## Autoloaded as "Game".
+
+const CHARACTERS: Array[Dictionary] = [
+	{"name": "Pip",   "body": Color("7be0b5"), "kart": Color("ff8a2a"), "accent": Color("2b2d42"), "trait": "antenna", "weight": "light"},
+	{"name": "Mango", "body": Color("ffa94d"), "kart": Color("1fb5a8"), "accent": Color("fff3b0"), "trait": "ears",    "weight": "medium"},
+	{"name": "Juno",  "body": Color("c3a6ff"), "kart": Color("ffd23f"), "accent": Color("3d2c8d"), "trait": "bun",     "weight": "light"},
+	{"name": "Bolt",  "body": Color("ffe14d"), "kart": Color("2f6bff"), "accent": Color("ffffff"), "trait": "spikes",  "weight": "medium"},
+	{"name": "Kiki",  "body": Color("ff8fc7"), "kart": Color("f4f1ff"), "accent": Color("ff3d8b"), "trait": "twin",    "weight": "light"},
+	{"name": "Ozzy",  "body": Color("5ab0ff"), "kart": Color("e63946"), "accent": Color("f1faee"), "trait": "horns",   "weight": "heavy"},
+	{"name": "Fern",  "body": Color("9be15d"), "kart": Color("8e44ff"), "accent": Color("fdfd96"), "trait": "sprout",  "weight": "medium"},
+	{"name": "Rook",  "body": Color("8d99ae"), "kart": Color("b6ff3b"), "accent": Color("1b1b1b"), "trait": "goggles", "weight": "heavy"},
+]
+
+const WEIGHT_STATS := {
+	"light":  {"accel": 1.12, "top": 0.975, "weight": 0.8},
+	"medium": {"accel": 1.0,  "top": 1.0,   "weight": 1.0},
+	"heavy":  {"accel": 0.9,  "top": 1.025, "weight": 1.3},
+}
+
+const SPEED_CLASSES := [
+	{"name": "Chill", "top": 23.0, "ai": 0.90},
+	{"name": "Fast",  "top": 28.0, "ai": 0.96},
+	{"name": "Wild",  "top": 33.0, "ai": 1.0},
+]
+
+const GRAPHICS_NAMES := ["Low", "High", "Ultra"]
+
+const TRACK_NAMES := ["Sunset Lagoon", "Redrock Canyon", "Frostpeak Pass", "Starlight Causeway"]
+
+## Kart bodies the player can pick; the id matches a weight class and KartModel chassis.
+const CHASSIS := [{"id": "light", "name": "Buggy"}, {"id": "medium", "name": "Classic"}, {"id": "heavy", "name": "Muscle"}]
+## Small stat nudge for driving a body other than the racer's own.
+const CHASSIS_MOD := {
+	"light": {"accel": 0.05, "top": -0.01, "weight": -0.12},
+	"medium": {"accel": 0.0, "top": 0.0, "weight": 0.0},
+	"heavy": {"accel": -0.04, "top": 0.01, "weight": 0.15},
+}
+const PAINTS := [Color("e63946"), Color("ff8a2a"), Color("ffd23f"), Color("8ee04a"), Color("1fb5a8"),
+	Color("2f6bff"), Color("8e44ff"), Color("ff6fb5"), Color("f4f1ff"), Color("2b2d42")]
+const PAINT_NAMES := ["Cherry", "Tangerine", "Sunny", "Lime", "Teal", "Sky Blue", "Grape", "Bubblegum", "Snow", "Midnight"]
+const CUP_POINTS := [15, 12, 10, 8, 6, 4, 2, 1]
+const MODE_NAMES := {"gp": "Grand Prix", "single": "Single Race", "time_trial": "Time Trial"}
+
+var track_index := 0
+var player_character := 0
+var speed_class := 1
+var laps := 3
+var graphics := 1
+var show_fps := false
+const SETTINGS_VERSION := 3  # bump to reset old heavy video settings
+var music_volume := 0.7
+var sfx_volume := 0.9
+var fullscreen := false
+var kart_chassis := ""   # "" = the racer's own body
+var kart_paint := -1     # index into PAINTS, -1 = the racer's own colour
+
+# Game mode and Grand Prix state
+var mode := "single"     # "single", "gp" or "time_trial"
+var cup_race := 0        # 0-based race number in the cup
+var cup_points: Array = []
+var cup_prev: Array = []
+var cup_last: Array = []
+var cup_applied := false
+var menu_screen := ""    # screen the menu opens on ("" = title)
+var menu_shots_dir := ""
+var _fx_layer: CanvasLayer
+var _fx: MenuTransition
+
+# Test / screenshot automation (command line: -- --autotest  or  -- --shots=DIR)
+var autotest := false
+var perf := false
+var perf_quick := false
+var shots_dir := ""
+var title_shot := false
+
+var last_results: Array = []
+
+var _sfx: Dictionary = {}
+var _sfx_players: Array[AudioStreamPlayer] = []
+var _sfx_last: Dictionary = {}   # sfx name -> msec it last started (stops identical double hits)
+var _music: AudioStreamPlayer      # the track playing now
+var _music_old: AudioStreamPlayer  # the one fading out during a crossfade
+var _music_name := ""
+var _music_db := -6.0
+var _music_tw: Tween
+var _duck_tw: Tween
+
+const SFX_NAMES := ["beep", "go", "item_get", "tick", "boost", "spark", "hit", "bump", "lap",
+	"final_lap", "finish", "rocket", "goo", "shield", "pop", "menu_move", "menu_select", "menu_back",
+	"ui_toggle", "ui_start", "whoosh", "boot_sting", "rev", "box", "hop",
+	"engine", "engine_low", "engine_high", "skid", "wind", "dirt", "waves"]
+const LOOP_SFX := ["engine", "engine_low", "engine_high", "skid", "wind", "dirt", "waves"]
+## Random pitch spread per sound, so repeats don't sound like a machine gun.
+const SFX_VARY := {"bump": 0.07, "hop": 0.05, "menu_move": 0.025, "ui_toggle": 0.03, "tick": 0.03, "pop": 0.06,
+	"hit": 0.04, "box": 0.05, "spark": 0.03, "boost": 0.03, "goo": 0.05, "rocket": 0.04}
+## Jingles that dip the music while they play: [dip dB, seconds].
+const SFX_DUCK := {"go": [-7.0, 1.4], "final_lap": [-12.0, 1.9], "lap": [-4.0, 0.8], "finish": [-8.0, 2.5],
+	"item_get": [-2.5, 0.5], "ui_start": [-5.0, 1.0]}
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_setup_input()
+	_setup_audio()
+	_setup_fx()
+	load_settings()
+	_parse_args()
+	apply_window()
+
+
+func _parse_args() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a == "--autotest":
+			autotest = true
+		elif a == "--perf-quick":
+			# a few frames only: render counts on a slow software GPU
+			autotest = true
+			perf = true
+			perf_quick = true
+		elif a == "--perf":
+			# real-time race that prints frame timings and render counts, then quits
+			autotest = true
+			perf = true
+		elif a.begins_with("--shots="):
+			shots_dir = a.substr(8)
+			autotest = true
+		elif a == "--title-shot":
+			title_shot = true
+		elif a.begins_with("--menu-shots="):
+			menu_shots_dir = a.substr(13)
+		elif a.begins_with("--mode="):
+			var m := a.substr(7)
+			mode = "time_trial" if m in ["tt", "time_trial"] else ("gp" if m == "gp" else "single")
+		elif a.begins_with("--char="):
+			player_character = clampi(int(a.substr(7)), 0, CHARACTERS.size() - 1)
+			kart_chassis = ""
+			kart_paint = -1
+		elif a.begins_with("--laps="):
+			laps = clampi(int(a.substr(7)), 1, 9)
+		elif a.begins_with("--class="):
+			speed_class = clampi(int(a.substr(8)), 0, 2)
+		elif a.begins_with("--track="):
+			track_index = clampi(int(a.substr(8)), 0, TRACK_NAMES.size() - 1)
+		elif a.begins_with("--gfx="):
+			graphics = clampi(int(a.substr(6)), 0, 2)
+	if title_shot or menu_shots_dir != "":
+		autotest = false
+	elif autotest:
+		if mode == "gp":
+			var ti := track_index
+			start_cup()
+			track_index = ti
+			cup_race = ti
+		call_deferred("start_race")
+
+
+# ---------------------------------------------------------------- input
+
+func _add_action(action: String, events: Array, deadzone := 0.25) -> void:
+	if InputMap.has_action(action):
+		InputMap.erase_action(action)
+	InputMap.add_action(action, deadzone)
+	for e in events:
+		InputMap.action_add_event(action, e)
+
+
+func _key(code: Key) -> InputEventKey:
+	var e := InputEventKey.new()
+	e.physical_keycode = code
+	return e
+
+
+func _joy_button(b: JoyButton) -> InputEventJoypadButton:
+	var e := InputEventJoypadButton.new()
+	e.button_index = b
+	e.device = -1
+	return e
+
+
+func _joy_axis(axis: JoyAxis, value: float) -> InputEventJoypadMotion:
+	var e := InputEventJoypadMotion.new()
+	e.axis = axis
+	e.axis_value = value
+	e.device = -1
+	return e
+
+
+func _setup_input() -> void:
+	_add_action("accelerate", [_key(KEY_W), _key(KEY_UP), _joy_button(JOY_BUTTON_A), _joy_axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)], 0.2)
+	_add_action("brake", [_key(KEY_S), _key(KEY_DOWN), _joy_button(JOY_BUTTON_B), _joy_axis(JOY_AXIS_TRIGGER_LEFT, 1.0)], 0.2)
+	_add_action("steer_left", [_key(KEY_A), _key(KEY_LEFT), _joy_axis(JOY_AXIS_LEFT_X, -1.0), _joy_button(JOY_BUTTON_DPAD_LEFT)], 0.18)
+	_add_action("steer_right", [_key(KEY_D), _key(KEY_RIGHT), _joy_axis(JOY_AXIS_LEFT_X, 1.0), _joy_button(JOY_BUTTON_DPAD_RIGHT)], 0.18)
+	_add_action("drift", [_key(KEY_SPACE), _key(KEY_SHIFT), _joy_button(JOY_BUTTON_RIGHT_SHOULDER)])
+	_add_action("use_item", [_key(KEY_E), _key(KEY_CTRL), _key(KEY_F), _joy_button(JOY_BUTTON_LEFT_SHOULDER), _joy_button(JOY_BUTTON_X)])
+	_add_action("look_back", [_key(KEY_Q), _joy_button(JOY_BUTTON_Y)])
+	_add_action("pause", [_key(KEY_ESCAPE), _key(KEY_P), _joy_button(JOY_BUTTON_START)])
+	_add_action("toggle_fullscreen", [_key(KEY_F11)])
+	# Menu navigation with the stick as well as the d-pad.
+	for pair in [["ui_left", JOY_AXIS_LEFT_X, -1.0], ["ui_right", JOY_AXIS_LEFT_X, 1.0],
+			["ui_up", JOY_AXIS_LEFT_Y, -1.0], ["ui_down", JOY_AXIS_LEFT_Y, 1.0]]:
+		if InputMap.has_action(pair[0]):
+			InputMap.action_add_event(pair[0], _joy_axis(pair[1], pair[2]))
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("toggle_fullscreen"):
+		fullscreen = not fullscreen
+		apply_window()
+		save_settings()
+
+
+func apply_window() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	if fullscreen:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+	elif DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+
+
+# ---------------------------------------------------------------- settings
+
+func load_settings() -> void:
+	var cf := ConfigFile.new()
+	if cf.load("user://settings.cfg") != OK:
+		return
+	player_character = clampi(cf.get_value("game", "character", player_character), 0, CHARACTERS.size() - 1)
+	speed_class = clampi(cf.get_value("game", "speed_class", speed_class), 0, 2)
+	track_index = clampi(cf.get_value("game", "track", track_index), 0, TRACK_NAMES.size() - 1)
+	laps = clampi(cf.get_value("game", "laps", laps), 1, 9)
+	graphics = clampi(cf.get_value("video", "graphics", graphics), 0, 2)
+	if int(cf.get_value("video", "version", 0)) < SETTINGS_VERSION:
+		graphics = 1  # older builds could leave a heavy preset saved
+	show_fps = bool(cf.get_value("video", "show_fps", false))
+	fullscreen = cf.get_value("video", "fullscreen", fullscreen)
+	music_volume = cf.get_value("audio", "music", music_volume)
+	sfx_volume = cf.get_value("audio", "sfx", sfx_volume)
+	kart_chassis = str(cf.get_value("game", "kart_chassis", kart_chassis))
+	if not CHASSIS_MOD.has(kart_chassis):
+		kart_chassis = ""
+	kart_paint = clampi(int(cf.get_value("game", "kart_paint", kart_paint)), -1, PAINTS.size() - 1)
+	_apply_volumes()
+
+
+func save_settings() -> void:
+	if autotest or menu_shots_dir != "":
+		return
+	var cf := ConfigFile.new()
+	cf.set_value("game", "character", player_character)
+	cf.set_value("game", "speed_class", speed_class)
+	cf.set_value("game", "track", track_index)
+	cf.set_value("game", "laps", laps)
+	cf.set_value("game", "kart_chassis", kart_chassis)
+	cf.set_value("game", "kart_paint", kart_paint)
+	cf.set_value("video", "graphics", graphics)
+	cf.set_value("video", "version", SETTINGS_VERSION)
+	cf.set_value("video", "show_fps", show_fps)
+	cf.set_value("video", "fullscreen", fullscreen)
+	cf.set_value("audio", "music", music_volume)
+	cf.set_value("audio", "sfx", sfx_volume)
+	cf.save("user://settings.cfg")
+
+
+## Records are kept per track, speed class and lap count; Time Trial keeps its own.
+func best_time_key(track := -1) -> String:
+	var ti := track_index if track < 0 else track
+	var k := "%d_%s_%d" % [ti, SPEED_CLASSES[speed_class]["name"], laps]
+	return ("tt_" + k) if mode == "time_trial" else k
+
+
+func get_best_time(track := -1) -> float:
+	var cf := ConfigFile.new()
+	if cf.load("user://records.cfg") != OK:
+		return 0.0
+	return cf.get_value("best", best_time_key(track), 0.0)
+
+
+func get_best_lap(track := -1) -> float:
+	var cf := ConfigFile.new()
+	if cf.load("user://records.cfg") != OK:
+		return 0.0
+	return cf.get_value("best_lap", best_time_key(track), 0.0)
+
+
+func submit_best_lap(t: float) -> bool:
+	if autotest or t <= 0.0:
+		return false
+	var best := get_best_lap()
+	if best <= 0.0 or t < best:
+		var cf := ConfigFile.new()
+		cf.load("user://records.cfg")
+		cf.set_value("best_lap", best_time_key(), t)
+		cf.save("user://records.cfg")
+		return true
+	return false
+
+
+func submit_time(t: float) -> bool:
+	if autotest:
+		return false
+	var best := get_best_time()
+	if best <= 0.0 or t < best:
+		var cf := ConfigFile.new()
+		cf.load("user://records.cfg")
+		cf.set_value("best", best_time_key(), t)
+		cf.save("user://records.cfg")
+		return true
+	return false
+
+
+# ---------------------------------------------------------------- audio
+
+func _setup_audio() -> void:
+	for bus_name in ["Music", "SFX"]:
+		if AudioServer.get_bus_index(bus_name) == -1:
+			AudioServer.add_bus()
+			var idx := AudioServer.bus_count - 1
+			AudioServer.set_bus_name(idx, bus_name)
+			AudioServer.set_bus_send(idx, "Master")
+	# A gentle glue compressor on the effects and a brick-wall limiter on the master,
+	# so a pile-up of hits, boosts and jingles never clips or gets harsh.
+	var si := AudioServer.get_bus_index("SFX")
+	if AudioServer.get_bus_effect_count(si) == 0:
+		var c := AudioEffectCompressor.new()
+		c.threshold = -14.0
+		c.ratio = 3.0
+		c.attack_us = 3000.0
+		c.release_ms = 160.0
+		AudioServer.add_bus_effect(si, c)
+	if AudioServer.get_bus_effect_count(0) == 0:
+		if ClassDB.class_exists("AudioEffectHardLimiter"):
+			var lim: AudioEffect = ClassDB.instantiate("AudioEffectHardLimiter")
+			lim.set("ceiling_db", -0.6)
+			AudioServer.add_bus_effect(0, lim)
+		else:
+			var lim2 := AudioEffectLimiter.new()
+			lim2.ceiling_db = -0.6
+			AudioServer.add_bus_effect(0, lim2)
+	for n in SFX_NAMES:
+		var path := "res://assets/audio/%s.wav" % n
+		if ResourceLoader.exists(path):
+			_sfx[n] = load(path)
+			if n in LOOP_SFX:
+				_make_loop(_sfx[n])
+	for i in 16:
+		var p := AudioStreamPlayer.new()
+		p.bus = "SFX"
+		add_child(p)
+		_sfx_players.append(p)
+	for i in 2:
+		var m := AudioStreamPlayer.new()
+		m.bus = "Music"
+		m.finished.connect(_on_music_finished.bind(m))
+		add_child(m)
+		if i == 0:
+			_music = m
+		else:
+			_music_old = m
+	_apply_volumes()
+
+
+func _apply_volumes() -> void:
+	var mi := AudioServer.get_bus_index("Music")
+	var si := AudioServer.get_bus_index("SFX")
+	if mi >= 0:
+		AudioServer.set_bus_volume_db(mi, linear_to_db(maxf(music_volume, 0.0001)))
+	if si >= 0:
+		AudioServer.set_bus_volume_db(si, linear_to_db(maxf(sfx_volume, 0.0001)))
+
+
+func set_volumes(music: float, sfx: float) -> void:
+	music_volume = clampf(music, 0.0, 1.0)
+	sfx_volume = clampf(sfx, 0.0, 1.0)
+	_apply_volumes()
+
+
+func get_sfx(sfx_name: String) -> AudioStream:
+	return _sfx.get(sfx_name)
+
+
+func play_sfx(sfx_name: String, volume_db := 0.0, pitch := 1.0) -> void:
+	var s: AudioStream = _sfx.get(sfx_name)
+	if s == null:
+		return
+	var now := Time.get_ticks_msec()
+	if now - int(_sfx_last.get(sfx_name, -1000)) < 35:
+		return  # the same sound twice in one moment only sounds louder and phasey
+	_sfx_last[sfx_name] = now
+	var v: float = SFX_VARY.get(sfx_name, 0.0)
+	if v > 0.0:
+		pitch *= randf_range(1.0 - v, 1.0 + v)
+	var q: AudioStreamPlayer = null
+	for p in _sfx_players:
+		if not p.playing:
+			q = p
+			break
+	if q == null:
+		# All busy: take over the one that has played longest.
+		q = _sfx_players[0]
+		var best := -1.0
+		for p in _sfx_players:
+			if p.get_playback_position() > best:
+				best = p.get_playback_position()
+				q = p
+	q.stream = s
+	q.volume_db = volume_db
+	q.pitch_scale = pitch
+	q.play()
+	if SFX_DUCK.has(sfx_name):
+		var dk: Array = SFX_DUCK[sfx_name]
+		duck_music(dk[0], dk[1])
+	if sfx_name == "final_lap" and _music_name == "music_race":
+		# the race theme steps up a gear once the fanfare has played
+		get_tree().create_timer(1.6, true, false, true).timeout.connect(func() -> void:
+			if _music_name == "music_race":
+				play_music("music_race_final", _music_db, 0.35))
+
+
+## Dip the music for a jingle, then bring it back.
+func duck_music(db: float, secs: float) -> void:
+	if _music == null or _music_name == "":
+		return
+	if _duck_tw:
+		_duck_tw.kill()
+	_duck_tw = create_tween().set_ignore_time_scale(true)
+	_duck_tw.tween_property(_music, "volume_db", _music_db + db, 0.08)
+	_duck_tw.tween_interval(secs)
+	_duck_tw.tween_property(_music, "volume_db", _music_db, 0.6).set_trans(Tween.TRANS_SINE)
+
+
+## Start a music loop, crossfading from whatever is playing.
+func play_music(music_name: String, volume_db := -6.0, fade := 0.8) -> void:
+	if _music_name == music_name and _music.playing:
+		return
+	var path := "res://assets/audio/%s.wav" % music_name
+	if not ResourceLoader.exists(path):
+		return
+	if _music_tw:
+		_music_tw.kill()
+	if _duck_tw:
+		_duck_tw.kill()
+	var old := _music
+	_music = _music_old
+	_music_old = old
+	_music.stream = load(path)
+	_make_loop(_music.stream)
+	_music_db = volume_db
+	_music_name = music_name
+	_music.volume_db = volume_db - (30.0 if fade > 0.0 and old.playing else 0.0)
+	_music.play()
+	if old.playing:
+		_music_tw = create_tween().set_parallel(true).set_ignore_time_scale(true)
+		_music_tw.tween_property(old, "volume_db", -60.0, maxf(fade, 0.05)).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+		_music_tw.tween_property(_music, "volume_db", volume_db, maxf(fade, 0.05)).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		_music_tw.chain().tween_callback(old.stop)
+
+
+func _make_loop(s: AudioStream) -> void:
+	# The looping files are imported with loop_mode = Forward. This is a safety net in
+	# case an import lost that flag: loop over the whole clip, counted in frames
+	# (data.size() is in bytes and is compressed, so it can't be used here).
+	if s is AudioStreamWAV:
+		var w := s as AudioStreamWAV
+		if w.loop_mode == AudioStreamWAV.LOOP_DISABLED:
+			w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			w.loop_begin = 0
+			w.loop_end = int(round(w.get_length() * w.mix_rate))
+
+
+func _on_music_finished(p: AudioStreamPlayer) -> void:
+	# A looped stream never finishes; if the current one ever does, start it again.
+	if p == _music and _music_name != "":
+		_music.play()
+
+
+## Fade the music out. After a race finish (the only place the race theme is
+## stopped) a gentle results loop follows once the finish fanfare has rung out.
+func stop_music(fade := 0.7) -> void:
+	var was := _music_name
+	_music_name = ""
+	if _music_tw:
+		_music_tw.kill()
+	if _duck_tw:
+		_duck_tw.kill()
+	if fade <= 0.0 or not _music.playing:
+		_music.stop()
+	else:
+		var m := _music
+		_music_tw = create_tween().set_ignore_time_scale(true)
+		_music_tw.tween_property(m, "volume_db", -60.0, fade).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+		_music_tw.tween_callback(m.stop)
+	if was.begins_with("music_race"):
+		get_tree().create_timer(3.8, true, false, true).timeout.connect(func() -> void:
+			if _music_name == "" and get_tree().current_scene != null and get_tree().current_scene.scene_file_path.ends_with("race.tscn"):
+				play_music("music_results", -8.0, 1.5))
+
+
+# ---------------------------------------------------------------- scenes
+
+func _setup_fx() -> void:
+	_fx_layer = CanvasLayer.new()
+	_fx_layer.layer = 120
+	add_child(_fx_layer)
+	_fx = MenuTransition.new()
+	_fx_layer.add_child(_fx)
+
+
+func is_transitioning() -> bool:
+	return _fx != null and _fx.is_busy()
+
+
+## Wipe the screen, run mid (usually a scene change), wait for the new scene to
+## finish building, keep the cover up for at least hold seconds, then wipe it away.
+func transition(mid: Callable, card: Dictionary = {}, hold := 0.0) -> void:
+	if _fx.is_busy():
+		return
+	await _fx.play_cover(card)
+	var old := get_tree().current_scene
+	var t0 := Time.get_ticks_msec()
+	mid.call()
+	for i in 600:
+		await get_tree().process_frame
+		var cs := get_tree().current_scene
+		if cs != null and cs != old and cs.get("state") != "loading":
+			break
+	await get_tree().process_frame
+	var left := hold - (Time.get_ticks_msec() - t0) / 1000.0
+	if left > 0.0:
+		await get_tree().create_timer(left, true, false, true).timeout
+	await _fx.play_uncover()
+
+
+## The "get ready" card for the race about to load.
+func race_card() -> Dictionary:
+	var m: String = MODE_NAMES.get(mode, "Single Race")
+	if mode == "gp":
+		m = "GRAND PRIX  ·  RACE %d OF %d" % [cup_race + 1, TRACK_NAMES.size()]
+	else:
+		m = "%s  ·  %s  ·  %d LAP%s" % [m.to_upper(), SPEED_CLASSES[speed_class]["name"].to_upper(), laps, "" if laps == 1 else "S"]
+	return {"track": track_index, "title": TRACK_NAMES[track_index], "mode": m}
+
+
+func preview_card(on: bool) -> void:
+	if on:
+		_fx.show_now(race_card())
+	else:
+		_fx.hide_now()
+
+
+func start_race() -> void:
+	get_tree().paused = false
+	Engine.time_scale = 1.0
+	if autotest or get_tree().current_scene == null:
+		get_tree().change_scene_to_file("res://scenes/race.tscn")
+		return
+	transition(func() -> void: get_tree().change_scene_to_file("res://scenes/race.tscn"), race_card(), 1.6)
+
+
+## Back to the menus. screen: "main" (default), "title", "track", "standings" or "podium".
+func go_title(screen := "main") -> void:
+	get_tree().paused = false
+	Engine.time_scale = 1.0
+	menu_screen = screen
+	if autotest or get_tree().current_scene == null:
+		get_tree().change_scene_to_file("res://scenes/title.tscn")
+		return
+	transition(func() -> void: get_tree().change_scene_to_file("res://scenes/title.tscn"))
+
+
+# ---------------------------------------------------------------- racer + kart choice
+
+## The player's racer with their chosen kart body ("chassis") and paint ("kart").
+func player_cdata(ci := -1) -> Dictionary:
+	if ci < 0:
+		ci = player_character
+	var c: Dictionary = CHARACTERS[ci].duplicate()
+	c["chassis"] = kart_chassis if kart_chassis != "" else c["weight"]
+	if kart_paint >= 0 and kart_paint < PAINTS.size():
+		c["kart"] = PAINTS[kart_paint]
+	return c
+
+
+## Driving stats for a character dict: its weight class, nudged by the kart body.
+func kart_stats(c: Dictionary) -> Dictionary:
+	var w: String = c.get("weight", "medium")
+	var s: Dictionary = WEIGHT_STATS[w].duplicate()
+	var ch: String = c.get("chassis", w)
+	if ch != w and CHASSIS_MOD.has(ch):
+		for k in s:
+			s[k] += CHASSIS_MOD[ch][k] - CHASSIS_MOD[w][k]
+	return s
+
+
+## 0..1 values for the menu's stat bars. Handling is shown from weight and
+## acceleration (lighter, quicker karts feel nimbler); it is not a separate stat.
+func stat_bars(c: Dictionary) -> Array:
+	var s := kart_stats(c)
+	var sp := remap(s["top"], 0.95, 1.05, 0.2, 1.0)
+	var ac := remap(s["accel"], 0.82, 1.22, 0.2, 1.0)
+	var wt := remap(s["weight"], 0.6, 1.5, 0.2, 1.0)
+	var hd := remap(s["accel"] - s["weight"] * 0.5, 0.2, 0.8, 0.2, 1.0)
+	return [clampf(sp, 0.1, 1.0), clampf(ac, 0.1, 1.0), clampf(wt, 0.1, 1.0), clampf(hd, 0.1, 1.0)]
+
+
+# ---------------------------------------------------------------- Grand Prix
+
+func start_cup() -> void:
+	mode = "gp"
+	cup_race = 0
+	cup_points.clear()
+	cup_prev.clear()
+	cup_last.clear()
+	for i in CHARACTERS.size():
+		cup_points.append(0)
+		cup_prev.append(0)
+		cup_last.append(0)
+	cup_applied = false
+	track_index = 0
+
+
+func char_index(char_name: String) -> int:
+	for i in CHARACTERS.size():
+		if CHARACTERS[i]["name"] == char_name:
+			return i
+	return -1
+
+
+## Award cup points for a finished race. rows: [{place, name, ...}] as the results screen gets them.
+func cup_apply_results(rows: Array) -> void:
+	if mode != "gp" or cup_applied:
+		return
+	if cup_points.size() != CHARACTERS.size():
+		start_cup()
+	cup_prev = cup_points.duplicate()
+	for i in cup_last.size():
+		cup_last[i] = 0
+	for r in rows:
+		var ci := char_index(str(r["name"]))
+		var place := int(r["place"])
+		if ci >= 0 and place >= 1 and place <= CUP_POINTS.size():
+			cup_last[ci] = CUP_POINTS[place - 1]
+			cup_points[ci] += CUP_POINTS[place - 1]
+	cup_applied = true
+
+
+func cup_order(points: Array) -> Array:
+	var idx: Array = []
+	for i in points.size():
+		idx.append(i)
+	idx.sort_custom(func(a: int, b: int) -> bool:
+		if points[a] != points[b]:
+			return points[a] > points[b]
+		if cup_last[a] != cup_last[b]:
+			return cup_last[a] > cup_last[b]
+		return a < b)
+	return idx
+
+
+func cup_is_last_race() -> bool:
+	return cup_race >= TRACK_NAMES.size() - 1
+
+
+## Go on to the next cup race (or the trophy podium after the last one).
+func cup_next() -> void:
+	if cup_is_last_race():
+		go_title("podium")
+		return
+	cup_race += 1
+	cup_applied = false
+	track_index = cup_race
+	start_race()
+
+
+# ---------------------------------------------------------------- shared look
+
+## Builds the Environment used by both the title screen and races.
+func make_environment(sky_mat: Material) -> Environment:
+	var env := Environment.new()
+	env.background_mode = Environment.BG_SKY
+	var sky := Sky.new()
+	sky.sky_material = sky_mat
+	sky.radiance_size = Sky.RADIANCE_SIZE_256
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.ambient_light_sky_contribution = 1.0
+	env.ambient_light_energy = 1.0
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.tonemap_exposure = 1.05
+	env.tonemap_white = 6.0
+	env.glow_enabled = true
+	env.glow_intensity = 0.55
+	env.glow_strength = 1.0
+	env.glow_bloom = 0.04
+	env.glow_hdr_threshold = 1.15
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	env.set_glow_level(0, 0.0)
+	env.set_glow_level(1, 0.6)
+	env.set_glow_level(2, 1.0)
+	env.set_glow_level(3, 0.8)
+	env.set_glow_level(4, 0.5)
+	env.fog_enabled = true
+	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	env.fog_light_color = Color(0.72, 0.82, 0.98)
+	env.fog_light_energy = 1.0
+	env.fog_sun_scatter = 0.25
+	env.fog_density = 0.0011
+	env.fog_aerial_perspective = 0.55
+	env.fog_sky_affect = 0.0
+	env.adjustment_enabled = true
+	env.adjustment_brightness = 1.0
+	env.adjustment_contrast = 1.06
+	env.adjustment_saturation = 1.14
+	# Per-track grade. A race sets the theme's sky colours on sky_mat before calling;
+	# the menu stage passes a bare sky and keeps the neutral look above.
+	var sm := sky_mat as ShaderMaterial
+	if sm and sm.get_shader_parameter("horizon_color") != null:
+		var gr: Dictionary = Themes.get_theme(track_index).get("grade", {})
+		env.tonemap_exposure = gr.get("exposure", 1.0)
+		# the world is painted in softer colours now, so the grade adds less saturation
+		env.adjustment_saturation = gr.get("sat", 1.06)
+		env.adjustment_contrast = gr.get("contrast", 1.08)
+		# far terrain takes the sky's colour (aerial perspective), dusty light glows
+		# toward the sun; near objects stay crisp because the fog is exponential
+		env.fog_aerial_perspective = gr.get("aerial", 0.7)
+		env.fog_sun_scatter = gr.get("scatter", 0.3)
+		# Clean race grade: no blanket bloom haze (only real highlights glow), and a
+		# baked 3D LUT for vibrance, a gentle S-curve and warm-light / cool-shade split tone.
+		env.glow_bloom = 0.0
+		env.glow_intensity = 0.45
+		env.glow_hdr_threshold = 1.2
+		env.tonemap_white = gr.get("white", 6.0)
+		env.adjustment_color_correction = Themes.grade_lut(gr)
+	apply_graphics(env)
+	return env
+
+
+## Soft far-distance blur that gives the scene depth (High and Ultra only).
+func make_camera_attributes(far_dist: float, transition: float) -> CameraAttributesPractical:
+	var ca := CameraAttributesPractical.new()
+	ca.dof_blur_far_enabled = graphics >= 2
+	ca.dof_blur_far_distance = far_dist
+	ca.dof_blur_far_transition = transition
+	ca.dof_blur_amount = 0.06
+	return ca
+
+
+func apply_graphics(env: Environment, sun: DirectionalLight3D = null) -> void:
+	# Low = fastest, High = default (smooth on a modern card), Ultra = extras.
+	var g := graphics
+	env.ssao_enabled = g >= 1
+	env.ssao_radius = 1.2
+	env.ssao_intensity = 1.5
+	env.ssao_power = 1.35
+	env.ssao_detail = 0.5
+	# a touch of contact darkening in direct sun too (wheels, props on the ground)
+	env.ssao_light_affect = 0.12
+	env.ssil_enabled = g >= 2
+	env.ssil_radius = 3.0
+	env.ssil_intensity = 0.6
+	env.ssr_enabled = g >= 2
+	env.ssr_max_steps = 32
+	env.ssr_fade_in = 0.2
+	env.ssr_fade_out = 2.0
+	env.sdfgi_enabled = false
+	env.volumetric_fog_enabled = false
+	env.glow_enabled = true
+	if sun:
+		sun.shadow_enabled = true
+		sun.directional_shadow_max_distance = 70.0 if g == 0 else (120.0 if g == 1 else 180.0)
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if g < 2 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	var vp := get_viewport()
+	if vp:
+		vp.msaa_3d = Viewport.MSAA_DISABLED if g == 0 else (Viewport.MSAA_2X if g == 1 else Viewport.MSAA_4X)
+		vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if g == 0 else Viewport.SCREEN_SPACE_AA_DISABLED
+		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
+		vp.scaling_3d_scale = base_3d_scale()
+
+
+func base_3d_scale() -> float:
+	return 0.8 if graphics == 0 else 1.0
+
+
+func ordinal(n: int) -> String:
+	if n % 100 in [11, 12, 13]:
+		return "%dth" % n
+	match n % 10:
+		1: return "%dst" % n
+		2: return "%dnd" % n
+		3: return "%drd" % n
+	return "%dth" % n
+
+
+func format_time(t: float) -> String:
+	if t <= 0.0:
+		return "--:--.---"
+	var m := int(t / 60.0)
+	var s := fmod(t, 60.0)
+	return "%d:%06.3f" % [m, s]

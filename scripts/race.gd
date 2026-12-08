@@ -1,0 +1,906 @@
+extends Node3D
+## Race scene: builds the track, spawns the field, runs the countdown, the
+## simulation, items, laps, positions, camera and results.
+
+const SUBSTEP := 1.0 / 120.0
+
+var track: TrackData
+var builder: TrackBuilder
+var def: Dictionary
+var karts: Array[Kart] = []
+var player: Kart
+var item_boxes: Array[ItemBox] = []
+var projectiles: Array[Projectile] = []
+var goos: Array = []
+var hud: HUD
+var camera: Camera3D
+var sun: DirectionalLight3D
+var env: Environment
+
+var state := "loading"   # loading, intro, countdown, race, done
+var state_t := 0.0
+var race_time := 0.0
+var countdown_step := -1
+var start_press_t := -1.0
+var finish_order: Array[Kart] = []
+var results_shown := false
+var paused := false
+var pad_cooldown: Dictionary = {}
+
+# camera
+var cam_pos := Vector3.ZERO
+var cam_look := Vector3.ZERO
+var cam_heading := Vector3.FORWARD
+var shake_amt := 0.0
+var fov_boost := 0.0
+var intro_cam := 0.0
+var cam_dist := 5.3          # spring: pulls back when the kart surges forward
+var cam_dist_v := 0.0
+var cam_base_y := 0.0        # kart height, followed with a little lag (jumps, landings)
+var cam_side := 0.0          # lateral swing into drifts
+var cam_roll := 0.0          # gentle bank into turns
+var cam_look_off := Vector3.ZERO  # smoothed look-ahead toward the coming bend
+var cam_dip := 0.0           # landing dip
+var cam_dip_v := 0.0
+var hitstop_t := 0.0
+var _p_air_t := 0.0
+var _intro_from := Vector3.ZERO
+var _intro_mid := Vector3.ZERO
+var _intro_look0 := Vector3.ZERO
+const INTRO_LEN := 4.6
+
+# autotest
+var shot_times: Array = []
+var shot_index := 0
+var auto_log_t := 0.0
+var _fixed_dt := false
+var stats: Dictionary = {}
+var place_changes := 0
+
+
+func stat(key: String) -> void:
+	stats[key] = int(stats.get(key, 0)) + 1
+
+
+func _ready() -> void:
+	hud = HUD.new()
+	add_child(hud)
+	hud.set_loading(true)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	_build()
+	_setup_fps_overlay()
+	hud.setup(self)
+	if Game.mode == "time_trial":
+		hud.pos_label.hide()
+		hud.pos_total.hide()
+	hud.set_loading(false)
+	if Game.autotest:
+		_fixed_dt = not Game.perf
+		state = "countdown"
+		if Game.shots_dir != "":
+			DirAccess.make_dir_recursive_absolute(Game.shots_dir)
+			shot_times = [["grid", 3.6], ["drift", 10.0], ["pack", 20.0]]
+			# dev: --intro-shots renders the flyover; --seq=start,end,step a frame run
+			for a in OS.get_cmdline_user_args():
+				if a == "--intro-shots":
+					state = "intro"
+					shot_times = [["intro_a", 0.6], ["intro_b", 2.0], ["intro_c", 3.4], ["intro_d", 4.4], ["grid", 3.6]]
+				elif a.begins_with("--seq="):
+					var parts := a.substr(6).split(",")
+					shot_times = []
+					var t0 := float(parts[0])
+					while t0 <= float(parts[1]) + 0.001:
+						shot_times.append(["seq_%05.2f" % t0, t0])
+						t0 += float(parts[2])
+	else:
+		state = "intro"
+	state_t = 0.0
+	if state == "intro":
+		_start_intro()
+	Game.play_music("music_race", -6.0)
+	var w: AudioStream = Game.get_sfx("waves")
+	if w:
+		var amb := AudioStreamPlayer.new()
+		amb.stream = w
+		amb.bus = "SFX"
+		amb.volume_db = -16.0
+		add_child(amb)
+		amb.play()
+
+
+func _build() -> void:
+	def = Tracks.get_track(Game.track_index)
+	track = TrackData.new()
+	track.build(def["control"])
+	_build_environment()
+	builder = TrackBuilder.new()
+	builder.build(self, track, def)
+	for p in (builder.item_spots if Game.mode != "time_trial" else []):
+		var box := ItemBox.new()
+		box.position = p
+		add_child(box)
+		item_boxes.append(box)
+	_spawn_karts()
+	camera = Camera3D.new()
+	camera.fov = 72.0
+	camera.near = 0.1
+	camera.far = 4000.0
+	camera.attributes = Game.make_camera_attributes(110.0, 140.0)
+	add_child(camera)
+	camera.make_current()
+	_snap_camera()
+	if OS.is_debug_build() or Game.autotest:
+		print("[race] track length %.0f m, %d samples, %d item boxes" % [track.length, track.n, item_boxes.size()])
+
+
+func _build_environment() -> void:
+	var th: Dictionary = def["theme"]
+	var sky_mat := ShaderMaterial.new()
+	sky_mat.shader = load("res://shaders/sky.gdshader")
+	sky_mat.set_shader_parameter("top_color", th["sky_top"])
+	sky_mat.set_shader_parameter("mid_color", th["sky_mid"])
+	sky_mat.set_shader_parameter("horizon_color", th["sky_horizon"])
+	sky_mat.set_shader_parameter("ground_color", th["sky_ground"])
+	sky_mat.set_shader_parameter("sun_tint", th["sun_tint"])
+	sky_mat.set_shader_parameter("cloud_cover", th["clouds"])
+	sky_mat.set_shader_parameter("stars", th["stars"])
+	env = Game.make_environment(sky_mat)
+	env.fog_light_color = th["fog"]
+	env.fog_density = th["fog_density"]
+	env.ambient_light_energy = th["ambient"]
+	if th["stars"] > 0.0:
+		env.glow_intensity = 0.7
+		env.glow_bloom = 0.08
+		env.glow_hdr_threshold = 1.0
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	sun = DirectionalLight3D.new()
+	sun.light_color = th["sun_color"]
+	sun.light_energy = th["sun_energy"]
+	sun.rotation_degrees = th["sun_rot"]
+	sun.shadow_enabled = true
+	sun.shadow_bias = 0.03
+	sun.shadow_normal_bias = 1.2
+	sun.shadow_blur = 1.0
+	sun.light_angular_distance = 0.5
+	# soft broad highlights, no glossy hotspots: the world reads as satin, not wet
+	sun.light_specular = 0.4
+	add_child(sun)
+	Game.apply_graphics(env, sun)
+
+
+func _spawn_karts() -> void:
+	var cls: Dictionary = Game.SPEED_CLASSES[Game.speed_class]
+	var order: Array[int] = []
+	for i in Game.CHARACTERS.size():
+		if i != Game.player_character and Game.mode != "time_trial":
+			order.append(i)
+	order.shuffle()
+	# player starts at the back of the grid's front half (alone on the grid in Time Trial)
+	order.insert(mini(5, order.size()), Game.player_character)
+	for slot in order.size():
+		var ci := order[slot]
+		var k := Kart.new()
+		var is_p := ci == Game.player_character
+		k.setup(track, Game.player_cdata() if is_p else Game.CHARACTERS[ci], ci, is_p, cls["top"])
+		k.race = self
+		k.name = "Kart_" + k.display_name
+		add_child(k)
+		k.place_at(TrackBuilder.grid_index_for(track, slot), TrackBuilder.grid_lat_for(track, slot))
+		if is_p:
+			player = k
+			if Game.autotest:
+				k.controller = AIDriver.new(999, 1.0)
+		else:
+			var skill: float = clampf(cls["ai"] - 0.06 + slot * 0.012 + randf_range(-0.03, 0.03), 0.6, 1.0)
+			k.controller = AIDriver.new(ci * 31 + 7, skill)
+		k.lap_completed.connect(_on_lap)
+		k.finished_race.connect(_on_finish)
+		karts.append(k)
+
+
+# ------------------------------------------------------------------ loop
+
+var _perf_frames := PackedFloat32Array()
+var _perf_acc := {}
+
+# --- frame-rate safety net: if the PC can't keep up, render the 3D view at a
+# lower resolution (FSR upscaled) instead of stuttering. F3 shows the counter.
+var _fps_label: Label
+var _slow_t := 0.0
+var _fast_t := 0.0
+var _avg_ms := 16.0
+
+
+func _setup_fps_overlay() -> void:
+	var layer := CanvasLayer.new()
+	layer.layer = 50
+	layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(layer)
+	_fps_label = Label.new()
+	_fps_label.position = Vector2(16, 8)
+	_fps_label.add_theme_font_size_override("font_size", 22)
+	_fps_label.add_theme_color_override("font_color", Color(1, 1, 1))
+	_fps_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	_fps_label.add_theme_constant_override("outline_size", 6)
+	_fps_label.visible = Game.show_fps
+	layer.add_child(_fps_label)
+
+
+func _unhandled_key_input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F3:
+		Game.show_fps = not Game.show_fps
+		_fps_label.visible = Game.show_fps
+		get_viewport().set_input_as_handled()
+
+
+func _frame_guard(delta: float) -> void:
+	_avg_ms = lerpf(_avg_ms, delta * 1000.0, 0.05)
+	var vp := get_viewport()
+	if _fps_label and _fps_label.visible:
+		_fps_label.text = "%d fps  %.1f ms  3D res %d%%" % [Engine.get_frames_per_second(), _avg_ms, int(round(vp.scaling_3d_scale * 100.0))]
+	if Game.autotest or state != "race" or paused:
+		return
+	# below ~50 fps for 1.5 s: drop 3D resolution a step (down to 60%)
+	if _avg_ms > 20.0:
+		_slow_t += delta
+		_fast_t = 0.0
+	elif _avg_ms < 12.0:
+		_fast_t += delta
+		_slow_t = 0.0
+	else:
+		_slow_t = 0.0
+		_fast_t = 0.0
+	if _slow_t > 1.5 and vp.scaling_3d_scale > 0.61:
+		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
+		vp.scaling_3d_scale = maxf(0.6, vp.scaling_3d_scale - 0.1)
+		_slow_t = 0.0
+		print("[guard] slow frames (%.1f ms), 3D resolution now %d%%" % [_avg_ms, int(round(vp.scaling_3d_scale * 100.0))])
+	elif _fast_t > 4.0 and vp.scaling_3d_scale < Game.base_3d_scale() - 0.01:
+		vp.scaling_3d_scale = minf(Game.base_3d_scale(), vp.scaling_3d_scale + 0.1)
+		_fast_t = 0.0
+
+
+func _perf_sample(delta: float) -> void:
+	if state != "race" or race_time < 3.0:
+		return
+	_perf_frames.append(delta * 1000.0)
+	for m in [["objects", Performance.RENDER_TOTAL_OBJECTS_IN_FRAME], ["primitives", Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME],
+			["draw_calls", Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME], ["process_ms", Performance.TIME_PROCESS]]:
+		_perf_acc[m[0]] = _perf_acc.get(m[0], 0.0) + Performance.get_monitor(m[1])
+	# split of the draw calls: 3D scene, shadow passes, 2D (HUD)
+	var vp := get_viewport()
+	for m2 in [["dc_scene", Viewport.RENDER_INFO_TYPE_VISIBLE], ["dc_shadow", Viewport.RENDER_INFO_TYPE_SHADOW], ["dc_canvas", Viewport.RENDER_INFO_TYPE_CANVAS]]:
+		_perf_acc[m2[0]] = _perf_acc.get(m2[0], 0.0) + vp.get_render_info(m2[1], Viewport.RENDER_INFO_DRAW_CALLS_IN_FRAME)
+	if race_time >= 13.0 or (Game.perf_quick and _perf_frames.size() >= 6):
+		var n := _perf_frames.size()
+		var sorted := _perf_frames.duplicate()
+		sorted.sort()
+		print("[perf] frames=%d avg_ms=%.2f p95_ms=%.2f max_ms=%.2f" % [n, _avg(_perf_frames), sorted[int(n * 0.95)], sorted[n - 1]])
+		for k in _perf_acc:
+			print("[perf] %s avg=%.1f" % [k, _perf_acc[k] / n * (1000.0 if k == "process_ms" else 1.0)])
+		print("[perf] nodes=%d" % get_tree().get_node_count())
+		get_tree().quit()
+
+
+func _avg(a: PackedFloat32Array) -> float:
+	var t := 0.0
+	for v in a:
+		t += v
+	return t / maxf(a.size(), 1)
+
+
+func _process(delta: float) -> void:
+	if state == "loading":
+		return
+	if Game.perf:
+		_perf_sample(delta)
+	_frame_guard(delta)
+	if paused:
+		hud.update(0.0)
+		return
+	var dt := clampf(delta, 0.0, 1.0 / 10.0)  # substeps keep the sim stable; no slow-motion down to 10 fps
+	if _fixed_dt:
+		dt = 1.0 / 30.0
+		# screenshot runs on a software renderer: fast-forward between shots
+		if Game.shots_dir != "" and state in ["race", "done"] and shot_index < shot_times.size():
+			var nxt: float = shot_times[shot_index][1]
+			if race_time < nxt - 1.5:
+				dt = 0.2
+	# hit-stop: a big impact freezes the action for a few frames
+	if hitstop_t > 0.0 and state == "race":
+		hitstop_t -= minf(delta, 1.0 / 30.0)
+		dt *= 0.06
+	state_t += dt
+	match state:
+		"intro":
+			_intro(dt)
+		"countdown":
+			_countdown(dt)
+		"race", "done":
+			race_time += dt
+	var t0 := Time.get_ticks_usec()
+	if state in ["countdown", "race", "done"]:
+		var steps := maxi(1, int(ceil(dt / SUBSTEP)))
+		var sdt := dt / steps
+		for s in steps:
+			_sim_step(sdt)
+	var t1 := Time.get_ticks_usec()
+	_update_scenery(dt)
+	var t2 := Time.get_ticks_usec()
+	if state != "intro":
+		_update_camera(dt)
+	hud.update(dt)
+	if Game.perf and state == "race" and race_time >= 3.0:
+		_perf_acc["sim_ms"] = _perf_acc.get("sim_ms", 0.0) + (t1 - t0) / 1000.0
+		_perf_acc["scenery_ms"] = _perf_acc.get("scenery_ms", 0.0) + (t2 - t1) / 1000.0
+		_perf_acc["cam_hud_ms"] = _perf_acc.get("cam_hud_ms", 0.0) + (Time.get_ticks_usec() - t2) / 1000.0
+	if state == "done" and not results_shown and state_t > 3.0:
+		_show_results()
+	if Game.autotest:
+		_autotest(dt)
+
+
+func set_paused(on: bool) -> void:
+	paused = on
+	get_tree().paused = on
+	hud.show_pause(on)
+	for k in karts:
+		if on:
+			k.stop_engine()
+		else:
+			k.start_engine()
+
+
+func _start_intro() -> void:
+	# flyover: from high above the road ahead (the field facing us), swing low
+	# past the side of the grid and settle exactly into the chase camera
+	var gi := TrackBuilder.grid_index_for(track, 4)
+	_intro_from = track.point_at(gi + 50, 8.0) + Vector3.UP * 15.0
+	_intro_mid = track.point_at(gi + 16, 26.0) + Vector3.UP * 7.5
+	_intro_look0 = track.point_at(gi, 0.0) + Vector3.UP * 1.0
+	camera.fov = 54.0
+	var card: Dictionary = Game.race_card()
+	hud.intro_card(String(def["name"]).to_upper(), String(card.get("mode", "")))
+	_intro(0.0)
+
+
+func _intro(_dt: float) -> void:
+	var u := clampf(state_t / INTRO_LEN, 0.0, 1.0)
+	var e := u * u * u * (u * (u * 6.0 - 15.0) + 10.0)   # smootherstep
+	var pose := _chase_pose()
+	var p0 := _intro_from
+	var p3: Vector3 = pose[0]
+	var c1 := _intro_mid
+	var gi := TrackBuilder.grid_index_for(track, 4)
+	var c2 := track.point_at(gi - 22, 7.0) + Vector3.UP * 4.0
+	var w := 1.0 - e
+	var pos := p0 * w * w * w + c1 * 3.0 * w * w * e + c2 * 3.0 * w * e * e + p3 * e * e * e
+	var look := _intro_look0.lerp(pose[1], smoothstep(0.45, 1.0, e))
+	camera.global_position = pos
+	var fwd := (look - pos).normalized()
+	var roll := sin(e * PI) * 0.06
+	camera.look_at(look, (Vector3.UP + fwd.cross(Vector3.UP).normalized() * roll).normalized())
+	camera.fov = lerpf(54.0, 62.0, e)
+	var skip := Input.is_action_just_pressed("ui_accept") or Input.is_action_just_pressed("accelerate")
+	if state_t > INTRO_LEN or (skip and state_t > 0.5):
+		state = "countdown"
+		state_t = 0.0
+		hud.intro_out()
+		_snap_camera()
+
+
+func _countdown(_dt: float) -> void:
+	# 0.0 .. 1.0 settle, then 3, 2, 1 each one second, GO at 4.0
+	var step := int(floor(state_t))
+	if step != countdown_step:
+		countdown_step = step
+		if step == 0:
+			for k in karts:
+				k.start_engine()
+		elif step >= 1 and step <= 3:
+			var txt := str(4 - step)
+			hud.show_center(txt, [Color(1, 0.35, 0.35), Color(1, 0.75, 0.25), Color(1, 0.95, 0.35)][step - 1], 0.95)
+			Game.play_sfx("beep", -2.0)
+			_set_lights(step)
+		elif step == 4:
+			hud.show_center("GO!", Color(0.4, 1.0, 0.5), 1.0)
+			Game.play_sfx("go", 0.0)
+			_set_lights(4)
+			state = "race"
+			state_t = 0.0
+			race_time = 0.0
+			for k in karts:
+				k.frozen = false
+				k.lap_start_time = 0.0
+				if k.controller and randf() < 0.5:
+					k.add_boost(randf_range(0.4, 0.9), 0)
+			# rocket start for a well-timed press
+			if start_press_t >= 2.9 and start_press_t <= 3.7:
+				player.add_boost(1.1, 0)
+				Game.play_sfx("boost", -2.0)
+				hud.banner("ROCKET START!", Color(0.5, 1.0, 0.9), 1.4)
+	var pressed := Input.is_action_pressed("accelerate") or (Game.autotest and state_t > 3.2)
+	if pressed and start_press_t < 0.0 and state_t > 1.0:
+		start_press_t = state_t
+
+
+func _set_lights(step: int) -> void:
+	var red := U.emissive(Color(1.0, 0.12, 0.1), 6.0)
+	var green := U.emissive(Color(0.2, 1.0, 0.35), 6.0)
+	for i in builder.start_lights.size():
+		var lamp := builder.start_lights[i]
+		if step >= 4:
+			lamp.material_override = green
+		elif i < step * 2 - 1 + (1 if step == 3 else 0):
+			lamp.material_override = red
+
+
+func _sim_step(dt: float) -> void:
+	var t := race_time
+	# inputs
+	for k in karts:
+		if k.controller:
+			(k.controller as AIDriver).update(k, dt, self)
+		elif k == player:
+			_player_input(k)
+	# rubber banding
+	if state == "race":
+		for k in karts:
+			if k.controller and k != player:
+				var gap := k.race_dist - player.race_dist
+				if gap > 0.0:
+					k.rubber = 1.0 - clampf(gap / 450.0, 0.0, 0.1)
+				else:
+					k.rubber = 1.0 + clampf(-gap / 300.0, 0.0, 0.1)
+	for k in karts:
+		k.step(dt, t)
+	_collide_karts()
+	_check_pads(dt)
+	_check_boxes()
+	_update_projectiles(dt)
+	_update_places()
+
+
+func _player_input(k: Kart) -> void:
+	if state == "done":
+		return
+	k.in_throttle = Input.get_action_strength("accelerate")
+	k.in_brake = Input.get_action_strength("brake")
+	k.in_steer = Input.get_axis("steer_left", "steer_right")
+	k.in_drift = Input.is_action_pressed("drift")
+	k.in_item = Input.is_action_pressed("use_item")
+
+
+func _collide_karts() -> void:
+	for a in karts.size():
+		var ka := karts[a]
+		for b in range(a + 1, karts.size()):
+			var kb := karts[b]
+			var d := kb.position - ka.position
+			var dist := d.length()
+			var min_d := Kart.RADIUS * 2.0
+			if dist < min_d and dist > 0.001:
+				var n := d / dist
+				var wa: float = ka.stats["weight"]
+				var wb: float = kb.stats["weight"]
+				var pen := min_d - dist
+				ka.position -= n * pen * (wb / (wa + wb))
+				kb.position += n * pen * (wa / (wa + wb))
+				var rel := (kb.vel - ka.vel).dot(n)
+				if rel < 0.0:
+					var imp := -rel * 1.2
+					ka.vel -= n * imp * (wb / (wa + wb))
+					kb.vel += n * imp * (wa / (wa + wb))
+					if (ka == player or kb == player) and imp > 3.0:
+						Game.play_sfx("bump", -4.0, randf_range(0.95, 1.15))
+						shake(clampf(imp * 0.035, 0.1, 0.3))
+
+
+func _check_pads(dt: float) -> void:
+	for k in karts:
+		var cd: float = pad_cooldown.get(k, 0.0)
+		if cd > 0.0:
+			pad_cooldown[k] = cd - dt
+			continue
+		for p in builder.boost_pads:
+			var rel := track.widx(k.track_idx - int(p["i"]))
+			if rel <= int(p["len"]) and absf(k.lat - float(p["lat"])) < float(p["w"]) + 0.6 and k.grounded:
+				k.add_boost(1.1, 0)
+				stat("boost_pad_used")
+				pad_cooldown[k] = 0.5
+				if k == player:
+					Game.play_sfx("boost", -2.0)
+
+
+func _check_boxes() -> void:
+	for box in item_boxes:
+		if not box.active:
+			continue
+		for k in karts:
+			if k.position.distance_squared_to(box.position) < 5.5:
+				box.take()
+				if k.give_item_from_box():
+					stat("item_box_collected")
+				if k == player or k.position.distance_to(player.position) < 25.0:
+					burst(box.position, Color(1.0, 0.9, 0.5))
+				break
+
+
+func _update_projectiles(dt: float) -> void:
+	for p in projectiles:
+		if p.dead:
+			continue
+		p.step(dt)
+		var radius := 1.9 if p.kind == "rocket" else 1.7
+		for k in karts:
+			if p.kind == "rocket" and k == p.owner_kart and p.life > 6.5:
+				continue
+			if p.kind == "goo" and k == p.owner_kart and p.life > 44.0:
+				continue
+			if k.position.distance_squared_to(p.position) < radius * radius:
+				k.hit(1.0 if p.kind == "rocket" else 0.85)
+				p.dead = true
+				burst(p.position + Vector3.UP * 0.5, Color(0.4, 1.0, 1.0) if p.kind == "rocket" else Color(0.75, 0.35, 1.0))
+				if p.kind == "rocket" and k.position.distance_to(player.position) < 40.0:
+					Game.play_sfx("pop", -2.0)
+				break
+	var keep: Array[Projectile] = []
+	for p in projectiles:
+		if p.dead:
+			goos.erase(p)
+			p.queue_free()
+		else:
+			keep.append(p)
+	projectiles = keep
+
+
+func _update_places() -> void:
+	var sorted := karts.duplicate()
+	sorted.sort_custom(func(a: Kart, b: Kart) -> bool:
+		if a.finished != b.finished:
+			return a.finished
+		if a.finished and b.finished:
+			return a.finish_time < b.finish_time
+		return a.race_dist > b.race_dist)
+	for i in sorted.size():
+		var kk: Kart = sorted[i]
+		if kk.place != i + 1 and state == "race":
+			place_changes += 1
+		kk.place = i + 1
+
+
+# ------------------------------------------------------------------ items
+
+func roll_item(k: Kart) -> String:
+	var frac := float(k.place - 1) / float(maxi(karts.size() - 1, 1))
+	var table: Array
+	if frac < 0.15:
+		table = [["goo", 45], ["shield", 35], ["rocket", 20]]
+	elif frac < 0.6:
+		table = [["rocket", 35], ["jelly", 30], ["goo", 20], ["shield", 15]]
+	else:
+		table = [["mega", 35], ["rocket", 35], ["jelly", 25], ["shield", 5]]
+	var total := 0
+	for e in table:
+		total += e[1]
+	var r := randi() % total
+	for e in table:
+		r -= e[1]
+		if r < 0:
+			return e[0]
+	return "jelly"
+
+
+func spawn_rocket(from: Kart) -> void:
+	var p := Projectile.new()
+	add_child(p)
+	p.init_rocket(from, kart_ahead(from, 600.0), self)
+	projectiles.append(p)
+	if from == player or from.position.distance_to(player.position) < 30.0:
+		Game.play_sfx("rocket", -3.0 if from == player else -9.0)
+
+
+func spawn_goo(from: Kart) -> void:
+	if goos.size() >= 12:
+		var old: Projectile = goos.pop_front()
+		old.dead = true
+	var p := Projectile.new()
+	add_child(p)
+	p.init_goo(from, self)
+	projectiles.append(p)
+	goos.append(p)
+	if from == player:
+		Game.play_sfx("goo", -3.0)
+
+
+func kart_ahead(k: Kart, max_gap: float) -> Kart:
+	var best: Kart = null
+	var best_gap := max_gap
+	for o in karts:
+		if o == k or o.finished:
+			continue
+		var gap := o.race_dist - k.race_dist
+		if gap > 0.0 and gap < best_gap:
+			best_gap = gap
+			best = o
+	return best
+
+
+func kart_behind(k: Kart, max_gap: float) -> Kart:
+	for o in karts:
+		if o == k:
+			continue
+		var gap := k.race_dist - o.race_dist
+		if gap > 0.0 and gap < max_gap:
+			return o
+	return null
+
+
+func rocket_targeting(k: Kart) -> bool:
+	for p in projectiles:
+		if p.kind == "rocket" and p.target == k and not p.dead:
+			return true
+	return false
+
+
+func burst(pos: Vector3, color: Color) -> void:
+	Projectile.burst_fx(self, pos, color)
+
+
+func on_player_boost() -> void:
+	fov_boost = 1.0
+	cam_dist_v += 2.2   # the camera gets left behind for a moment
+
+
+func shake(amount: float) -> void:
+	shake_amt = maxf(shake_amt, amount)
+	# big impacts (a hit, a hard crash) freeze the action for a few frames
+	if amount >= 0.45 and hitstop_t <= 0.0 and state == "race":
+		hitstop_t = 0.07
+
+
+# ------------------------------------------------------------------ laps
+
+func _on_lap(k: Kart, lap_done: int, lap_time: float) -> void:
+	if k != player or k.finished:
+		return
+	if lap_done == Game.laps - 1:
+		hud.banner("FINAL LAP!", Color(1.0, 0.5, 0.3), 2.5)
+		Game.play_sfx("final_lap", 0.0)
+	else:
+		hud.banner("LAP %d   %s" % [lap_done + 1, Game.format_time(lap_time)], Color(0.6, 0.95, 1.0), 2.0)
+		Game.play_sfx("lap", -2.0)
+	if Game.autotest:
+		print("[autotest] lap %d done in %s, place %d" % [lap_done, Game.format_time(lap_time), k.place])
+
+
+func _on_finish(k: Kart) -> void:
+	finish_order.append(k)
+	if k == player:
+		state = "done"
+		state_t = 0.0
+		player.controller = AIDriver.new(1234, 0.9)
+		_update_places()
+		hud.show_center("FINISH!", Color(1.0, 0.9, 0.3), 2.5)
+		Game.play_sfx("finish", 0.0)
+		Game.stop_music()
+		if Game.autotest:
+			print("[autotest] player finished %s in %s" % [Game.ordinal(player.place), Game.format_time(player.finish_time)])
+		for b in 6:
+			burst(player.position + Vector3(randf_range(-3, 3), 2.0 + randf() * 2.0, randf_range(-3, 3)), Color.from_hsv(randf(), 0.7, 1.0))
+
+
+func _show_results() -> void:
+	results_shown = true
+	var rows: Array = []
+	var sorted := karts.duplicate()
+	sorted.sort_custom(func(a: Kart, b: Kart) -> bool:
+		if a.finished != b.finished:
+			return a.finished
+		if a.finished:
+			return a.finish_time < b.finish_time
+		return a.race_dist > b.race_dist)
+	var avg_speed := track.length * Game.laps / maxf(player.finish_time, 1.0)
+	for i in sorted.size():
+		var k: Kart = sorted[i]
+		var t := k.finish_time
+		if not k.finished:
+			var remaining := Game.laps * track.length - k.race_dist
+			t = race_time + remaining / maxf(avg_speed, 1.0)
+		rows.append({"place": i + 1, "name": k.display_name, "time": t, "player": k == player, "done": k.finished, "color": k.char_data["kart"]})
+	Game.last_results = rows
+	var record := Game.submit_time(player.finish_time)
+	hud.show_results(rows, player.place, record)
+	if Game.autotest:
+		for r in rows:
+			print("[autotest] %s %s %s" % [Game.ordinal(r["place"]), r["name"], Game.format_time(r["time"])])
+		var keys := stats.keys()
+		keys.sort()
+		for key in keys:
+			print("[autotest] stat %s = %d" % [key, stats[key]])
+		print("[autotest] stat position_changes = %d" % place_changes)
+
+
+# ------------------------------------------------------------------ camera
+
+## Chase pose at rest: [position, look target]. The intro flyover ends here.
+func _chase_pose() -> Array:
+	var up := player.ground_up.lerp(Vector3.UP, 0.6).normalized()
+	return [player.position - player.heading * 5.3 + up * 2.75, player.position + player.heading * 9.0 + up * 0.35]
+
+
+func _snap_camera() -> void:
+	if player == null:
+		return
+	cam_heading = player.heading
+	var pose := _chase_pose()
+	cam_pos = pose[0]
+	cam_look = pose[1]
+	cam_dist = 5.3
+	cam_dist_v = 0.0
+	cam_side = 0.0
+	cam_roll = 0.0
+	cam_look_off = Vector3.ZERO
+	cam_dip = 0.0
+	cam_dip_v = 0.0
+	cam_base_y = 0.0
+	camera.fov = 62.0
+	camera.global_position = cam_pos
+	camera.look_at(cam_look, Vector3.UP)
+
+
+## Damped spring step with substeps, so big frame steps stay stable.
+static func _spring(x: float, v: float, goal: float, stiff: float, damp: float, dt: float) -> Vector2:
+	var n := maxi(1, int(ceil(dt * 120.0)))
+	var h := dt / n
+	for i in n:
+		v += ((goal - x) * stiff - v * damp) * h
+		x += v * h
+	return Vector2(x, v)
+
+
+func _update_camera(dt: float) -> void:
+	var k := player
+	cam_heading = cam_heading.slerp(k.heading, 1.0 - exp(-(4.0 if not k.drifting else 2.6) * dt)).normalized()
+	var back := Input.is_action_pressed("look_back") and not Game.autotest
+	var dir := -cam_heading if back else cam_heading
+	var spd := clampf(k.fspeed / maxf(k.top_base, 1.0), 0.0, 1.5)
+	var boosting := k.boost_time > 0.0
+	var up := k.ground_up.lerp(Vector3.UP, 0.6).normalized()
+	var right := cam_heading.cross(up).normalized()
+	# distance on a soft spring: speed-ups and boosts leave the camera behind for
+	# a moment and it catches up with a little give
+	var d := _spring(cam_dist, cam_dist_v, 5.3 + spd * 0.6 + (0.5 if boosting else 0.0), 55.0, 11.0, dt)
+	cam_dist = d.x
+	cam_dist_v = d.y
+	# higher chase camera tilted down: the kart sits low in frame and the road
+	# right in front of it (hazards, item boxes) stays clear of sparks and the driver
+	var height := 2.75 + spd * 0.3
+	# the kart's hop off the road is followed with a little lag; landings dip
+	var kq := track.query(k.position, k.track_idx)
+	var kh := (k.position - (kq["c"] as Vector3)).dot(kq["up"] as Vector3)
+	cam_base_y = clampf(lerpf(cam_base_y, kh, 1.0 - exp(-(7.0 if kh > cam_base_y else 12.0) * dt)), kh - 0.9, kh + 0.6)
+	if not k.grounded:
+		_p_air_t += dt
+	else:
+		if _p_air_t > 0.32 and state != "countdown":
+			var hard := clampf(_p_air_t, 0.3, 1.2)
+			shake(0.12 + hard * 0.18)
+			cam_dip_v -= 2.4 * hard
+		_p_air_t = 0.0
+	var dp := _spring(cam_dip, cam_dip_v, 0.0, 140.0, 13.0, dt)
+	cam_dip = dp.x
+	cam_dip_v = dp.y
+	# swing out and bank gently into drifts and turns
+	var side_goal := k.drift_dir * 0.62 if k.drifting else 0.0
+	cam_side = lerpf(cam_side, side_goal, 1.0 - exp(-3.2 * dt))
+	var roll_goal := (k.drift_dir * 0.032 if k.drifting else 0.0) + k.in_steer * 0.012 * minf(spd, 1.0)
+	if k.spin_time > 0.0 or back:
+		roll_goal = 0.0
+	cam_roll = lerpf(cam_roll, roll_goal, 1.0 - exp(-3.0 * dt))
+	cam_pos = k.position - up * (kh - cam_base_y) - dir * cam_dist + up * (height + cam_dip * 0.35)
+	cam_pos += right * cam_side
+	# keep the camera above the road surface
+	var q := track.query(cam_pos, k.track_idx)
+	var h := (cam_pos - (q["c"] as Vector3)).dot(q["up"] as Vector3)
+	if h < 1.0:
+		cam_pos += (q["up"] as Vector3) * (1.0 - h)
+	# look-ahead: aim a little into the coming bend
+	var look_target := k.position + dir * 9.0 + up * 0.35
+	var ahead_goal := Vector3.ZERO
+	if not back and k.spin_time <= 0.0:
+		# how much the road turns over the next stretch (independent of where
+		# the kart sits across the road), and aim a quarter of the way into it
+		var ia := k.track_idx + int(14.0 + spd * 8.0)
+		var f0 := track.fwd[track.widx(k.track_idx)]
+		var f1 := track.fwd[track.widx(ia)]
+		var yaw := clampf(f0.signed_angle_to(f1, up), -0.7, 0.7)
+		if f0.dot(dir) > 0.3:
+			ahead_goal = (dir.rotated(up, yaw * 0.25) - dir) * 9.0
+	cam_look_off = cam_look_off.lerp(ahead_goal, 1.0 - exp(-2.5 * dt))
+	cam_look = look_target + cam_look_off
+	# shake: smooth noise, not per-frame jitter
+	shake_amt = maxf(shake_amt - dt * 1.6, 0.0)
+	var st := Time.get_ticks_msec() * 0.001
+	var sh := Vector3(sin(st * 31.0) + 0.5 * sin(st * 57.3 + 1.3), sin(st * 27.1 + 2.1) + 0.5 * sin(st * 49.7), sin(st * 35.3 + 4.0)) * (shake_amt * 0.13)
+	var sroll := sin(st * 29.0 + 0.7) * shake_amt * 0.03
+	camera.global_position = cam_pos + sh
+	var fwd := (cam_look - camera.global_position).normalized()
+	var cup := (Vector3.UP + fwd.cross(Vector3.UP).normalized() * (cam_roll + sroll)).normalized()
+	camera.look_at(cam_look, cup)
+	# a rival right on top of the camera would fill the screen from inside: hide it
+	for other in karts:
+		if other != k and other.model:
+			other.model.visible = other.global_position.distance_to(camera.global_position) > 2.4
+			# same for its bubble shield (radius 1.7): never let the camera sit inside it
+			if other.shield_mesh and other.shield_mesh.visible \
+					and other.shield_mesh.global_position.distance_to(camera.global_position) < 2.6:
+				other.shield_mesh.visible = false
+	# FOV: widens with speed, kicks out on a boost and eases back
+	fov_boost = maxf(fov_boost - dt * 2.0, 0.0)
+	var target_fov := 62.0 + spd * 7.0 + (7.0 if boosting else 0.0) + fov_boost * fov_boost * 5.0
+	camera.fov = lerpf(camera.fov, target_fov, 1.0 - exp(-(9.0 if target_fov > camera.fov else 3.5) * dt))
+
+
+func _update_scenery(dt: float) -> void:
+	var t := Time.get_ticks_msec() / 1000.0
+	for n in builder.animated:
+		match n.get_meta("anim", ""):
+			"balloon":
+				var base: Vector3 = n.get_meta("base")
+				var ph: float = n.get_meta("phase")
+				n.position = base + Vector3(sin(t * 0.05 + ph) * 25.0, sin(t * 0.4 + ph) * 2.0, cos(t * 0.04 + ph) * 25.0)
+				n.rotation.y += dt * 0.05
+			"boat":
+				var base2: Vector3 = n.get_meta("base")
+				var ph2: float = n.get_meta("phase")
+				n.position = base2 + Vector3(0, sin(t * 1.2 + ph2) * 0.15, 0)
+				n.rotation.z = sin(t * 0.9 + ph2) * 0.05
+				n.rotation.x = sin(t * 0.7 + ph2) * 0.03
+			"spin":
+				n.rotation.y += dt * 0.8
+
+
+# ------------------------------------------------------------------ autotest
+
+func _autotest(dt: float) -> void:
+	auto_log_t += dt
+	if auto_log_t > 10.0 and state == "race":
+		auto_log_t = 0.0
+		var line := "[autotest] t=%.0fs" % race_time
+		for k in karts:
+			line += "  %s:L%d P%d %.0fm/s" % [k.display_name, k.lap, k.place, k.fspeed]
+		print(line)
+	if Game.shots_dir != "" and shot_index < shot_times.size():
+		var s: Array = shot_times[shot_index]
+		var t: float = state_t if state == "countdown" and s[0] == "grid" else race_time
+		var intro_shot: bool = String(s[0]).begins_with("intro")
+		if intro_shot:
+			if state == "intro" and state_t >= s[1]:
+				_save_shot(s[0])
+				shot_index += 1
+		elif (s[0] == "grid" and state == "countdown" and state_t >= s[1]) or (s[0] != "grid" and state not in ["countdown", "intro"] and race_time >= s[1]):
+			_save_shot(s[0])
+			shot_index += 1
+	if Game.shots_dir != "" and shot_index >= shot_times.size() and not Game.title_shot:
+		print("[autotest] shots done")
+		get_tree().quit(0)
+		return
+	if results_shown and state_t > 4.5:
+		if Game.shots_dir != "":
+			_save_shot("results")
+		print("[autotest] done")
+		get_tree().quit(0)
+	if race_time > 600.0:
+		print("[autotest] TIMEOUT: race did not finish in 10 minutes")
+		get_tree().quit(1)
+
+
+func _save_shot(shot_name: String) -> void:
+	var img := get_viewport().get_texture().get_image()
+	var path := Game.shots_dir.path_join("race_%s.png" % shot_name)
+	img.save_png(path)
+	print("[autotest] saved ", path)

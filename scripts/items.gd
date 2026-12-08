@@ -1,0 +1,69 @@
+class_name Items
+extends RefCounted
+## Item meshes shared by the HUD preview, item boxes and projectiles.
+## All designs are original to Bloop Rally:
+##   rocket  - Zap Rocket: homes in on the kart ahead
+##   goo     - Goo Blob: sticky puddle dropped behind you
+##   jelly   - Turbo Jelly: quick boost
+##   mega    - Mega Jelly: long boost (back of the pack only)
+##   shield  - Bubble Shield: blocks one hit for 10 seconds
+
+const NAMES := {
+	"rocket": "Zap Rocket", "goo": "Goo Blob", "jelly": "Turbo Jelly",
+	"mega": "Mega Jelly", "shield": "Bubble Shield",
+}
+
+
+static func rocket_model() -> Node3D:
+	var n := Node3D.new()
+	# satin painted-toy finish: rich colour, broad soft highlights, no mirror gloss
+	var body := U.mat(Color(0.08, 0.78, 0.95), 0.55, 0.0, 0.0, 0.3)
+	var nose := U.mat(Color(1.0, 0.96, 0.94), 0.55, 0.0, 0.0, 0.3)
+	var fin := U.mat(Color(1.0, 0.78, 0.08), 0.6, 0.0, 0.0, 0.25)
+	var band := U.mat(Color(1.0, 0.3, 0.55), 0.6, 0.0, 0.0, 0.25)
+	# points along -Z
+	n.add_child(U.mesh_node(U.capsule(0.22, 1.1), body, Vector3.ZERO, Vector3(PI / 2, 0, 0)))
+	n.add_child(U.mesh_node(U.cyl(0.0, 0.2, 0.45, 16), nose, Vector3(0, 0, -0.68), Vector3(-PI / 2, 0, 0)))
+	for k in 3:
+		var a := TAU * k / 3.0
+		n.add_child(U.mesh_node(U.box(Vector3(0.04, 0.32, 0.4)), fin, Vector3(sin(a) * 0.25, cos(a) * 0.25, 0.38), Vector3(0, 0, -a)))
+	# a coloured band behind the nose and a nozzle ring at the back
+	n.add_child(U.mesh_node(U.cyl(0.235, 0.235, 0.12, 20), band, Vector3(0, 0, -0.3), Vector3(PI / 2, 0, 0)))
+	n.add_child(U.mesh_node(U.cyl(0.16, 0.2, 0.14, 16), fin, Vector3(0, 0, 0.62), Vector3(PI / 2, 0, 0)))
+	n.add_child(U.mesh_node(U.sphere(0.12, 12, 6), U.emissive(Color(0.4, 1.0, 1.0), 4.0), Vector3(0, 0, 0.6)))
+	return n
+
+
+static func goo_model() -> Node3D:
+	var n := Node3D.new()
+	var m := ShaderMaterial.new()
+	m.shader = load("res://shaders/goo.gdshader")
+	n.add_child(U.mesh_node(U.sphere(0.85, 24, 12), m, Vector3(0, 0.12, 0), Vector3.ZERO, Vector3(1.25, 0.32, 1.1)))
+	n.add_child(U.mesh_node(U.sphere(0.35, 16, 8), m, Vector3(0.45, 0.2, 0.25), Vector3.ZERO, Vector3(1, 0.6, 1)))
+	n.add_child(U.mesh_node(U.sphere(0.28, 16, 8), m, Vector3(-0.5, 0.18, -0.3), Vector3.ZERO, Vector3(1, 0.6, 1)))
+	# goofy eyes
+	for s in [-1.0, 1.0]:
+		n.add_child(U.mesh_node(U.sphere(0.13, 12, 6), U.mat(Color.WHITE, 0.2), Vector3(s * 0.2, 0.38, -0.3)))
+		n.add_child(U.mesh_node(U.sphere(0.06, 8, 4), U.mat(Color(0.05, 0.05, 0.05), 0.4), Vector3(s * 0.2, 0.42, -0.41)))
+	return n
+
+
+static func gem_mesh() -> ArrayMesh:
+	# faceted gem: octahedron stretched vertically, flat shaded
+	var mb := MB.new()
+	var top := Vector3(0, 0.95, 0)
+	var bot := Vector3(0, -0.95, 0)
+	var ring: Array[Vector3] = []
+	for k in 6:
+		var a := TAU * k / 6.0
+		ring.append(Vector3(cos(a) * 0.8, 0.0, sin(a) * 0.8))
+	for k in 6:
+		var a := ring[k]
+		var b := ring[(k + 1) % 6]
+		for apex in [top, bot]:
+			var n = (a - apex).cross(b - apex).normalized()
+			var centre = (a + b + apex) / 3.0
+			if n.dot(centre) < 0.0:
+				n = -n
+			mb.tri(mb.add(apex, n, Vector2(0.5, 0.0)), mb.add(a, n, Vector2(0, 1)), mb.add(b, n, Vector2(1, 1)))
+	return mb.commit()

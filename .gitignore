@@ -1,0 +1,13 @@
+# Godot cache and imports
+.godot/
+*.import.tmp
+# Exported builds and packages (too big for git; build them from export_presets.cfg)
+build/
+*.exe
+*.pck
+*.zip
+# OS / editor clutter
+.DS_Store
+Thumbs.db
+__pycache__/
+*.blend1
