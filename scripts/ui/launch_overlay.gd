@@ -61,8 +61,20 @@ func centre() -> Vector2:
 	return size * 0.5
 
 
+var _last := Vector4(-1, -1, -1, -1)
+
+
 func _process(_dt: float) -> void:
-	queue_redraw()
+	# redraw only while the tweened values move
+	var now := Vector4(bg_a, ident_a, ident_s, glow_a)
+	if now == _last:
+		return
+	_last = now
+	# fully faded: hide, so nothing is drawn at all until a tween raises it again
+	var faded := bg_a <= 0.001 and ident_a <= 0.001 and glow_a <= 0.001
+	visible = not faded
+	if not faded:
+		queue_redraw()
 
 
 func _draw() -> void:

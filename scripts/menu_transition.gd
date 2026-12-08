@@ -3,7 +3,8 @@ extends Control
 ## Scene changes (menu <-> race): an ink fade, and for a race the loading screen:
 ## a full-screen still of the real track (assets/ui/tracks, rendered in-engine by
 ## tools/fe_track_stills.gd) on a slow Ken Burns move, the track name in display
-## type, a small mode / laps line, one tip and a thin gold progress line.
+## type on a slanted band of the course's own colour, a mode / laps chip, one tip and
+## a chunky progress bar with a glowing star at its head.
 ## Lives in a CanvasLayer owned by the Game autoload.
 
 var cover := 0.0   # 0 = open, 1 = fully covered
@@ -121,48 +122,74 @@ func _draw() -> void:
 	var a := card_a * fade
 	var sc := minf(w / 1920.0, h / 1080.0)
 	var ti := int(card.get("track", 0))
+	var acc := MenuUI.track_color(ti)
 	# the still, drifting slowly in (Ken Burns), easing to rest over the whole load
 	var k := MenuUI.ease_out(_card_t / 7.0)
 	var zoom := lerpf(1.1, 1.02, k)
 	var pan := Vector2(lerpf(-0.6, 0.3, k), lerpf(0.3, -0.1, k))
 	MenuUI.draw_cover(self, MenuUI.track_still(ti), Rect2(0, 0, w, h), zoom, pan, Color(1, 1, 1, a))
-	# ink pooled at the bottom-left for the type, a light veil at the top
-	var ink := MenuUI.INK
-	draw_polygon(PackedVector2Array([Vector2(0, h * 0.38), Vector2(w, h * 0.38), Vector2(w, h), Vector2(0, h)]),
-		PackedColorArray([Color(ink, 0.0), Color(ink, 0.0), Color(ink, 0.66 * a), Color(ink, 0.92 * a)]))
+	# night pooled at the bottom-left for the type, a light veil at the top
+	var ink := MenuUI.NIGHT
+	draw_polygon(PackedVector2Array([Vector2(0, h * 0.34), Vector2(w, h * 0.34), Vector2(w, h), Vector2(0, h)]),
+		PackedColorArray([Color(ink, 0.0), Color(ink, 0.0), Color(ink, 0.82 * a), Color(ink, 0.97 * a)]))
 	draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(w * 0.7, 0), Vector2(w * 0.7, h), Vector2(0, h)]),
-		PackedColorArray([Color(ink, 0.0), Color(ink, 0.0), Color(ink, 0.0), Color(ink, 0.35 * a)]))
+		PackedColorArray([Color(ink, 0.0), Color(ink, 0.0), Color(ink, 0.0), Color(ink, 0.4 * a)]))
 	draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(w, 0), Vector2(w, h * 0.16), Vector2(0, h * 0.16)]),
-		PackedColorArray([Color(ink, 0.35 * a), Color(ink, 0.35 * a), Color(ink, 0.0), Color(ink, 0.0)]))
-	# type, rising into place one line after another
+		PackedColorArray([Color(ink, 0.4 * a), Color(ink, 0.4 * a), Color(ink, 0.0), Color(ink, 0.0)]))
+	# type, sliding into place one line after another
 	var x := 120.0 * sc
 	var base := h - 236.0 * sc
-	var e1 := MenuUI.ease_out((_card_t - 0.15) / 0.5)
-	var e2 := MenuUI.ease_out((_card_t - 0.25) / 0.55)
-	var e3 := MenuUI.ease_out((_card_t - 0.45) / 0.55)
-	var fs_o := int(19 * sc)
-	MenuUI.text(self, Vector2(x + 3 * sc, base - 118 * sc + 10 * sc * (1.0 - e1)), str(card.get("mode", "")).to_upper(), fs_o, Color(MenuUI.GOLD, a * e1), HORIZONTAL_ALIGNMENT_LEFT, -1, "caps")
-	var fs_t := int(112 * sc)
-	var tf := MenuUI.style_font("display", fs_t)
-	var name_pos := Vector2(x - 4 * sc, base + 14 * sc * (1.0 - e2))
-	draw_string(tf, name_pos + Vector2(0, 3 * sc), str(card.get("title", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, fs_t, Color(0, 0, 0.03, 0.3 * a * e2))
-	draw_string(tf, name_pos, str(card.get("title", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, fs_t, Color(MenuUI.PAPER, a * e2))
-	draw_rect(Rect2(x, base + 38 * sc, 640 * sc * e3, 1), Color(1, 1, 1, 0.16 * a))
-	draw_rect(Rect2(x, base + 37 * sc, 44 * sc * e3, 2), Color(MenuUI.GOLD, a))
+	var e1 := MenuUI.ease_back((_card_t - 0.1) / 0.5, 1.2)
+	var e2 := MenuUI.ease_back((_card_t - 0.2) / 0.55, 1.2)
+	var e3 := MenuUI.ease_out((_card_t - 0.4) / 0.55)
+	var title := str(card.get("title", ""))
+	var fs_t := int(118 * sc)
+	var tw := MenuUI.text_width(title, fs_t, "display")
+	# a slanted band of the course's colour behind the name
+	var bx := x - 160 * sc + (tw + 260 * sc) * e2
+	var by0 := base - 96 * sc
+	var by1 := base + 34 * sc
+	if bx > 60.0 * sc:
+		draw_colored_polygon(PackedVector2Array([Vector2(0, by0 + 10 * sc), Vector2(bx, by0 + 10 * sc), Vector2(bx - 40 * sc, by1 + 10 * sc), Vector2(0, by1 + 10 * sc)]), Color(MenuUI.DEEP, 0.6 * a))
+		draw_colored_polygon(PackedVector2Array([Vector2(0, by0), Vector2(bx, by0), Vector2(bx - 40 * sc, by1), Vector2(0, by1)]), Color(acc.darkened(0.15), 0.92 * a))
+		draw_colored_polygon(PackedVector2Array([Vector2(0, by0), Vector2(bx, by0), Vector2(bx - 6 * sc, by0 + 6 * sc), Vector2(0, by0 + 6 * sc)]), Color(acc.lerp(Color.WHITE, 0.45), a))
+	# overline chip
+	var ov := str(card.get("mode", "")).to_upper()
+	var fs_o := int(18 * sc)
+	var cw := MenuUI.text_width(ov, fs_o, "caps") + 36 * sc
+	var cy := by0 - 62 * sc + 20 * sc * (1.0 - e1)
+	if e1 > 0.0:
+		MenuUI.pill(self, Rect2(x, cy, cw, 36 * sc), Color(MenuUI.DEEP, 0.9 * a * clampf(e1, 0, 1)), Color(0, 0, 0, 0.5 * a))
+		MenuUI.text(self, Vector2(x, cy + 24 * sc), ov, fs_o, Color(MenuUI.GOLD, a * clampf(e1, 0, 1)), HORIZONTAL_ALIGNMENT_CENTER, cw, "caps")
+	MenuUI.pop_text(self, Vector2(x - 40 * sc * (1.0 - e2), base), title, fs_t, MenuUI.PAPER, HORIZONTAL_ALIGNMENT_LEFT, -1, "display", a * clampf(e2 * 1.5, 0, 1))
 	if _tip != "":
-		var fs_c := int(15 * sc)
-		MenuUI.text(self, Vector2(x + 2 * sc, base + 86 * sc), "TIP", fs_c, Color(MenuUI.MUTED, a * e3), HORIZONTAL_ALIGNMENT_LEFT, -1, "caps")
-		MenuUI.text(self, Vector2(x + 58 * sc, base + 87 * sc), _tip, int(21 * sc), Color(MenuUI.PAPER2, a * e3), HORIZONTAL_ALIGNMENT_LEFT, -1, "body")
-	# course outline, quiet, bottom right
-	var mr := Rect2(w - 290 * sc, h - 330 * sc, 170 * sc, 170 * sc)
+		var fs_c := int(16 * sc)
+		var fs_tip := int(22 * sc)
+		var tipw := MenuUI.text_width(_tip, fs_tip, "strong")
+		var tr := Rect2(x, base + 74 * sc, tipw + 120 * sc, 46 * sc)
+		draw_style_box(MenuUI.box(Color(MenuUI.DEEP, 0.72), 23.0 * sc), Rect2(tr.position, tr.size))
+		MenuUI.pill(self, Rect2(tr.position + Vector2(7, 7) * sc, Vector2(70, 32) * sc), Color(acc, a * e3), acc.darkened(0.5))
+		MenuUI.text(self, tr.position + Vector2(7 * sc, 29 * sc), "TIP", fs_c, Color(MenuUI.DEEP, a * e3), HORIZONTAL_ALIGNMENT_CENTER, 70 * sc, "caps")
+		MenuUI.text(self, tr.position + Vector2(96 * sc, 31 * sc), _tip, fs_tip, Color(MenuUI.PAPER, a * e3), HORIZONTAL_ALIGNMENT_LEFT, -1, "strong")
+	# course outline, bottom right, in the course's colour
+	var mr := Rect2(w - 300 * sc, h - 340 * sc, 180 * sc, 180 * sc)
 	var ma := a * e3
 	if ma > 0.01:
-		MenuUI.draw_minimap(self, mr, ti, Color(MenuUI.PAPER, 0.7 * ma), maxf(1.5, 2.0 * sc))
-	# the progress line
-	var py := h - 64 * sc
+		draw_circle(mr.get_center(), 120 * sc, Color(MenuUI.DEEP, 0.45 * ma))
+		MenuUI.draw_minimap(self, mr, ti, Color(acc.lerp(Color.WHITE, 0.3), ma), maxf(2.0, 3.0 * sc))
+	# the progress bar: a chunky rounded track, filled in the course's colour, with a
+	# glowing head and a turning star
+	var py := h - 70 * sc
 	var pw := w - 240 * sc
-	draw_rect(Rect2(x, py, pw, maxf(1.0, 2.0 * sc)), Color(1, 1, 1, 0.12 * a))
-	draw_rect(Rect2(x, py, pw * progress, maxf(1.0, 2.0 * sc)), Color(MenuUI.GOLD, a))
-	var gx := x + pw * progress
-	draw_circle(Vector2(gx, py + sc), 3.0 * sc, Color(MenuUI.GOLD, a))
-	draw_circle(Vector2(gx, py + sc), 9.0 * sc, Color(MenuUI.GOLD, 0.15 * a))
+	var bh := maxf(4.0, 10.0 * sc)
+	draw_style_box(MenuUI.box(Color(MenuUI.DEEP, 0.75 * a), bh * 0.5), Rect2(x - 3 * sc, py - 3 * sc, pw + 6 * sc, bh + 6 * sc))
+	var fw := maxf(pw * progress, bh)
+	draw_style_box(MenuUI.box(Color(acc.darkened(0.1), a), bh * 0.5), Rect2(x, py, fw, bh))
+	draw_rect(Rect2(x + bh * 0.5, py + 2 * sc, maxf(fw - bh, 0.0), maxf(1.0, 2.0 * sc)), Color(1, 1, 1, 0.4 * a))
+	var hx := x + fw
+	var hc := Vector2(hx - bh * 0.5, py + bh * 0.5)
+	draw_circle(hc, 22.0 * sc, Color(acc, 0.18 * a))
+	draw_circle(hc, 11.0 * sc, Color(acc.lerp(Color.WHITE, 0.5), 0.5 * a))
+	draw_set_transform(hc, _t * 2.0, Vector2.ONE)
+	MenuUI.star(self, Vector2.ZERO, 17.0 * sc, Color(1, 1, 1, a))
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

@@ -1,8 +1,9 @@
 class_name Wordmark
 extends Control
 ## The game's wordmark, set entirely from Branding (no hand-drawn letters):
-## the first word of GAME_TITLE is the hero, in wide heavy italic Saira with a warm
-## white-to-gold foil and a soft shadow; any further words sit on a second row,
+## the first word of GAME_TITLE is the hero, in Rubik Black Italic with a warm
+## white-to-gold foil over a deep-violet outline and a short extruded edge (so the
+## mark has weight and reads over any sky); any further words sit on a second row,
 ## smaller, upright and tracked out between two fine gold rules that span the hero
 ## word. GAME_SUBTITLE, if set, adds a small third row.
 ## `sweep` (0..1) runs one light band across the hero word with a star glint riding
@@ -83,7 +84,7 @@ func _init(font_size := 168, max_width := 1500.0, title := Branding.GAME_TITLE, 
 
 
 func _measure() -> void:
-	_fh = MenuUI.font(820, 116, true, fs * 0.014)
+	_fh = MenuUI.display(900, fs * 0.01)
 	_hw = _fh.get_string_size(hero, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 	_cap = fs * 0.7
 	_base = fs * 0.86
@@ -94,11 +95,11 @@ func _measure() -> void:
 		_s2 = maxi(10, int(fs * 0.25))
 		# tracked out wide; tighter for long second words so the row stays inside the hero
 		var track := fs * 0.2
-		_f2 = MenuUI.font(430, 116, false, track)
+		_f2 = MenuUI.font(700, 116, false, track)
 		_w2 = _f2.get_string_size(second, HORIZONTAL_ALIGNMENT_LEFT, -1, _s2).x
 		while _w2 > _hw * 0.8 and track > fs * 0.04:
 			track *= 0.8
-			_f2 = MenuUI.font(430, 116, false, track)
+			_f2 = MenuUI.font(700, 116, false, track)
 			_w2 = _f2.get_string_size(second, HORIZONTAL_ALIGNMENT_LEFT, -1, _s2).x
 		_y2 = _base + fs * 0.42
 		h = _y2 + fs * 0.12
@@ -120,6 +121,10 @@ func _draw_hero(ci: CanvasItem, off: Vector2, col: Color) -> void:
 
 func _draw_foil() -> void:
 	_draw_hero(_foil, Vector2.ZERO, Color.WHITE)
+
+
+func _draw_hero_outline(off: Vector2, w: int, col: Color) -> void:
+	draw_string_outline(_fh, Vector2(_hx, _base) + off, hero, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, w, col)
 
 
 ## Where the sweep band crosses the hero word's cap line (matches the shader).
@@ -157,7 +162,18 @@ func _draw() -> void:
 	if shadow_a > 0.01:
 		var sh := Color(0.0, 0.01, 0.04)
 		for k in 3:
-			_draw_hero(self, Vector2(0, fs * 0.012 * (k + 1)), Color(sh, 0.12 * shadow_a))
+			_draw_hero(self, Vector2(0, fs * 0.03 + fs * 0.014 * (k + 1)), Color(sh, 0.14 * shadow_a))
+	# a short extruded edge (deep violet into ink), then a crisp outline, under the foil
+	var ol := maxi(2, int(fs * 0.06))
+	var deep := Color(0.1, 0.05, 0.26)
+	var steps := 6
+	for k in range(steps, 0, -1):
+		var off := Vector2(fs * 0.004 * k, fs * 0.0065 * k)
+		var c := deep.lerp(Color(0.02, 0.01, 0.08), float(k) / steps)
+		_draw_hero_outline(off, ol, c)
+		_draw_hero(self, off, c)
+	_draw_hero_outline(Vector2.ZERO, ol, Color(0.16, 0.08, 0.36))
+	_draw_hero_outline(Vector2.ZERO, maxi(1, int(fs * 0.016)), Color(1.0, 0.86, 0.5, 0.9))
 	if tagline_a <= 0.01:
 		return
 	var cx := size.x * 0.5

@@ -59,6 +59,10 @@ var _sky_mat: ShaderMaterial
 var _golden: Dictionary
 var _twilight: Dictionary
 var _dusk_shown := -1.0
+var ring: MeshInstance3D       # a glowing disc under the presented kart, in its colour
+var _ring_mat: ShaderMaterial
+var _ring_a := 0.0
+var _ring_off := Vector3.ZERO
 
 
 func build() -> void:
@@ -80,6 +84,7 @@ func build() -> void:
 	_build_steps()
 	turntable = Node3D.new()
 	anchor.add_child(turntable)
+	_build_ring()
 	camera = Camera3D.new()
 	camera.fov = 40.0
 	camera.near = 0.08
@@ -150,6 +155,18 @@ func _build_environment(th: Dictionary) -> void:
 	add_child(fill)
 	fill.global_transform = Transform3D(Basis.looking_at(-d + Vector3.DOWN * 0.6, Vector3.UP), Vector3.ZERO)
 	Game.apply_graphics(env, sun)
+	# the front end stays light outside Ultra: no screen-space AO, a shorter shadow
+	# reach, and the sky's light probe refreshed a little at a time as dusk drifts
+	# (a full radiance re-bake on every dusk step caused hitches)
+	if Game.graphics < 2:
+		env.ssao_enabled = false
+		sun.directional_shadow_max_distance = 55.0
+		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	if env.sky:
+		env.sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+		# the menu sky only lights glossy kart paint, so a small probe is plenty
+		if env.sky.radiance_size > Sky.RADIANCE_SIZE_128:
+			env.sky.radiance_size = Sky.RADIANCE_SIZE_128
 	_apply_dusk()
 
 
@@ -202,6 +219,69 @@ func _build_steps() -> void:
 		steps.add_child(l)
 
 
+const RING_SHADER := """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled;
+uniform vec4 col : source_color = vec4(1.0, 0.76, 0.24, 1.0);
+uniform float amount = 1.0;
+void fragment() {
+	vec2 p = UV * 2.0 - 1.0;
+	float r = length(p);
+	float a = atan(p.y, p.x);
+	float pool = exp(-r * r * 3.2) * 0.5;
+	float ring = exp(-pow((r - 0.8) * 22.0, 2.0)) * (0.75 + 0.25 * sin(a * 3.0 + TIME * 1.6));
+	float dash = exp(-pow((r - 0.9) * 40.0, 2.0)) * step(0.5, fract(a * 4.0 / 3.14159 + TIME * 0.12));
+	float v = (pool + ring + dash * 0.6) * amount * (1.0 - smoothstep(0.95, 1.0, r));
+	ALBEDO = col.rgb * v;
+	ALPHA = 1.0;
+}
+"""
+
+
+func _build_ring() -> void:
+	ring = MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(3.8, 3.8)
+	ring.mesh = pm
+	var sh := Shader.new()
+	sh.code = RING_SHADER
+	_ring_mat = ShaderMaterial.new()
+	_ring_mat.shader = sh
+	ring.material_override = _ring_mat
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.position = Vector3(0, 0.035, 0)
+	# kept visible (at zero strength) from the start, so its shader is compiled
+	# during the launch rather than on first entering a showroom screen
+	anchor.add_child(ring)
+	_ring_mat.set_shader_parameter("amount", 0.0)
+
+
+## Centre the disc under the kart's visible body (models are not built around their origin).
+func _centre_ring(km: KartModel) -> void:
+	if not km.has_meta("ring_c"):
+		var box := AABB()
+		var first := true
+		var stack: Array[Node] = [km]
+		var inv := km.global_transform.affine_inverse()
+		while not stack.is_empty():
+			var n: Node = stack.pop_back()
+			if n is MeshInstance3D and (n as MeshInstance3D).mesh:
+				var b := inv * (n as MeshInstance3D).global_transform * (n as MeshInstance3D).get_aabb()
+				box = b if first else box.merge(b)
+				first = false
+			stack.append_array(n.get_children())
+		var cc := box.get_center() if not first else Vector3.ZERO
+		km.set_meta("ring_c", Vector2(cc.x, cc.z))
+	var c2: Vector2 = km.get_meta("ring_c")
+	_ring_off = Vector3(c2.x, 0.0, c2.y)
+
+
+## The glowing disc's colour (the racer's or the paint's).
+func set_ring_color(c: Color) -> void:
+	if _ring_mat:
+		_ring_mat.set_shader_parameter("col", c)
+
+
 func _kart_for(c: Dictionary) -> KartModel:
 	var key := "%s|%s|%s" % [c.get("name", ""), c.get("chassis", c.get("weight", "")), (c.get("kart", Color.WHITE) as Color).to_html()]
 	if _cache.has(key):
@@ -217,6 +297,8 @@ func _kart_for(c: Dictionary) -> KartModel:
 ## Put a racer (character dict, optionally with chassis/kart keys) on the set.
 func show_racer(c: Dictionary, pop := true) -> void:
 	var km := _kart_for(c)
+	set_ring_color(MenuUI.racer_color(c))
+	_centre_ring(km)
 	if km == current:
 		return
 	if current:
@@ -419,7 +501,7 @@ func _process(dt: float) -> void:
 		dusk = minf(dusk + dt / 60.0, 1.0)
 	elif dusk > 0.4:
 		dusk = maxf(dusk - dt / 8.0, 0.4)
-	if absf(dusk - _dusk_shown) > 0.004:
+	if absf(dusk - _dusk_shown) > 0.015:
 		_apply_dusk()
 	if _cut_pending:
 		_apply_cam()
@@ -445,7 +527,17 @@ func _process(dt: float) -> void:
 	# a new racer turns in from the side, easing out (no bounce)
 	var p := _present * _present * _present
 	turntable.rotation.y = spin - p * 1.1
+	if ring:
+		ring.position = turntable.transform * _ring_off + Vector3(0, 0.035, 0)
 	_rev = maxf(_rev - dt * 1.4, 0.0)
+	var ring_on := _view in ["side"]
+	var ra := move_toward(_ring_a, 1.0 if ring_on else 0.0, dt * 2.0)
+	if ra != _ring_a:
+		_ring_a = ra
+		_ring_mat.set_shader_parameter("amount", ra * (1.0 + 0.6 * _present))
+	elif _present > 0.0 and ring_on:
+		_ring_mat.set_shader_parameter("amount", ra * (1.0 + 0.6 * _present))
+
 	if current:
 		current.animate(dt, _rev * _rev * 10.0, sin(_t * 1.1) * 0.25)
 	for km in step_karts:

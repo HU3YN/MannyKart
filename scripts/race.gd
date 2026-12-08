@@ -74,6 +74,7 @@ func _ready() -> void:
 	if Game.mode == "time_trial":
 		hud.pos_label.hide()
 		hud.pos_total.hide()
+	await _warm_up()
 	hud.set_loading(false)
 	if Game.autotest:
 		_fixed_dt = not Game.perf
@@ -133,6 +134,101 @@ func _build() -> void:
 	_snap_camera()
 	if OS.is_debug_build() or Game.autotest:
 		print("[race] track length %.0f m, %d samples, %d item boxes" % [track.length, track.n, item_boxes.size()])
+
+
+## Shader warm-up, under the loading cover. Everything that first appears mid-race
+## (item-box bursts and gem shards, rockets, goo, boost flames and speed shell, drift
+## sparks, dust and goo splashes, shields, the start lights' colours, the HUD's speed
+## blur) is drawn once here, so its shaders and pipelines compile now. Otherwise each
+## one stutters the first time it shows up, and on a fresh install (empty shader
+## cache) that is a hitch at the first box, the first boost, the first hit...
+## The copies are drawn in front of the camera for a few frames, then freed; the
+## karts and the race are left exactly as they were.
+func _warm_up() -> void:
+	if DisplayServer.get_name() == "headless" or camera == null or player == null:
+		return
+	var rig := Node3D.new()
+	rig.name = "ShaderWarmUp"
+	add_child(rig)
+	var cb := camera.global_transform.basis
+	var origin := camera.global_position - cb.z * 7.0
+	var spots: Array[Node3D] = []
+	# effects built lazily on first use: build the player's now (left hidden)
+	player._ensure_shell()
+	player._speed_shell.visible = false
+	player._emit_land_puff(8.0)
+	player._land_puff.emitting = false
+	# the shared skid-mark buffer (900 empty marks), otherwise built at the first skid
+	player._skid_mesh()
+	var before := get_child_count()
+	player._goo_splat()
+	for i in range(before, get_child_count()):
+		var gs := get_child(i)
+		if gs is GPUParticles3D:
+			gs.reparent(rig)
+			spots.append(gs)
+	# a copy of each kind of hidden effect mesh and idle particle system on the karts
+	var seen := {}
+	for k in karts:
+		_warm_collect(k, rig, seen, spots)
+	for i in [0, 1]:
+		if builder.start_lights.size() > 0:
+			var lamp := builder.start_lights[0].duplicate(0) as MeshInstance3D
+			lamp.material_override = U.emissive(Color(1.0, 0.12, 0.1), 6.0) if i == 0 else U.emissive(Color(0.2, 1.0, 0.35), 6.0)
+			rig.add_child(lamp)
+			spots.append(lamp)
+	ItemBox._ensure_shards()
+	var sh := GPUParticles3D.new()
+	sh.amount = 14
+	sh.lifetime = 0.8
+	sh.process_material = ItemBox._shard_pm
+	sh.draw_pass_1 = ItemBox._shard_mesh
+	sh.material_override = ItemBox._shard_mat
+	sh.visibility_aabb = AABB(Vector3(-8, -6, -8), Vector3(16, 12, 16))
+	rig.add_child(sh)
+	spots.append(sh)
+	for kind in ["rocket", "goo"]:
+		var pr := Projectile.new()
+		rig.add_child(pr)
+		if kind == "rocket":
+			pr.init_rocket(player, null, self)
+		else:
+			pr.init_goo(player, self)
+		spots.append(pr)
+	for i in spots.size():
+		spots[i].global_transform = Transform3D(cb, origin + cb.x * (float(i % 7) - 3.0) * 0.8 + cb.y * (float(i / 7 % 5) - 2.0) * 0.6)
+	Projectile.burst_fx(rig, origin, Color(1.0, 0.9, 0.5))
+	for c in [hud.speedblur, hud.speedlines]:
+		if c:
+			c.visible = true
+	for f in 3:
+		await get_tree().process_frame
+	for c in [hud.speedblur, hud.speedlines]:
+		if c:
+			c.visible = false
+	rig.queue_free()
+
+
+## Copies (into rig) each hidden mesh and idle particle system under n, once per look.
+func _warm_collect(n: Node, rig: Node3D, seen: Dictionary, spots: Array[Node3D]) -> void:
+	for ch in n.get_children():
+		if ch is GeometryInstance3D and ch != player.model:
+			var gi := ch as GeometryInstance3D
+			var idle := gi is GPUParticles3D and not (gi as GPUParticles3D).emitting
+			if idle or not gi.is_visible_in_tree():
+				var key := "%s|%s|%s|%s" % [gi.get_class(), gi.get("mesh"), gi.get("draw_pass_1"), gi.material_override]
+				if gi is GPUParticles3D:
+					key += str((gi as GPUParticles3D).process_material)
+				if not seen.has(key):
+					seen[key] = true
+					var c := gi.duplicate(0) as GeometryInstance3D
+					c.visible = true
+					if c is GPUParticles3D:
+						(c as GPUParticles3D).emitting = true
+					rig.add_child(c)
+					spots.append(c)
+		if not ch is KartModel:
+			_warm_collect(ch, rig, seen, spots)
 
 
 func _build_environment() -> void:
@@ -213,6 +309,10 @@ var _fps_label: Label
 var _slow_t := 0.0
 var _fast_t := 0.0
 var _avg_ms := 16.0
+var _gpu_ms := 0.0           # smoothed GPU time per frame (0 = the driver gives no timing)
+var _guard_cool := 0.0       # settle time after a resolution change (the buffers are rebuilt)
+var _guard_raised_t := -100.0
+var _guard_lock := false     # stop stepping back up once it has bounced (no see-saw stutter)
 
 
 func _setup_fps_overlay() -> void:
@@ -228,6 +328,9 @@ func _setup_fps_overlay() -> void:
 	_fps_label.add_theme_constant_override("outline_size", 6)
 	_fps_label.visible = Game.show_fps
 	layer.add_child(_fps_label)
+	# GPU timestamps let the guard tell a slow GPU (fixed by fewer pixels) from a
+	# CPU hitch (not helped by blurring the picture); they cost next to nothing
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 
 
 func _unhandled_key_input(e: InputEvent) -> void:
@@ -240,28 +343,51 @@ func _unhandled_key_input(e: InputEvent) -> void:
 func _frame_guard(delta: float) -> void:
 	_avg_ms = lerpf(_avg_ms, delta * 1000.0, 0.05)
 	var vp := get_viewport()
+	var gpu := RenderingServer.viewport_get_measured_render_time_gpu(vp.get_viewport_rid())
+	if gpu > 0.0:
+		_gpu_ms = gpu if _gpu_ms <= 0.0 else lerpf(_gpu_ms, gpu, 0.05)
+	var sc := vp.scaling_3d_scale
 	if _fps_label and _fps_label.visible:
-		_fps_label.text = "%d fps  %.1f ms  3D res %d%%" % [Engine.get_frames_per_second(), _avg_ms, int(round(vp.scaling_3d_scale * 100.0))]
+		_fps_label.text = "%d fps  %.1f ms  GPU %.1f ms  3D res %d%%" % [Engine.get_frames_per_second(), _avg_ms, _gpu_ms, int(round(sc * 100.0))]
 	if Game.autotest or state != "race" or paused:
 		return
-	# below ~50 fps for 1.5 s: drop 3D resolution a step (down to 60%)
-	if _avg_ms > 20.0:
+	if _guard_cool > 0.0:
+		_guard_cool -= delta
+		_slow_t = 0.0
+		_fast_t = 0.0
+		return
+	# A lower 3D resolution only helps when the GPU is what holds the frame up. With
+	# GPU timing, a slow patch on the CPU side (or a one-off hitch) leaves the picture
+	# alone; without it (some drivers), fall back to frame time alone.
+	var timed := _gpu_ms > 0.0
+	var slow := _avg_ms > 20.0 and (not timed or _gpu_ms > 14.0)
+	# step back up when the next step's GPU cost (scales with pixel count) fits easily;
+	# frame time can't be the test because v-sync holds it at the refresh rate
+	var up := sc + 0.1
+	var fast := (_gpu_ms * (up * up) / maxf(sc * sc, 0.01) < 11.0) if timed else _avg_ms < 12.0
+	if slow:
 		_slow_t += delta
 		_fast_t = 0.0
-	elif _avg_ms < 12.0:
+	elif fast and _avg_ms < 19.0:
 		_fast_t += delta
 		_slow_t = 0.0
 	else:
 		_slow_t = 0.0
 		_fast_t = 0.0
-	if _slow_t > 1.5 and vp.scaling_3d_scale > 0.61:
+	# below ~50 fps for 1.5 s: drop 3D resolution a step (down to 60%)
+	if _slow_t > 1.5 and sc > 0.61:
+		if Time.get_ticks_msec() / 1000.0 - _guard_raised_t < 10.0:
+			_guard_lock = true
 		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
-		vp.scaling_3d_scale = maxf(0.6, vp.scaling_3d_scale - 0.1)
+		vp.scaling_3d_scale = maxf(0.6, sc - 0.1)
 		_slow_t = 0.0
-		print("[guard] slow frames (%.1f ms), 3D resolution now %d%%" % [_avg_ms, int(round(vp.scaling_3d_scale * 100.0))])
-	elif _fast_t > 4.0 and vp.scaling_3d_scale < Game.base_3d_scale() - 0.01:
-		vp.scaling_3d_scale = minf(Game.base_3d_scale(), vp.scaling_3d_scale + 0.1)
+		_guard_cool = 1.0
+		print("[guard] slow frames (%.1f ms, GPU %.1f ms), 3D resolution now %d%%" % [_avg_ms, _gpu_ms, int(round(vp.scaling_3d_scale * 100.0))])
+	elif _fast_t > 4.0 and not _guard_lock and sc < Game.base_3d_scale() - 0.01:
+		vp.scaling_3d_scale = minf(Game.base_3d_scale(), sc + 0.1)
 		_fast_t = 0.0
+		_guard_cool = 1.0
+		_guard_raised_t = Time.get_ticks_msec() / 1000.0
 
 
 func _perf_sample(delta: float) -> void:
