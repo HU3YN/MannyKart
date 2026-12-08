@@ -11,3 +11,7 @@ build/
 Thumbs.db
 __pycache__/
 *.blend1
+
+# Playable builds are kept (each zip is under GitHub's 100 MB limit)
+!builds/
+!builds/*.zip

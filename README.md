@@ -1,10 +1,16 @@
 # Bloop Rally
 
-An original arcade kart racer for Windows, made with Godot 4.7. Eight original "Bloop" drivers, three kart bodies with paint jobs, four original tracks, drifting with mini-turbos, boost pads, item boxes with original items, seven AI rivals.
+An original arcade kart racer for Windows and macOS, made with Godot 4.7. Eight original "Bloop" drivers, three kart bodies with paint jobs, four original tracks, drifting with mini-turbos, boost pads, item boxes with original items, seven AI rivals.
 
 Modes: Grand Prix (all four tracks, points after each race, standings and a trophy podium), Single Race (any track), Time Trial (just you and the clock, best lap saved).
 
 Menus: title > main menu > speed class > racer > kart body and paint > track > race. Arrows / d-pad / stick to move, Enter / Space / A to pick, Esc / Backspace / B to go back. The mouse works too.
+
+## Download and play
+Playable builds are in the [`builds`](builds) folder. Click a zip, then **Download raw file**.
+
+- **Windows:** `builds/BloopRally-Windows.zip`. Unzip it and double-click `BloopRally.exe`.
+- **macOS (Apple Silicon and Intel):** `builds/BloopRally-macOS.zip`. Unzip it and open `Bloop Rally.app`. The app is not notarized by Apple, so the first time right-click it and choose **Open**, then **Open** again. If macOS still says it is damaged, run `xattr -cr "Bloop Rally.app"` in Terminal from the unzipped folder.
 
 ## Play (Windows)
 Double-click `BloopRally.exe`. No install needed. Settings and best times are saved in `%APPDATA%\Godot\app_userdata\Bloop Rally`.
