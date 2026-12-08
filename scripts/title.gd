@@ -407,8 +407,11 @@ func _screen_title() -> void:
 	stage.show_racer(Game.player_cdata())
 	_shade_tgt = Vector3(0, 0, 1)
 	_help([["Enter", "Start"]])
-	var text := "BLOOP RALLY"
+	var text := "STARLIGHT CIRCUIT"
 	var fs := 190
+	var fit := MenuUI.TITLE_FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + text.length() * 6.0
+	if fit > W * 0.9:
+		fs = int(fs * W * 0.9 / fit)
 	var widths: Array = []
 	var total := 0.0
 	for ch in text:

@@ -1,11 +1,11 @@
 ; Engine configuration file.
-; Bloop Rally - an original arcade kart racer built with Godot 4.7.
+; Starlight Circuit - an original arcade kart racer built with Godot 4.7.
 
 config_version=5
 
 [application]
 
-config/name="Bloop Rally"
+config/name="Starlight Circuit"
 config/description="An original arcade kart racer: drift, boost and outrace seven rivals around Sunset Lagoon."
 config/version="1.0.0"
 run/main_scene="res://scenes/title.tscn"

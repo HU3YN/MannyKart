@@ -807,7 +807,7 @@ class Boot extends Control:
 		if shrink < 0.05:
 			return
 		# name, letter by letter
-		var text := "BLOOP RALLY"
+		var text := "STARLIGHT CIRCUIT"
 		var fs := int(96 * sc)
 		var f := MenuUI.TITLE_FONT
 		var total := f.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
