@@ -1,4 +1,4 @@
-# Bloop Rally Blender models: the contract
+# Starlight Circuit Blender models: the contract
 
 Blender runs here as a Python module: `python3 your_script.py` with `import bpy` (bpy 5.3, no GUI).
 `tools/blender/common.py` holds the shared helpers; start every script with:
@@ -22,7 +22,7 @@ Run `$G --headless --path . --import` after writing a new .glb so Godot imports 
 Metres. Blender X = right, **+Y = forward** (driving direction), Z = up.
 Godot receives (x, z, -y), so +Y forward becomes Godot's -Z forward.
 
-## Racer files: `assets/models/racers/<lowercase name>.glb` (pip, mango, juno, bolt, kiki, ozzy, fern, rook)
+## Racer files: `assets/models/racers/<lowercase name>.glb` (juke, vela, brick, riva, sorrel, pella, marlo, cedar; built by racer_<name>.py with the shared toykit.py)
 - Root empty **`Racer`** at the world origin = the **seat contact point** (where the bottom sits on the seat).
 - The kart's **steering wheel** centre is at Blender **(0, 0.52, 0.44)** relative to the seat, radius 0.15,
   tilted back about 25 degrees from vertical. Arms reach forward and the gloves grip the rim at about
@@ -48,7 +48,7 @@ The kart's own colour uses materials named `kpaint` / `kpaint2` so the game can 
 Read `/tmp/claude-0/-home-user/806d9ced-47d8-5bb5-b66b-397b77807fb0/scratchpad/art-brief.md` and the checklist
 `/tmp/claude-0/-home-user/806d9ced-47d8-5bb5-b66b-397b77807fb0/scratchpad/art-checklist.md`. Principles only.
 **Never** recreate or imitate the commercial characters the brief describes (red-capped mustached driver, green
-dinosaur, mushroom rider, spiked-shell racer, ape, cloud official) or their items. Bloop Rally's racers are its
+dinosaur, mushroom rider, spiked-shell racer, ape, cloud official) or their items. Starlight Circuit's racers are its
 own originals.
 
 Proportions: toy-like and sculptural. **Big heads** (head about 40-50% of the seated height), chunky gloves and

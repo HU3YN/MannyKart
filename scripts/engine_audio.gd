@@ -32,20 +32,22 @@ func setup(k: Node, is_player: bool) -> void:
 		_low = _p2d("engine_low")
 		_high = _p2d("engine_high")
 		_skid = _p2d("skid")
-		_wind = _p2d("wind")
+		_wind = _p2d("wind", "Ambience")
 		_dirt = _p2d("dirt")
 	else:
 		_high = _p3d("engine", 6.0, 70.0)
 		_skid = _p3d("skid", 4.0, 40.0)
 
 
-func _p2d(sfx: String) -> AudioStreamPlayer:
+## Engine, tyres and gravel play on the Engine bus (kept out of the music's sidechain
+## duck, so drifting doesn't pump the music); the speed wind sits on Ambience.
+func _p2d(sfx: String, bus := "Engine") -> AudioStreamPlayer:
 	var s: AudioStream = Game.get_sfx(sfx)
 	if s == null:
 		return null
 	var p := AudioStreamPlayer.new()
 	p.stream = s
-	p.bus = "SFX"
+	p.bus = bus
 	p.volume_db = -80.0
 	add_child(p)
 	return p
@@ -57,7 +59,7 @@ func _p3d(sfx: String, unit: float, maxd: float) -> AudioStreamPlayer3D:
 		return null
 	var p := AudioStreamPlayer3D.new()
 	p.stream = s
-	p.bus = "SFX"
+	p.bus = "Engine"
 	p.unit_size = unit
 	p.max_db = -4.0
 	p.max_distance = maxd

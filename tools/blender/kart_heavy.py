@@ -1,5 +1,5 @@
-"""Heavy kart, two variants: Ozzy's hot-rod bruiser and Rook's work truck.
-python3 tools/blender/kart_heavy.py -> assets/models/karts/chassis_heavy_ozzy.glb, chassis_heavy_rook.glb
+"""Heavy kart, two variants: the hot-rod bruiser (Brick) and the work truck (Cedar).
+python3 tools/blender/kart_heavy.py -> assets/models/karts/chassis_heavy_hotrod.glb, chassis_heavy_truck.glb
 Built in Godot space (see kart_lib)."""
 import sys
 sys.path.insert(0, "/home/user/kart-racer/tools/blender")
@@ -24,7 +24,7 @@ def fender(c, r, w, a0, a1, m):
     K.lathe(prof, T(c, (0, 0, PI / 2)), m, segs=16, a0=a0, a1=a1, closed=True, cap=True)
 
 
-def base(rook):
+def base(truck):
     M = K.M()
     K.rbox((1.2, 0.1, 2.5), 0.045, T((0, 0.22, 0.0)), M["carbon"])
     # full-width tub up to the seat, then a narrower tail so the rear springs and axle show beside it
@@ -52,7 +52,7 @@ def base(rook):
         K.tube([V(s * 0.42, 0.8, -0.32), V(s * 0.56, 0.95, -0.32)], 0.02, M["dark"], sides=8)
         K.rbox((0.16, 0.1, 0.08), 0.036, T((s * 0.6, 0.97, -0.32)), M["paint"], seg=3)
         K.rbox((0.13, 0.075, 0.02), 0.02, T((s * 0.6, 0.97, -0.28)), M["chrome"], seg=2)
-        K.round_light(V(s * (0.33 if rook else 0.27), 0.66 if rook else 0.8, 1.305), 0.052, (0, 0.1, 1))
+        K.round_light(V(s * (0.33 if truck else 0.27), 0.66 if truck else 0.8, 1.305), 0.052, (0, 0.1, 1))
     K.decal_marker(0.555, 0.52, -0.05, 0.72)
     K.tor(0.3, 0.41, T((0, 0.69, 0.26), (0, 0, 0), (1.15, 0.7, 1.3)), M["dark"], rings=18, rs=6)
     K.rbox((0.5, 0.1, 0.42), 0.045, T((0, 0.58, 0.32)), M["seat"], seg=3)
@@ -75,7 +75,7 @@ def base(rook):
     return body
 
 
-def ozzy():
+def hotrod():
     K.reset()
     M = K.M()
     body = base(False)
@@ -115,10 +115,10 @@ def ozzy():
         K.pipe_tip(pts[-1] + d * 0.012, d, 0.092)
         K.exhaust_marker(pts[-1] + d * 0.02, (-0.25, 0, 0), i)
     K.plate((0, 0.6, 1.33), (0, 0, 0), 0.28, 0.16, 1)
-    K.export(K.OUT + "chassis_heavy_ozzy.glb")
+    K.export(K.OUT + "chassis_heavy_hotrod.glb")
 
 
-def rook():
+def truck():
     K.reset()
     M = K.M()
     base(True)
@@ -169,9 +169,9 @@ def rook():
         K.exhaust_marker(pts[-1] + d * 0.02, (-0.2, 0, 0), i)
     K.tube([V(0.5, 0.82, 0.46), V(0.52, 1.25, 0.48)], 0.05, M["chrome"], sides=10)
     K.cyl(0.085, 0.07, 0.04, T((0.52, 1.3, 0.5), (-0.4, 0, 0)), M["dark"], seg=16, bevel=0.01)
-    K.export(K.OUT + "chassis_heavy_rook.glb")
+    K.export(K.OUT + "chassis_heavy_truck.glb")
 
 
 if __name__ == "__main__":
-    ozzy()
-    rook()
+    hotrod()
+    truck()

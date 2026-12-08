@@ -1,4 +1,4 @@
-"""Light buggy (Pip, Juno, Kiki): chassis + wing and exhaust variants.
+"""Light buggy (Vela, Riva, Pella): chassis + wing and exhaust variants.
 python3 tools/blender/kart_light.py -> assets/models/karts/chassis_light.glb, light_wing_*.glb, light_exhaust_*.glb
 Built in Godot space (see kart_lib)."""
 import sys
@@ -132,7 +132,7 @@ def exhaust(kind):
     K.reset()
     M = K.M()
     if kind == "single":
-        # Pip: a pair of upswept megaphones climbing out of the engine sides
+        # single exhaust: a pair of upswept megaphones climbing out of the engine sides
         for i, s in enumerate((-1.0, 1.0)):
             pts = bez3(V(s * 0.22, 0.46, 0.98), V(s * 0.3, 0.5, 1.08), V(s * 0.3, 0.68, 1.12), V(s * 0.31, 0.77, 1.24), 12)
             K.tube(pts, [0.048 + 0.012 * k / 12 for k in range(13)], M["chrome"], sides=12, caps=False)

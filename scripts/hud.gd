@@ -2,7 +2,7 @@ class_name HUD
 extends CanvasLayer
 ## In-race interface: item slot with a spinning reel, lap and time, the race
 ## position, minimap, countdown, sweeping banners, intro card, finish splash,
-## speed effects, pause menu and results. Original Bloop Rally design.
+## speed effects, pause menu and results. Original Starlight Circuit design.
 
 const TITLE_FONT := preload("res://assets/fonts/LilitaOne-Regular.ttf")
 const BODY_FONT := preload("res://assets/fonts/Fredoka-SemiBold.ttf")
@@ -830,7 +830,7 @@ func _result_row(panel: Control, y: float, left: String, right: String, bg: Colo
 
 class PosBadge extends Control:
 	## Race position: a thick, forward-leaning number with a warm face, a dark
-	## offset edge for weight and a smaller raised suffix. Original Bloop Rally style.
+	## offset edge for weight and a smaller raised suffix. Original Starlight Circuit style.
 	var place := 1
 	const EDGE := Color(0.2, 0.05, 0.12)
 	const INK := Color(0.05, 0.03, 0.1)

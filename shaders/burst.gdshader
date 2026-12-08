@@ -1,4 +1,4 @@
-// Impact burst on a camera-facing quad (Bloop Rally's own look): a white-hot
+// Impact burst on a camera-facing quad (Starlight Circuit's own look): a white-hot
 // pop, then a round, saturated body whose bright rim is cut into hooked teeth
 // that curl around the edge, and a thin crisp shock ring racing out past it.
 // It never fades to see-through: the body is eaten from the centre outward,

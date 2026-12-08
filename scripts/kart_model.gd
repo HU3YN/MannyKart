@@ -841,22 +841,22 @@ static func tyre_geo(r: float, w: float, style: String) -> Array:
 
 static func design(nm: String) -> Dictionary:
 	match nm:
-		"Pip":
-			return {"species": "robot", "num": "7", "rim": "spokes5", "rim_col": Color("2b2d42"), "wing": "bar", "exhaust": "single", "decal": "chevron", "second": Color("2b2d42"), "frame": Color("2b2d42")}
-		"Mango":
-			return {"species": "fluff", "num": "12", "rim": "six", "rim_col": Color("fff3b0"), "wing": "duck", "exhaust": "twin", "decal": "paw", "second": Color("fff3b0")}
-		"Juno":
-			return {"species": "slim", "num": "3", "rim": "star", "rim_col": Color("3d2c8d"), "wing": "hoop", "exhaust": "twin", "decal": "star", "second": Color("3d2c8d"), "frame": Color("3d2c8d")}
-		"Bolt":
-			return {"species": "spark", "num": "9", "rim": "turbine", "rim_col": Color("ffffff"), "wing": "wing", "exhaust": "triple", "decal": "bolt", "second": Color("ffffff")}
-		"Kiki":
-			return {"species": "bird", "num": "5", "rim": "flower", "rim_col": Color("ff3d8b"), "wing": "fan", "exhaust": "twin", "decal": "heart", "second": Color("ff3d8b"), "frame": Color("ff3d8b")}
-		"Ozzy":
-			return {"species": "brute", "num": "88", "rim": "deepdish", "rim_col": Color("e63946"), "wing": "big", "exhaust": "stacks", "decal": "flame", "second": Color("f1faee")}
-		"Fern":
-			return {"species": "sprout", "num": "4", "rim": "leaf", "rim_col": Color("fdfd96"), "wing": "leaf", "exhaust": "curly", "decal": "leaf", "second": Color("fdfd96")}
-		"Rook":
-			return {"species": "mech", "num": "21", "rim": "steel", "rim_col": Color("2a2d33"), "wing": "rack", "exhaust": "rear", "decal": "gear", "second": Color("1b1b1b")}
+		"Vela":
+			return {"species": "bird", "num": "1", "rim": "star", "rim_col": Color("2b2f6e"), "wing": "fan", "exhaust": "twin", "decal": "star", "second": Color("2b2f6e"), "frame": Color("2b2f6e")}
+		"Riva":
+			return {"species": "sprout", "num": "6", "rim": "flower", "rim_col": Color("ffd23f"), "wing": "hoop", "exhaust": "twin", "decal": "chevron", "second": Color("ffd23f"), "frame": Color("ff6f91")}
+		"Pella":
+			return {"species": "slim", "num": "3", "rim": "spokes5", "rim_col": Color("f4f1ff"), "wing": "bar", "exhaust": "single", "decal": "star", "second": Color("f4f1ff"), "frame": Color("2a3a6a")}
+		"Juke":
+			return {"species": "spark", "num": "9", "rim": "turbine", "rim_col": Color("23252e"), "wing": "wing", "exhaust": "triple", "decal": "bolt", "second": Color("f6eedc")}
+		"Sorrel":
+			return {"species": "robot", "num": "12", "rim": "six", "rim_col": Color("c8572b"), "wing": "duck", "exhaust": "twin", "decal": "gear", "second": Color("f3e6cf")}
+		"Marlo":
+			return {"species": "fluff", "num": "8", "rim": "six", "rim_col": Color("29c4d8"), "wing": "leaf", "exhaust": "curly", "decal": "chevron", "second": Color("29c4d8")}
+		"Cedar":
+			return {"species": "mech", "num": "21", "rim": "leaf", "rim_col": Color("ffd23f"), "wing": "rack", "exhaust": "rear", "decal": "leaf", "second": Color("f4e7c8")}
+		"Brick":
+			return {"species": "brute", "num": "88", "rim": "deepdish", "rim_col": Color("ffc23a"), "wing": "big", "exhaust": "stacks", "decal": "flame", "second": Color("ffc23a")}
 	return {"species": "fluff", "num": "1", "rim": "six", "rim_col": Color.WHITE, "wing": "wing", "exhaust": "twin", "decal": "star", "second": Color.WHITE}
 
 
@@ -1080,7 +1080,7 @@ func _kart_parts(weight: String) -> Dictionary:
 			var e: String = "single" if _d["exhaust"] == "single" else "twin"
 			parts["extra"] = ["light_wing_" + w, "light_exhaust_" + e]
 		"heavy":
-			parts["chassis"] = "chassis_heavy_rook" if _d["species"] == "mech" else "chassis_heavy_ozzy"
+			parts["chassis"] = "chassis_heavy_truck" if _d["species"] == "mech" else "chassis_heavy_hotrod"
 		_:
 			parts["chassis"] = "chassis_medium"
 			var w2: String = _d["wing"] if _d["wing"] in ["duck", "leaf"] else "wing"
@@ -1794,7 +1794,7 @@ func _kart_heavy(b: Batch) -> void:
 	_wheel_defs = [[Vector3(-0.66, 0.31, -0.98), 0.31, 0.32], [Vector3(0.66, 0.31, -0.98), 0.31, 0.32], [Vector3(-0.68, 0.42, 0.92), 0.42, 0.44], [Vector3(0.68, 0.42, 0.92), 0.42, 0.44]]
 	_seat = Vector3(0, 0.62, 0.32)
 	_sw_pos = Vector3(0, 1.05, -0.24)
-	var rook: bool = _d["species"] == "mech"
+	var truck: bool = _d["species"] == "mech"
 	b.add(rbox(Vector3(1.2, 0.1, 2.5), 0.04), m_carbon, T(Vector3(0, 0.22, 0.0)))
 	b.add(rbox(Vector3(1.12, 0.44, 2.6), 0.18, Vector2(0.9, 0.75)), m_paint, T(Vector3(0, 0.47, -0.02)))
 	b.add(rbox(Vector3(0.98, 0.3, 1.05), 0.15, Vector2(0.85, 0.7)), m_paint, T(Vector3(0, 0.72, -0.74)))
@@ -1825,13 +1825,13 @@ func _kart_heavy(b: Batch) -> void:
 	b.add(rbox(Vector3(1.3, 0.2, 0.22), 0.09), m_dark, T(Vector3(0, 0.3, -1.3)))
 	b.add(rbox(Vector3(1.2, 0.2, 0.2), 0.08), m_dark, T(Vector3(0, 0.32, 1.3)))
 	_plate(b, Vector3(0, 0.82, -1.1), Vector3(-0.6, PI, 0), 0.26, 0.15)
-	if rook:
-		_heavy_rook(b)
+	if truck:
+		_heavy_truck(b)
 	else:
-		_heavy_ozzy(b)
+		_heavy_hotrod(b)
 
 
-func _heavy_ozzy(b: Batch) -> void:
+func _heavy_hotrod(b: Batch) -> void:
 	# bull bar
 	for s: float in [-1.0, 1.0]:
 		b.add(tube(bez(Vector3(s * 0.48, 0.28, -1.32), Vector3(s * 0.5, 0.72, -1.38), Vector3(s * 0.38, 0.74, -1.3), 8), pf([0.04]), 10), m_chrome)
@@ -1875,7 +1875,7 @@ func _heavy_ozzy(b: Batch) -> void:
 	_plate(b, Vector3(0, 0.62, 1.31), Vector3.ZERO, 0.3, 0.17)
 
 
-func _heavy_rook(b: Batch) -> void:
+func _heavy_truck(b: Batch) -> void:
 	var hazard := L(Color(1.0, 0.8, 0.1), 0.3, 0.0, 0.8)
 	# hazard stripes on both bumpers
 	for z: float in [-1.415, 1.405]:
@@ -2198,26 +2198,26 @@ func _build_driver(c: Dictionary) -> void:
 ##  lead: head reaches sideways into the turn ahead of the body.
 static func lean_style(species: String) -> Dictionary:
 	match species:
-		"robot":   # Pip: body stiff and upright, the big TV head cocks hard into the turn
+		"robot":   # Sorrel: body stiff and upright, the head cocks hard into the turn
 			return {"roll": 0.03, "rate": 9.0, "head_yaw": 0.26, "head_roll": 0.5, "imb_head": Vector3(0.04, 0.0, -0.13), "imb_body": Vector3(0, 0, 0.03)}
-		"fluff":   # Mango: the whole round body leans and slides in, slow and squashy, head stays level
+		"fluff":   # Marlo: the whole round body leans and carves in, slow and squashy, head stays level
 			return {"roll": 0.34, "rate": 3.5, "shift": 0.045, "head_yaw": 0.18, "level": true, "imb_head": Vector3(0.0, 0.08, 0.05), "imb_body": Vector3(0, 0, -0.05)}
-		"slim":    # Juno: leads with the chin, head reaching forward and into the corner on the long neck
+		"slim":    # Pella: leads with the chin, head reaching forward and into the corner
 			return {"roll": 0.06, "pitch": 0.1, "pitch_sf": 0.08, "chin": 0.07, "lead": 0.075, "head_yaw": 0.45, "head_roll": 0.06, "head_pitch": 0.12, "imb_head": Vector3(-0.06, 0.0, -0.09), "imb_body": Vector3(0, 0.07, 0.05)}
-		"spark":   # Bolt: snaps the inside shoulder down and twists with the wheel
+		"spark":   # Juke: snaps the inside shoulder down and twists with the wheel
 			return {"roll": 0.25, "yaw": 0.22, "rate": 8.0, "pitch": 0.08, "pitch_sf": 0.1, "head_yaw": 0.25, "head_roll": -0.1, "imb_head": Vector3(0.06, 0.0, 0.1), "imb_body": Vector3(0, -0.05, 0)}
-		"bird":    # Kiki: body still, head snaps to look into the corner and bobs
+		"bird":    # Vela: body still, head snaps to look into the corner and bobs
 			return {"roll": 0.05, "rate": 6.0, "lead": 0.03, "head_yaw": 0.65, "head_roll": 0.2, "bob": 1.0, "imb_head": Vector3(0.0, -0.1, 0.16), "imb_body": Vector3(0, 0, 0)}
-		"brute":   # Ozzy: hunched over the wheel, heaves it round with the shoulders, braced against the turn
+		"brute":   # Brick: hunched over the wheel, heaves it round with the shoulders, braced against the turn
 			return {"roll": 0.1, "yaw": 0.2, "rate": 3.0, "shift": -0.03, "pitch": 0.2, "pitch_sf": 0.06, "chin": 0.03, "head_yaw": 0.15, "imb_head": Vector3(0.05, 0.0, 0.0), "imb_body": Vector3(0, 0.04, -0.08)}
-		"sprout":  # Fern: lazy springy sway that overshoots, head drifts the other way
+		"sprout":  # Riva: lazy springy sway that overshoots, head drifts the other way
 			return {"roll": 0.06, "sway": 0.32, "rate": 2.5, "pitch": -0.06, "head_yaw": 0.2, "head_roll": -0.16, "imb_head": Vector3(0.0, 0.0, -0.11), "imb_body": Vector3(0, 0, 0.06)}
-		"mech":    # Rook: laid back, steers by turning his whole torso, head level
+		"mech":    # Cedar: laid back, steers by turning his whole torso, head level
 			return {"roll": 0.04, "yaw": 0.3, "rate": 4.0, "pitch": -0.12, "head_yaw": 0.1, "level": true, "imb_head": Vector3(0.0, 0.06, -0.06), "imb_body": Vector3(0, 0.06, 0.08)}
 	return {"roll": 0.1, "head_yaw": 0.3}
 
 
-# ------------------------------------------------------------ Pip: wind-up tinker-bot (compact, big TV head)
+# ------------------------------------------------------------ fallback "robot" driver: wind-up tinker-bot (compact, big TV head)
 
 func _drv_robot(c: Dictionary) -> void:
 	var body_col: Color = c["body"]
@@ -2302,7 +2302,7 @@ func _drv_robot(c: Dictionary) -> void:
 	key.name = "WindKey"
 
 
-# ------------------------------------------------------------ Mango: lop-eared puffball (round, whole-body lean)
+# ------------------------------------------------------------ fallback "fluff" driver: lop-eared puffball (round, whole-body lean)
 
 func _drv_fluff(c: Dictionary) -> void:
 	var body_col: Color = c["body"]
@@ -2380,7 +2380,7 @@ func _drv_fluff(c: Dictionary) -> void:
 	_wobbler(fl, head, Vector3(0, 0.3, -0.06), Vector3.ZERO, Vector3(0.3, 0, 0.3), 0.05, 2.0)
 
 
-# ------------------------------------------------------------ Juno: long-limbed comet runner (tall bun + crescent pin)
+# ------------------------------------------------------------ fallback "slim" driver: long-limbed comet runner (tall bun + crescent pin)
 
 func _drv_slim(c: Dictionary) -> void:
 	var sk := skin(c["body"], 0.62, 0.35)
@@ -2447,7 +2447,7 @@ func _drv_slim(c: Dictionary) -> void:
 	_wobbler(pt, head, Vector3(0, 0.3, 0.2), Vector3.ZERO, Vector3(0.45, 0, 0.6), 0.1, 2.0)
 
 
-# ------------------------------------------------------------ Bolt: sunburst sprite (seven big spikes)
+# ------------------------------------------------------------ fallback "spark" driver: sunburst sprite (seven big spikes)
 
 func _drv_spark(c: Dictionary) -> void:
 	var sk := skin(c["body"], 0.62, 0.4)
@@ -2494,7 +2494,7 @@ func _drv_spark(c: Dictionary) -> void:
 	_eyes_node(eb, Vector3(0, 0.0, -0.272))
 
 
-# ------------------------------------------------------------ Kiki: songbird (tiny body, huge head, plume fan)
+# ------------------------------------------------------------ fallback "bird" driver: songbird (tiny body, huge head, plume fan)
 
 func _drv_bird(c: Dictionary) -> void:
 	var feathers := skin(c["body"], 0.8, 0.45)
@@ -2549,7 +2549,7 @@ func _drv_bird(c: Dictionary) -> void:
 	_wobbler(pl, head, Vector3(0, 0.26, 0.02), Vector3(0, 0, 0.06), Vector3(0.45, 0, 0.55), 0.08, 3.5)
 
 
-# ------------------------------------------------------------ Ozzy: ram-horned bruiser (broad, hunched)
+# ------------------------------------------------------------ fallback "brute" driver: ram-horned bruiser (broad, hunched)
 
 func _drv_brute(c: Dictionary) -> void:
 	var body_col: Color = c["body"]
@@ -2610,7 +2610,7 @@ func _drv_brute(c: Dictionary) -> void:
 	_eyes_node(eb, Vector3(0, 0.03, -0.23))
 
 
-# ------------------------------------------------------------ Fern: bud sprite (spiky leaf crown, springy sway)
+# ------------------------------------------------------------ fallback "sprout" driver: bud sprite (spiky leaf crown, springy sway)
 
 func _drv_sprout(c: Dictionary) -> void:
 	var sk := skin(c["body"], 0.6, 0.4)
@@ -2667,7 +2667,7 @@ func _drv_sprout(c: Dictionary) -> void:
 	_wobbler(lr, head, Vector3(0, 0.3, 0.0), Vector3.ZERO, Vector3(0.35, 0, 0.45), 0.07, 2.4)
 
 
-# ------------------------------------------------------------ Rook: stone mechanic (block head, backwards cap, wrench)
+# ------------------------------------------------------------ fallback "mech" driver: stone mechanic (block head, backwards cap, wrench)
 
 static func poly_jaw(r: float) -> PackedVector2Array:
 	var out := PackedVector2Array()

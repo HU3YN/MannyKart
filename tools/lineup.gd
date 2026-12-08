@@ -287,7 +287,7 @@ func _shots() -> void:
 		for k in karts.size():
 			karts[k].visible = true
 	if _want("poses"):
-		# animation states per racer (rows: Pip, Mango, Ozzy, Fern; columns:
+		# animation states per racer (rows: CHARACTERS 0, 1, 5, 6; columns:
 		# rest, hard turn, drift, happy, dizzy, look-back), front three-quarter
 		var rows := [0, 1, 5, 6]
 		var states := ["rest", "turn", "drift", "happy", "dizzy", "back"]
@@ -391,7 +391,7 @@ func _shots() -> void:
 			await _save("race_cam_%d" % i)
 
 
-## Material close-ups of one racer (--only=macro [--focus=N], default Mango):
+## Material close-ups of one racer (--only=macro [--focus=N], default CHARACTERS[1]):
 ## macro_tyre (rear wheel, sidewall and contact face), macro_paint (body panel
 ## with the sun highlight) and macro_racer (seated head and torso).
 func _macro(i: int) -> void:

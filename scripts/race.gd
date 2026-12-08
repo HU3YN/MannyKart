@@ -99,11 +99,12 @@ func _ready() -> void:
 	if state == "intro":
 		_start_intro()
 	Game.play_music("music_race", -6.0)
-	var w: AudioStream = Game.get_sfx("waves")
+	var th: Dictionary = def.get("theme", {}) if def else {}
+	var w: AudioStream = Game.get_sfx("waves") if (th.get("water", false) and not th.get("water_frozen", false)) else null
 	if w:
 		var amb := AudioStreamPlayer.new()
 		amb.stream = w
-		amb.bus = "SFX"
+		amb.bus = "Ambience"
 		amb.volume_db = -16.0
 		add_child(amb)
 		amb.play()
@@ -474,14 +475,54 @@ func _player_input(k: Kart) -> void:
 	k.in_item = Input.is_action_pressed("use_item")
 
 
+## Karts collide as capsules along their heading (about 1.9 m wide, 2.9 m long,
+## matching the models). A single round circle let karts sink about a metre into
+## each other nose-to-tail, which showed as overlapping heaps in the pack.
+const KART_HALF_LEN := 0.5
+
+
+## Closest points between segments p1-q1 and p2-q2: returns [on first, on second].
+static func _seg_closest(p1: Vector3, q1: Vector3, p2: Vector3, q2: Vector3) -> Array:
+	var d1 := q1 - p1
+	var d2 := q2 - p2
+	var r := p1 - p2
+	var a := d1.dot(d1)
+	var e := d2.dot(d2)
+	var f := d2.dot(r)
+	var c := d1.dot(r)
+	var b := d1.dot(d2)
+	var den := a * e - b * b
+	var s := clampf((b * f - c * e) / den, 0.0, 1.0) if den > 1e-6 else 0.0
+	var t := (b * s + f) / e
+	if t < 0.0:
+		t = 0.0
+		s = clampf(-c / a, 0.0, 1.0)
+	elif t > 1.0:
+		t = 1.0
+		s = clampf((b - c) / a, 0.0, 1.0)
+	return [p1 + d1 * s, p2 + d2 * t]
+
+
 func _collide_karts() -> void:
+	var min_d := Kart.RADIUS * 2.0
+	var reach := (KART_HALF_LEN + Kart.RADIUS) * 2.0
 	for a in karts.size():
 		var ka := karts[a]
+		var ha := ka.heading * KART_HALF_LEN
 		for b in range(a + 1, karts.size()):
 			var kb := karts[b]
-			var d := kb.position - ka.position
+			if ka.position.distance_squared_to(kb.position) > reach * reach:
+				continue
+			var hb := kb.heading * KART_HALF_LEN
+			var cp := _seg_closest(ka.position - ha, ka.position + ha, kb.position - hb, kb.position + hb)
+			var d: Vector3 = cp[1] - cp[0]
+			# push apart along the road, never into it or up off it; a kart well
+			# above another (a jump) passes over it
+			var vy := d.dot(ka.ground_up)
+			if absf(vy) > 1.3:
+				continue
+			d -= ka.ground_up * vy
 			var dist := d.length()
-			var min_d := Kart.RADIUS * 2.0
 			if dist < min_d and dist > 0.001:
 				var n := d / dist
 				var wa: float = ka.stats["weight"]

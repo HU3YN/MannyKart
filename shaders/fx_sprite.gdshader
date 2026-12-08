@@ -1,4 +1,4 @@
-// Bloop Rally flat effect sprites: crisp two-tone silhouettes on camera-facing quads
+// Starlight Circuit flat effect sprites: crisp two-tone silhouettes on camera-facing quads
 // (stars, flame tongues, spark kites, exhaust cores). Shapes are distance-field
 // textures built in kart.gd:  A = outer shape, R = inner core shape (0.5 = edge).
 // Fading shrinks the silhouette (erosion) instead of turning it see-through, so

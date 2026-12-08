@@ -3,14 +3,14 @@ extends Node
 ## Autoloaded as "Game".
 
 const CHARACTERS: Array[Dictionary] = [
-	{"name": "Pip",   "body": Color("7be0b5"), "kart": Color("ff8a2a"), "accent": Color("2b2d42"), "trait": "antenna", "weight": "light"},
-	{"name": "Mango", "body": Color("ffa94d"), "kart": Color("1fb5a8"), "accent": Color("fff3b0"), "trait": "ears",    "weight": "medium"},
-	{"name": "Juno",  "body": Color("c3a6ff"), "kart": Color("ffd23f"), "accent": Color("3d2c8d"), "trait": "bun",     "weight": "light"},
-	{"name": "Bolt",  "body": Color("ffe14d"), "kart": Color("2f6bff"), "accent": Color("ffffff"), "trait": "spikes",  "weight": "medium"},
-	{"name": "Kiki",  "body": Color("ff8fc7"), "kart": Color("f4f1ff"), "accent": Color("ff3d8b"), "trait": "twin",    "weight": "light"},
-	{"name": "Ozzy",  "body": Color("5ab0ff"), "kart": Color("e63946"), "accent": Color("f1faee"), "trait": "horns",   "weight": "heavy"},
-	{"name": "Fern",  "body": Color("9be15d"), "kart": Color("8e44ff"), "accent": Color("fdfd96"), "trait": "sprout",  "weight": "medium"},
-	{"name": "Rook",  "body": Color("8d99ae"), "kart": Color("b6ff3b"), "accent": Color("1b1b1b"), "trait": "goggles", "weight": "heavy"},
+	{"name": "Juke",   "body": Color("3c3f4a"), "kart": Color("ff7a1c"), "accent": Color("f6eedc"), "trait": "cap",      "weight": "medium", "tagline": "All style, all smile, all the way to first."},
+	{"name": "Vela",   "body": Color("b9b1e6"), "kart": Color("c6f23a"), "accent": Color("2e3270"), "trait": "antennae", "weight": "light",  "tagline": "Lights up the night. Leaves you in the dark."},
+	{"name": "Brick",  "body": Color("d6ab78"), "kart": Color("5b2fc0"), "accent": Color("ffc23a"), "trait": "flatcap",  "weight": "heavy",  "tagline": "Big heart. Bigger bumper."},
+	{"name": "Riva",   "body": Color("ff9fb6"), "kart": Color("2f6bff"), "accent": Color("ffcf2e"), "trait": "gills",    "weight": "light",  "tagline": "Never stops smiling. Never stops drifting."},
+	{"name": "Sorrel", "body": Color("c9592a"), "kart": Color("14a8a0"), "accent": Color("f3e6cf"), "trait": "headset",  "weight": "medium", "tagline": "Fixes engines between laps. Sometimes during."},
+	{"name": "Pella",  "body": Color("f6f3ec"), "kart": Color("e63946"), "accent": Color("24315e"), "trait": "beanie",   "weight": "light",  "tagline": "First on the snow. First at the flag."},
+	{"name": "Marlo",  "body": Color("7a4a2c"), "kart": Color("ffd23f"), "accent": Color("1fb8d0"), "trait": "visor",    "weight": "medium", "tagline": "Catches every wave. Mostly the ones you make."},
+	{"name": "Cedar",  "body": Color("b07a4c"), "kart": Color("1e9a62"), "accent": Color("f6f3ec"), "trait": "pomelo",   "weight": "heavy",  "tagline": "Never in a hurry. Never in second."},
 ]
 
 const WEIGHT_STATS := {
@@ -89,15 +89,23 @@ var _duck_tw: Tween
 
 const SFX_NAMES := ["beep", "go", "item_get", "tick", "boost", "spark", "hit", "bump", "lap",
 	"final_lap", "finish", "rocket", "goo", "shield", "pop", "menu_move", "menu_select", "menu_back",
-	"ui_toggle", "ui_start", "whoosh", "boot_sting", "rev", "box", "hop",
+	"ui_toggle", "ui_start", "whoosh", "ui_whoosh", "ident", "boot_sting", "rev", "box", "hop",
 	"engine", "engine_low", "engine_high", "skid", "wind", "dirt", "waves"]
 const LOOP_SFX := ["engine", "engine_low", "engine_high", "skid", "wind", "dirt", "waves"]
+## Front-end sounds go to the UI bus (no music ducking, their own level).
+const UI_SFX := ["menu_move", "menu_select", "menu_back", "ui_toggle", "ui_start", "whoosh", "ui_whoosh",
+	"ident", "boot_sting"]
+## Mixer buses: name -> default level (dB) used if default_bus_layout.tres is missing.
+## The Options "Sound FX" slider scales every bus but Music; "Music" scales Music.
+const BUSES := {"Music": 2.0, "SFX": 0.5, "Engine": 0.0, "UI": 0.0, "Ambience": -1.0}
 ## Random pitch spread per sound, so repeats don't sound like a machine gun.
-const SFX_VARY := {"bump": 0.07, "hop": 0.05, "menu_move": 0.025, "ui_toggle": 0.03, "tick": 0.03, "pop": 0.06,
+const SFX_VARY := {"bump": 0.07, "hop": 0.05, "menu_move": 0.02, "ui_toggle": 0.02, "tick": 0.03, "pop": 0.06,
 	"hit": 0.04, "box": 0.05, "spark": 0.03, "boost": 0.03, "goo": 0.05, "rocket": 0.04}
-## Jingles that dip the music while they play: [dip dB, seconds].
-const SFX_DUCK := {"go": [-7.0, 1.4], "final_lap": [-12.0, 1.9], "lap": [-4.0, 0.8], "finish": [-8.0, 2.5],
-	"item_get": [-2.5, 0.5], "ui_start": [-5.0, 1.0]}
+## Jingles that dip the music while they play: [dip dB, seconds]. (Music also ducks a
+## little under anything on the SFX bus via a sidechain compressor in the bus layout.)
+const SFX_DUCK := {"beep": [-4.0, 0.45], "go": [-7.0, 1.4], "final_lap": [-12.0, 1.9], "lap": [-4.0, 0.8],
+	"finish": [-9.0, 2.8], "hit": [-4.0, 0.7], "item_get": [-2.0, 0.4], "ui_start": [-6.0, 1.2]}
+var _bus_base: Dictionary = {}
 
 
 func _ready() -> void:
@@ -313,12 +321,17 @@ func submit_time(t: float) -> bool:
 # ---------------------------------------------------------------- audio
 
 func _setup_audio() -> void:
-	for bus_name in ["Music", "SFX"]:
+	# The mixer normally comes from res://default_bus_layout.tres (Music with a sidechain
+	# duck under SFX, SFX glue, Engine, UI, Ambience, limiter on Master). If that file is
+	# missing, build the same buses here with their default levels.
+	for bus_name in BUSES:
 		if AudioServer.get_bus_index(bus_name) == -1:
 			AudioServer.add_bus()
 			var idx := AudioServer.bus_count - 1
 			AudioServer.set_bus_name(idx, bus_name)
 			AudioServer.set_bus_send(idx, "Master")
+			AudioServer.set_bus_volume_db(idx, BUSES[bus_name])
+		_bus_base[bus_name] = AudioServer.get_bus_volume_db(AudioServer.get_bus_index(bus_name))
 	# A gentle glue compressor on the effects and a brick-wall limiter on the master,
 	# so a pile-up of hits, boosts and jingles never clips or gets harsh.
 	var si := AudioServer.get_bus_index("SFX")
@@ -362,12 +375,14 @@ func _setup_audio() -> void:
 
 
 func _apply_volumes() -> void:
-	var mi := AudioServer.get_bus_index("Music")
-	var si := AudioServer.get_bus_index("SFX")
-	if mi >= 0:
-		AudioServer.set_bus_volume_db(mi, linear_to_db(maxf(music_volume, 0.0001)))
-	if si >= 0:
-		AudioServer.set_bus_volume_db(si, linear_to_db(maxf(sfx_volume, 0.0001)))
+	for bus_name in BUSES:
+		var bi := AudioServer.get_bus_index(bus_name)
+		if bi < 0:
+			continue
+		var v := music_volume if bus_name == "Music" else sfx_volume
+		var base: float = _bus_base.get(bus_name, BUSES[bus_name])
+		AudioServer.set_bus_volume_db(bi, base + linear_to_db(maxf(v, 0.0001)))
+		AudioServer.set_bus_mute(bi, v <= 0.001)
 
 
 func set_volumes(music: float, sfx: float) -> void:
@@ -407,6 +422,7 @@ func play_sfx(sfx_name: String, volume_db := 0.0, pitch := 1.0) -> void:
 	q.stream = s
 	q.volume_db = volume_db
 	q.pitch_scale = pitch
+	q.bus = "UI" if sfx_name in UI_SFX else "SFX"
 	q.play()
 	if SFX_DUCK.has(sfx_name):
 		var dk: Array = SFX_DUCK[sfx_name]
@@ -434,8 +450,8 @@ func duck_music(db: float, secs: float) -> void:
 func play_music(music_name: String, volume_db := -6.0, fade := 0.8) -> void:
 	if _music_name == music_name and _music.playing:
 		return
-	var path := "res://assets/audio/%s.wav" % music_name
-	if not ResourceLoader.exists(path):
+	var path := music_path(music_name)
+	if path == "":
 		return
 	if _music_tw:
 		_music_tw.kill()
@@ -457,7 +473,19 @@ func play_music(music_name: String, volume_db := -6.0, fade := 0.8) -> void:
 		_music_tw.chain().tween_callback(old.stop)
 
 
+## Music loops are Ogg Vorbis (looped in their .import); older builds used WAV.
+func music_path(music_name: String) -> String:
+	for ext in ["ogg", "wav"]:
+		var p := "res://assets/audio/%s.%s" % [music_name, ext]
+		if ResourceLoader.exists(p):
+			return p
+	return ""
+
+
 func _make_loop(s: AudioStream) -> void:
+	if s is AudioStreamOggVorbis:
+		(s as AudioStreamOggVorbis).loop = true
+		return
 	# The looping files are imported with loop_mode = Forward. This is a safety net in
 	# case an import lost that flag: loop over the whole clip, counted in frames
 	# (data.size() is in bytes and is compressed, so it can't be used here).

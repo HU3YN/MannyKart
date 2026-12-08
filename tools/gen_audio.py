@@ -1,4 +1,4 @@
-"""Synthesises every sound and music loop for Bloop Rally.
+"""Synthesises every sound and music loop for Starlight Circuit.
 
 Everything here is original and procedural (numpy only). Sound effects are mono,
 music is stereo, all 16-bit at 44.1 kHz. Loops (engines, skid, wind, dirt, waves and
@@ -7,7 +7,11 @@ no click, and their reverb tails wrap around too.
 
 Usage: python3 tools/gen_audio.py [out_dir] [only_name ...]
 """
-import numpy as np, wave, os, sys, time
+import numpy as np, wave, os, sys, time, subprocess, tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import audio_dsp as D  # noqa: E402
+import audio_frontend as FE  # noqa: E402
 
 SR = 44100
 out = sys.argv[1] if len(sys.argv) > 1 else "assets/audio"
@@ -33,6 +37,34 @@ def save(name, x, peak=0.8):
     with wave.open(os.path.join(out, name + ".wav"), "wb") as w:
         w.setnchannels(ch); w.setsampwidth(2); w.setframerate(SR); w.writeframes(d.tobytes())
     print("  %-18s %5.2fs %s" % (name, len(x) / SR, "stereo" if ch == 2 else "mono"))
+
+
+def save_db(name, x, peak_db=-3.0):
+    """One-shot: remove DC, normalise to a true-peak level in dBFS, write 16-bit WAV."""
+    x = np.asarray(x, dtype=np.float64)
+    x = x - x.mean(axis=0)
+    x = x / max(np.abs(x).max(), 1e-9) * D.undb(peak_db)
+    tp = D.true_peak(x)
+    if tp > peak_db:
+        x = x * D.undb(peak_db - tp)
+    save(name, x, None)
+
+
+def save_music(name, x, quality=5):
+    """Music loop -> Ogg Vorbis (loop point = whole file, set in the .import)."""
+    x = np.clip(np.asarray(x, dtype=np.float64), -1, 1)
+    d = np.round(x * 32767).astype(np.int16)
+    with tempfile.TemporaryDirectory() as td:
+        tmp = os.path.join(td, name + ".wav")
+        with wave.open(tmp, "wb") as w:
+            w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes(d.tobytes())
+        dst = os.path.join(out, name + ".ogg")
+        subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", tmp,
+                        "-c:a", "libvorbis", "-q:a", str(quality), dst], check=True)
+    for old in (name + ".wav", name + ".wav.import"):
+        if os.path.exists(os.path.join(out, old)):
+            os.remove(os.path.join(out, old))
+    print("  %-18s %5.2fs ogg %.0f kB" % (name, len(x) / SR, os.path.getsize(dst) / 1024))
 
 
 # ------------------------------------------------------------------------ basics
@@ -383,59 +415,7 @@ def drum(name, var=0):
 def sfx():
     t0 = time.time()
     # ----------------------------------------------------------- UI
-    if want("menu_move"):
-        d = 0.09; x = T(d)
-        y = np.sin(2 * np.pi * cycles(1650 * np.exp(-x * 9) + 650, len(x))) * np.exp(-x * 48)
-        y += 0.5 * np.sin(2 * np.pi * 3300 * x) * np.exp(-x * 120)
-        y += fft_filter(noise(d), lo=2500, hi=9000) * np.exp(-x * 500) * 0.5
-        save("menu_move", reverb_tail(fades(y, 0.0004, 0.01), IR_ROOM, 0.12, 0.15), 0.45)
-    if want("ui_toggle"):
-        d = 0.07; x = T(d)
-        y = (np.sin(2 * np.pi * 1180 * x) + 0.4 * np.sin(2 * np.pi * 2360 * x)) * np.exp(-x * 70)
-        y += fft_filter(noise(d), lo=3000) * np.exp(-x * 700) * 0.6
-        save("ui_toggle", reverb_tail(fades(y, 0.0003, 0.01), IR_ROOM, 0.1, 0.12), 0.42)
-    if want("menu_select"):
-        y = np.zeros(ns(0.7))
-        for i, (m, at) in enumerate(((84, 0.0), (91, 0.055), (96, 0.11))):
-            s = mallet(mtof(m), 0.5, 7, 0.8) * (0.8 + 0.1 * i); j = ns(at); y[j:j + len(s)] += s[:len(y) - j]
-        x = np.arange(len(y)) / SR
-        y += np.sin(2 * np.pi * cycles(140 * np.exp(-x * 20) + 70, len(y))) * np.exp(-x * 30) * 0.5
-        y += fft_filter(noise(len(y)), lo=7000) * np.exp(-((x - 0.15) / 0.08) ** 2) * 0.08
-        save("menu_select", reverb_tail(y, IR_PLATE, 0.22, 0.5), 0.55)
-    if want("menu_back"):
-        y = np.zeros(ns(0.45))
-        for m, at in ((86, 0.0), (79, 0.06)):
-            s = mallet(mtof(m), 0.35, 9, 0.6); j = ns(at); y[j:j + len(s)] += s[:len(y) - j]
-        save("menu_back", reverb_tail(y, IR_PLATE, 0.18, 0.35), 0.45)
-    if want("whoosh"):
-        d = 0.75; x = T(d)
-        cut = 350 + 3200 * np.sin(np.pi * np.clip(x / 0.6, 0, 1)) ** 1.5
-        y = sweep(rng.standard_normal(len(x)), cut, "bp", q=1.2)
-        env = np.sin(np.pi * np.clip(x / 0.62, 0, 1)) ** 2
-        y = y * env + sweep(rng.standard_normal(len(x)), cut * 2.2, "bp", q=2.0) * env * 0.35
-        save("whoosh", fades(y, 0.002, 0.08), 0.5)
-    if want("ui_start"):
-        d = 1.6; y = np.zeros(ns(d)); x = T(d)
-        for i, m in enumerate((65, 69, 72, 76, 79, 84)):
-            s = mallet(mtof(m + 12), 0.9, 5, 0.9) * 0.6; j = ns(i * 0.045); y[j:j + len(s)] += s[:len(y) - j]
-        for m in (65, 72, 76, 81):
-            e = epiano(mtof(m), 1.0, 0.8) * 0.3; j = ns(0.25); y[j:j + len(e)] += e[:len(y) - j]
-        cut = 300 + 6000 * np.clip(x / 0.3, 0, 1) ** 2
-        y += sweep(rng.standard_normal(len(x)), cut, "bp", q=1.0) * np.clip(x / 0.3, 0, 1) * np.exp(-np.maximum(x - 0.3, 0) * 6) * 0.35
-        y += np.sin(2 * np.pi * cycles(120 * np.exp(-np.maximum(x - 0.28, 0) * 15) + 45, len(x))) * np.exp(-np.maximum(x - 0.28, 0) * 9) * (x > 0.28) * 0.6
-        save("ui_start", reverb_tail(fades(y, 0.001, 0.3), IR_HALL, 0.3, 0.9), 0.7)
-    if want("boot_sting"):
-        d = 2.6; x = T(d); y = np.zeros(len(x))
-        # a water-drop "bloop", a soft chord bloom and a sparkle
-        f = 260 + 900 * (1 - np.exp(-x * 30))
-        drop = np.sin(2 * np.pi * cycles(f, len(x))) * np.exp(-x * 16) * np.clip(x / 0.004, 0, 1)
-        y += drop * 0.8
-        j = ns(0.18)
-        for k, m in enumerate((60, 67, 71, 74, 79)):
-            s = epiano(mtof(m), 1.7, 0.7) * 0.35; i = j + ns(k * 0.03); y[i:i + len(s)] += s[:len(y) - i]
-        for k, m in enumerate((91, 95, 98, 103)):
-            s = bell(mtof(m), 0.9, 4) * 0.12; i = j + ns(0.25 + k * 0.07); y[i:i + len(s)] += s[:len(y) - i]
-        save("boot_sting", reverb_tail(fades(y, 0.001, 0.5), IR_HALL, 0.35, 1.2), 0.6)
+    # UI, whooshes, start and boot sting: see audio_frontend.py
     if want("tick"):
         d = 0.05; x = T(d)
         y = (np.sin(2 * np.pi * 1900 * x) * 0.7 + np.sin(2 * np.pi * 950 * x)) * np.exp(-x * 110)
@@ -843,11 +823,9 @@ def mixdown(s, levels, name, sends, duck=None, rms_target=0.16):
     y -= y.mean(axis=0)
     y /= np.abs(y).max()
     y = comp(y, thr=0.45, ratio=2.5, att=0.005, rel=0.15, circular=True)
-    rms = np.sqrt(np.mean(y ** 2))
-    y *= rms_target / rms
-    y = softclip(y, 0.7)
-    save(name, y, None if np.abs(y).max() < 0.94 else 0.94)
-    print("     rms %.3f peak %.3f" % (np.sqrt(np.mean(y ** 2)), np.abs(y).max()))
+    # round 9: one mastering chain for every loop (-14 LUFS integrated, <= -1.3 dBTP)
+    y = D.master(y, -14.0, -1.3, glue=False, circular=True, verbose=name)
+    save_music(name, y)
 
 
 def chord_notes(key, root, iv, lo, hi):
@@ -861,122 +839,6 @@ def chord_notes(key, root, iv, lo, hi):
 
 
 # ---------------------------------------------------------------- title theme
-def title_theme():
-    t0 = time.time()
-    KEY = 65  # F
-    # 20 bars: intro 4, verse 8, chorus 8 (then back to the intro)
-    CH = [(0, MAJ7), (5, MAJ7), (0, MAJ7), (7, SUS4),
-          (0, MAJ7), (4, MIN7), (5, MAJ7), (7, MAJ), (9, MIN7), (4, MIN7), (2, MIN7), (7, DOM7),
-          (5, MAJ7), (7, MAJ), (4, MIN7), (9, MIN7), (2, MIN7), (7, MAJ), (0, ADD9), (0, MAJ)]
-    verse = [
-        [(0, 1, 7), (1, 1, 9), (2, 2, 12), (4, 1, 11), (5, 1, 12), (6, 2, 14)],
-        [(0, 3, 16), (3, 1, 14), (4, 2, 12), (6, 2, 11)],
-        [(0, 1, 9), (1, 1, 12), (2, 2, 14), (4, 1, 12), (5, 1, 14), (6, 2, 17)],
-        [(0, 4, 16), (4, 2, 14), (6, 2, 11)],
-        [(0, 1, 12), (1, 1, 14), (2, 2, 16), (4, 1, 14), (5, 1, 16), (6, 2, 19)],
-        [(0, 3, 19), (3, 1, 16), (4, 2, 14), (6, 2, 11)],
-        [(0, 2, 14), (2, 1, 12), (3, 1, 14), (4, 2, 17), (6, 2, 14)],
-        [(0, 3, 16), (3, 1, 14), (4, 4, 11)],
-    ]
-    chorus = [
-        [(0, 2, 17), (2, 2, 16), (4, 3, 14), (7, 1, 12)],
-        [(0, 2, 16), (2, 2, 14), (4, 4, 19)],
-        [(0, 2, 19), (2, 2, 16), (4, 3, 14), (7, 1, 16)],
-        [(0, 6, 21), (6, 1, 19), (7, 1, 17)],
-        [(0, 2, 17), (2, 2, 14), (4, 3, 12), (7, 1, 14)],
-        [(0, 2, 16), (2, 1, 14), (3, 1, 16), (4, 4, 19)],
-        [(0, 1, 24), (1, 1, 21), (2, 2, 19), (4, 2, 16), (6, 2, 19)],
-        [(0, 4, 24), (4, 1, 21), (5, 1, 19), (6, 1, 16), (7, 1, 14)],
-    ]
-    BARS = 20
-    s = Song(112, BARS); b8 = s.beat / 2
-    lead_notes = []; harm_notes = []
-    for bar in range(BARS):
-        r, iv = CH[bar]
-        intro = bar < 4; vs = 4 <= bar < 12; ch = bar >= 12
-        # ---- drums
-        if intro:
-            s.hit("kick", s.t8(bar, 0), 0.6)
-            if bar >= 2:
-                s.hit("kick", s.t8(bar, 4), 0.5)
-            for e in range(8):
-                s.hit("shaker", s.t8(bar, e), 0.35 if e % 2 else 0.2, 0.3)
-            if bar == 3:
-                for k, e16 in enumerate(range(8, 16)):
-                    s.hit("snare", s.t16(bar, e16), 0.18 + 0.05 * k)
-        else:
-            for e in (0, 3, 4) if (vs or bar % 2 == 0) else (0, 3, 4, 7):
-                s.hit("kick", s.t8(bar, e), 0.95 if e % 4 == 0 else 0.7)
-            for e in (2, 6):
-                s.hit("snare", s.t8(bar, e), 0.6)
-                s.hit("clap", s.t8(bar, e), 0.4 if ch else 0.25, -0.1)
-            for e in range(8):
-                s.hit("hat", s.t8(bar, e), 0.4 if e % 2 else 0.28, 0.35)
-            for e16 in range(16):
-                if ch:
-                    s.hit("tamb", s.t16(bar, e16), 0.22 if e16 % 4 == 2 else 0.1, -0.45)
-                elif e16 % 2 == 1:
-                    s.hit("shaker", s.t16(bar, e16), 0.18, -0.4)
-            if ch and bar % 2 == 1:
-                s.hit("ohat", s.t8(bar, 7), 0.3, 0.35)
-            if bar in (4, 12, 16):
-                s.hit("crash", s.t8(bar, 0), 0.5 if bar != 16 else 0.35, 0.4)
-            if bar == 11 or bar == 19:
-                for k, e16 in enumerate((10, 11, 12, 13, 14, 15)):
-                    s.hit("tom", s.t16(bar, e16), 0.55, -0.5 + k * 0.2, var=k // 2)
-        # ---- bass
-        root = KEY - 24 + r
-        if intro:
-            pat = [(0, 3, 0), (3, 1, 12), (4, 4, 0)]
-        else:
-            pat = [(0, 1, 0), (1, 1, 12), (2, 1, 0), (3, 1, 7), (4, 1, 0), (5, 1, 12), (6, 1, 10 if iv is DOM7 else 7), (7, 1, 12)]
-            if bar % 4 == 3:
-                pat = [(0, 2, 0), (2, 1, 12), (3, 1, 0), (4, 1, 7), (5, 1, 9), (6, 1, 11), (7, 1, 12)]
-        for st, ln, off in pat:
-            d = ln * b8 * 0.85
-            s.put("bass", sbass(mtof(root + off), d, 1.3, 2.5, (10, 0.05), 0.9), s.t8(bar, st), 0.0, human=0.002)
-        # ---- e-piano comping (stereo tremolo)
-        vo = chord_notes(KEY - 12, r, iv, 57, 72)
-        comp_rhythm = [(0, 3), (3, 3), (6, 2)] if not intro else [(0, 8)]
-        for st, ln in comp_rhythm:
-            for k, m in enumerate(vo):
-                sig = epiano(mtof(m), ln * b8 * 0.95, 0.65 if st else 0.8)
-                tt = np.arange(len(sig)) / SR
-                trem = 0.5 + 0.5 * np.sin(2 * np.pi * 3.2 * (tt + s.t8(bar, st)))
-                st_sig = np.stack([sig * (0.6 + 0.4 * trem), sig * (1.0 - 0.4 * trem)], axis=1)
-                s.put("keys", st_sig, s.t8(bar, st) + k * 0.006, gain=0.5, human=0.002)
-        # ---- pad (verse soft, chorus wide)
-        if not intro or bar >= 2:
-            for m in chord_notes(KEY, r, iv[:3], 60, 76):
-                s.put("pad", pad(mtof(m), s.beat * 4 + 0.3, 2.5 if vs else 3.5), s.t8(bar, 0), gain=0.6 if ch else 0.35)
-        # ---- mallet arpeggio
-        tones = chord_notes(KEY + 12, r, iv, 72, 90)
-        if intro or ch:
-            order = [0, 1, 2, 3, 2, 1, 2, 3] if intro else [0, 2, 1, 3, 0, 2, 3, 1]
-            for e in range(8):
-                m = tones[order[e] % len(tones)]
-                s.put("arp", mallet(mtof(m), 0.5, 8, 0.7), s.t8(bar, e), p=-0.5 if e % 2 else 0.5, gain=0.5 if intro else 0.3, human=0.002)
-        # ---- lead melody
-        mel = verse[bar - 4] if vs else (chorus[bar - 12] if ch else [])
-        for st, ln, semi in mel:
-            lead_notes.append((s.t8(bar, st), ln * b8 * 0.94, KEY + semi))
-            if ch and ln >= 2:
-                cands = [c for c in chord_notes(KEY, r, iv, KEY, KEY + 24) if c < KEY + semi - 2]
-                if cands:
-                    harm_notes.append((s.t8(bar, st), ln * b8 * 0.9, max(cands)))
-            if ch:  # glock doubling
-                s.put("arp", bell(mtof(KEY + semi + 12), 0.6, 5) * 0.4, s.t8(bar, st), p=0.25)
-    s.line(lead_notes, lead_soft, "lead", 0.9, 0.0)
-    s.line(harm_notes, lead_whistle, "lead2", 0.5, -0.3, vib=0.004)
-    s.bus["lead"] = ping_pong(s.bus["lead"], s, 0.28, 0.45)
-    s.bus["arp"] = ping_pong(s.bus["arp"], s, 0.2, 0.3)
-    sc = s.sidechain(0.35, 0.12)
-    mixdown(s, {"drums": 0.55, "perc": 0.4, "bass": 0.5, "keys": 0.32, "pad": 0.16, "lead": 0.42, "lead2": 0.25, "arp": 0.2},
-            "music_title", {"drums": 0.1, "perc": 0.15, "keys": 0.25, "pad": 0.35, "lead": 0.3, "lead2": 0.35, "arp": 0.4},
-            duck={"pad": sc, "keys": s.sidechain(0.15, 0.1), "bass": s.sidechain(0.25, 0.06)}, rms_target=0.15)
-    print("title theme in %.1fs" % (time.time() - t0))
-
-
 # ---------------------------------------------------------------- race theme
 def race_theme(name, bpm, key, final=False):
     t0 = time.time()
@@ -1186,8 +1048,7 @@ def results_theme():
 
 if __name__ == "__main__":
     sfx()
-    if want("music_title"):
-        title_theme()
+    FE.build(save_db, save_music, want)
     if want("music_race"):
         race_theme("music_race", 156, 57)
     if want("music_race_final"):

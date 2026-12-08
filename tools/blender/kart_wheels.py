@@ -1,4 +1,4 @@
-"""Bloop Rally kart parts shared by every chassis: tyres, rims, steering wheel, side decals.
+"""Starlight Circuit kart parts shared by every chassis: tyres, rims, steering wheel, side decals.
 python3 tools/blender/kart_wheels.py   -> assets/models/karts/{tyre_*,rim_*,steering_wheel,decal_*}.glb
 
 Wheel parts are modelled at a reference size (radius 0.33, width 0.33, rim radius 0.185) around

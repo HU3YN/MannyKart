@@ -1,7 +1,7 @@
 class_name Items
 extends RefCounted
 ## Item meshes shared by the HUD preview, item boxes and projectiles.
-## All designs are original to Bloop Rally:
+## All designs are original to Starlight Circuit:
 ##   rocket  - Zap Rocket: homes in on the kart ahead
 ##   goo     - Goo Blob: sticky puddle dropped behind you
 ##   jelly   - Turbo Jelly: quick boost

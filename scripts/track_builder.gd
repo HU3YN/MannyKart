@@ -615,7 +615,7 @@ func _build_gantry() -> void:
 			strip.add_child(U.mesh_node(U.box(Vector3(cw, 0.4, 0.95)), U.mat(col, 0.5), Vector3(-span + cw * (k + 0.5), 7.1 - r * 0.4, 0)))
 	for face in [-1.0, 1.0]:
 		var lbl := Label3D.new()
-		lbl.text = "STARLIGHT CIRCUIT"
+		lbl.text = Branding.GAME_TITLE
 		lbl.font = load("res://assets/fonts/LilitaOne-Regular.ttf")
 		lbl.font_size = 150
 		lbl.pixel_size = 0.009

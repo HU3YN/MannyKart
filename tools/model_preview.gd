@@ -1,7 +1,7 @@
 extends SceneTree
 ## Renders close-ups of an imported .glb in race-like daylight.
 ## xvfb-run -a -s "-screen 0 1280x720x24" $G --path . -s tools/model_preview.gd -- \
-##     --model=res://assets/models/racers/pip.glb --out=/abs/dir [--views=front,back,three,face] [--dist=2.2]
+##     --model=res://assets/models/racers/juke.glb --out=/abs/dir [--views=front,back,three,face] [--dist=2.2]
 ##     [--shading=game|raw]  (game: shaded exactly as in a race via KartModel's soft-toy material;
 ##     kart paint slots show a sample orange; raw: the .glb's own Blender materials)
 ## Run `$G --headless --path . --import` first so new .glb files are imported.

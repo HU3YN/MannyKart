@@ -1,146 +1,209 @@
 class_name MenuStage
 extends Node3D
-## The 3D set behind the menus: a racer on a spinning podium in front of
-## rolling hills, a winners' podium for the cup ceremony, and a camera that
-## glides between framings for each screen.
+## The 3D set behind the menus: a real track (Sunset Lagoon, built by the same
+## TrackBuilder as the races) lit for golden hour, with the player's kart parked
+## on the start straight. On the title the camera flies a slow loop of cinematic
+## shots (hero orbit, crane over the course, low corner tracking, wide reveal),
+## cutting through a short ink dip. On the menu screens it frames the kart beside
+## the panels and glides between framings.
 
+const SET_TRACK := 0
+const HERO_OFFSET_M := -26.0   # where the hero kart is parked, metres from the start line
+## Framings in the hero spot's frame: -Z runs down the track, +X is the road's right.
 const VIEWS := {
-	"title": {"pos": Vector3(0.0, 2.0, 9.4), "look": Vector3(0.0, 1.65, 0.0)},
-	"side": {"pos": Vector3(-2.5, 2.3, 8.2), "look": Vector3(-2.5, 1.0, 0.0)},
-	"sky": {"pos": Vector3(0.0, 2.6, 9.0), "look": Vector3(0.0, 4.5, -40.0)},
-	"podium": {"pos": Vector3(0.0, 3.3, 12.5), "look": Vector3(0.0, 1.2, 0.0)},
+	"title": {"pos": Vector3(3.6, 1.25, -4.4), "look": Vector3(0.0, 0.7, 0.0)},
+	"side": {"pos": Vector3(-2.35, 1.85, 7.4), "look": Vector3(-2.25, 0.85, 0.0)},
+	"sky": {"pos": Vector3(2.0, 3.6, 13.0), "look": Vector3(0.0, 2.6, -40.0)},
+	"podium": {"pos": Vector3(0.0, 3.0, 12.0), "look": Vector3(0.0, 1.35, 0.0)},
 }
+const FACE_YAW := PI - 0.55   # three-quarter front view, nose towards the panels
+const TITLE_YAW := 0.18       # parked on the grid, nose down the road
 
 var camera: Camera3D
+var anchor: Node3D
 var turntable: Node3D
-var round_podium: Node3D
 var steps: Node3D
 var current: KartModel
 var step_karts: Array[KartModel] = []
+var track: TrackData
+var sun: DirectionalLight3D
+var env: Environment
+var dusk := 0.12              # 0 golden hour .. 1 twilight with the first stars
+var dip := 0.0                 # 0..1 ink dip over the 3D (drawn by the title screen) for camera cuts
+var spin_mode := "face"        # face (sway towards the panels) or spin (slow showroom turn)
 var spin := 0.0
 var _cache: Dictionary = {}
 var _cam_pos := Vector3.ZERO
 var _cam_look := Vector3.ZERO
 var _tgt_pos := Vector3.ZERO
 var _tgt_look := Vector3.ZERO
-var _t := 0.0
-var _hop := 0.0
 var _from_pos := Vector3.ZERO
 var _from_look := Vector3.ZERO
 var _move_u := 1.0
 var _move_dur := 1.0
-var _view := "title"
-var _flourish := 0.0     # extra turntable spin when a new racer is presented
-var _rev := 0.0          # fake wheel speed for a little engine blip
-var _land := 0.0         # squash when the hop lands
-const FACE_YAW := PI - 0.6  # three-quarter front view, nose towards the menu cards
+var _view := ""
+var _t := 0.0
+var _present := 0.0     # eased turn when a new racer is presented
+var _rev := 0.0
+var _hero_i := 0
+var _ds := 1.0
+var _shots: Array = []
+var _shot := 0
+var _shot_t := 0.0
+var _cutting := false
+var _cut_pending := false
+var _dof_far := 14.0
+var _dof_tr := 18.0
+var _fov := 40.0
+var _sky_mat: ShaderMaterial
+var _golden: Dictionary
+var _twilight: Dictionary
+var _dusk_shown := -1.0
 
 
 func build() -> void:
-	var sky_mat := ShaderMaterial.new()
-	sky_mat.shader = load("res://shaders/sky.gdshader")
-	var env := Game.make_environment(sky_mat)
-	env.fog_enabled = false
-	env.tonemap_exposure = 0.9
-	env.glow_intensity = 0.35
-	var we := WorldEnvironment.new()
-	we.environment = env
-	add_child(we)
-	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-40, -30, 0)
-	sun.light_energy = 1.4
-	sun.shadow_enabled = true
-	sun.shadow_bias = 0.05
-	sun.shadow_normal_bias = 1.5
-	add_child(sun)
-	Game.apply_graphics(env, sun)
-	sun.directional_shadow_max_distance = 60.0
-	var rim := DirectionalLight3D.new()
-	rim.rotation_degrees = Vector3(-20, 160, 0)
-	rim.light_energy = 0.7
-	rim.light_color = Color(1.0, 0.85, 0.7)
-	add_child(rim)
-	round_podium = Node3D.new()
-	add_child(round_podium)
-	round_podium.add_child(U.mesh_node(U.cyl(3.2, 3.4, 0.5, 48), U.mat(Color(0.16, 0.36, 0.82), 0.35, 0.05, 0.8), Vector3(0, -0.25, 0)))
-	round_podium.add_child(U.mesh_node(U.torus(3.28, 3.48), U.emissive(Color(0.3, 0.9, 1.0), 1.6), Vector3(0, 0.0, 0), Vector3.ZERO, Vector3(1, 0.5, 1)))
-	round_podium.add_child(U.mesh_node(U.cyl(2.2, 2.2, 0.04, 40), U.mat(Color(1.0, 0.82, 0.25), 0.3, 0.2, 0.8), Vector3(0, 0.0, 0)))
-	add_child(U.mesh_node(U.cyl(160, 160, 0.2, 96), U.mat(Color(0.42, 0.78, 0.36), 0.9), Vector3(0, -0.6, 0)))
-	_build_backdrop()
+	var def: Dictionary = Tracks.get_track(SET_TRACK)
+	track = TrackData.new()
+	track.build(def["control"])
+	_ds = track.length / float(track.n)
+	_hero_i = track.widx(int(round(HERO_OFFSET_M / _ds)))
+	anchor = Node3D.new()
+	add_child(anchor)
+	var f := track.fwd[_hero_i]
+	f.y = 0.0
+	f = f.normalized()
+	var r := f.cross(Vector3.UP).normalized()
+	anchor.global_transform = Transform3D(Basis(r, Vector3.UP, -f), track.pts[_hero_i])
+	_build_environment(def["theme"])
+	var tb := TrackBuilder.new()
+	tb.build(self, track, def)
 	_build_steps()
 	turntable = Node3D.new()
-	add_child(turntable)
+	anchor.add_child(turntable)
 	camera = Camera3D.new()
-	camera.fov = 40
-	camera.attributes = Game.make_camera_attributes(16.0, 20.0)
+	camera.fov = 40.0
+	camera.near = 0.08
+	camera.far = 4000.0
+	var ca := CameraAttributesPractical.new()
+	# far softness only on Ultra, as in the race (a crisp set reads as more premium)
+	ca.dof_blur_far_enabled = Game.graphics >= 2
+	ca.dof_blur_amount = 0.04
+	camera.attributes = ca
 	add_child(camera)
 	camera.make_current()
+	_build_shots()
 	set_view("title", true)
 
 
-## Rolling hills, trees and a few flags behind the podium.
-func _build_backdrop() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
-	var greens := [Color(0.36, 0.72, 0.3), Color(0.45, 0.8, 0.34), Color(0.3, 0.64, 0.32)]
-	var hill_mat := U.vcol_mat(0.85)
-	for i in 16:
-		var a := lerpf(-2.7, -0.45, float(i) / 15.0) + rng.randf_range(-0.08, 0.08)
-		var d := rng.randf_range(55.0, 85.0)
-		var r := rng.randf_range(14.0, 26.0)
-		var m := U.lumpy_sphere(r, r * 0.12, 100 + i, 14, 9, greens[i % 3], false)
-		add_child(U.mesh_node(m, hill_mat, Vector3(cos(a) * d, -r * 0.55, sin(a) * d), Vector3(0, rng.randf() * TAU, 0), Vector3(1.6, rng.randf_range(0.55, 0.9), 1.3)))
-	var trunk := U.mat(Color(0.5, 0.33, 0.2), 0.8)
-	var leaf_mat := U.vcol_mat(0.6)
-	for i in 22:
-		var a := rng.randf_range(-2.7, -0.45)
-		var d := rng.randf_range(16.0, 42.0)
-		var tr := Node3D.new()
-		tr.position = Vector3(cos(a) * d, -0.5, sin(a) * d)
-		tr.scale = Vector3.ONE * rng.randf_range(0.8, 1.5)
-		add_child(tr)
-		tr.add_child(U.mesh_node(U.cyl(0.18, 0.28, 2.4, 10), trunk, Vector3(0, 1.2, 0)))
-		for j in 3:
-			var col: Color = greens[(i + j) % 3].lightened(0.05 * j)
-			var c := U.lumpy_sphere(1.3 - j * 0.25, 0.25, i * 10 + j, 12, 8, col, true)
-			tr.add_child(U.mesh_node(c, leaf_mat, Vector3(rng.randf_range(-0.3, 0.3), 2.8 + j * 0.85, rng.randf_range(-0.3, 0.3))))
-	# bunting poles either side
-	var pole := U.mat(Color(0.95, 0.95, 0.98), 0.4)
-	var flag_cols := [Color(1.0, 0.3, 0.3), Color(1.0, 0.82, 0.2), Color(0.2, 0.6, 1.0), Color(0.3, 0.9, 0.5)]
-	for sx: float in [-1.0, 1.0]:
-		for k in 3:
-			var p := Vector3(sx * (9.0 + k * 3.5), 0, -6.0 - k * 4.0)
-			add_child(U.mesh_node(U.cyl(0.08, 0.1, 5.0, 8), pole, p + Vector3(0, 2.0, 0)))
-			var f := U.mesh_node(U.box(Vector3(1.4, 0.8, 0.05)), U.mat(flag_cols[(k + (1 if sx > 0 else 0)) % 4], 0.5), p + Vector3(sx * -0.75, 4.0, 0))
-			f.set_meta("flag", k)
-			add_child(f)
+## Dusk on the set: the course's own sky pushed toward golden hour, a low warm sun
+## raking across the grid from the camera's right, a cooler sky fill and gentle haze.
+## `dusk` (0..1) carries it from golden hour into twilight, the first stars coming
+## out; the title lets it drift there slowly. Only this set's environment changes,
+## never a track's own lighting.
+func _build_environment(th: Dictionary) -> void:
+	_sky_mat = ShaderMaterial.new()
+	_sky_mat.shader = load("res://shaders/sky.gdshader")
+	var warm := Color(1.0, 0.72, 0.46)
+	_golden = {
+		"top": (th["sky_top"] as Color).lerp(Color(0.2, 0.3, 0.55), 0.35),
+		"mid": (th["sky_mid"] as Color).lerp(Color(0.85, 0.72, 0.66), 0.35),
+		"hor": (th["sky_horizon"] as Color).lerp(warm, 0.55),
+		"sun": Color(1.0, 0.8, 0.58), "sun_e": float(th["sun_energy"]) * 0.92,
+		"amb": float(th["ambient"]) * 0.78, "fog": (th["fog"] as Color).lerp(warm, 0.45), "stars": 0.0, "clouds": float(th["clouds"]),
+	}
+	_twilight = {
+		"top": Color(0.05, 0.07, 0.19), "mid": Color(0.27, 0.24, 0.42), "hor": Color(0.98, 0.56, 0.36),
+		"sun": Color(1.0, 0.6, 0.45), "sun_e": float(th["sun_energy"]) * 0.42,
+		"amb": float(th["ambient"]) * 0.5, "fog": Color(0.55, 0.42, 0.5), "stars": 0.55, "clouds": float(th["clouds"]) * 0.6,
+	}
+	_sky_mat.set_shader_parameter("ground_color", th["sky_ground"])
+	_sky_mat.set_shader_parameter("sun_tint", warm)
+	_apply_sky(dusk)   # before make_environment: its grade only applies to a coloured sky
+	# make_environment grades by Game.track_index; grade this set as its own course
+	var keep := Game.track_index
+	Game.track_index = SET_TRACK
+	env = Game.make_environment(_sky_mat)
+	Game.track_index = keep
+	env.fog_density = th["fog_density"] * 1.25
+	env.fog_sun_scatter = 0.45
+	env.tonemap_exposure *= 0.97
+	env.glow_intensity = 0.55
+	env.glow_bloom = 0.02
+	var we := WorldEnvironment.new()
+	we.environment = env
+	add_child(we)
+	sun = DirectionalLight3D.new()
+	sun.shadow_enabled = true
+	sun.shadow_bias = 0.03
+	sun.shadow_normal_bias = 1.2
+	sun.shadow_blur = 1.2
+	sun.light_angular_distance = 0.6
+	sun.light_specular = 0.45
+	add_child(sun)
+	var d_local := Vector3(-0.8, -0.2, 0.52).normalized()   # travelling from the right, low, slightly toward the camera
+	var d := anchor.global_transform.basis * d_local
+	sun.global_transform = Transform3D(Basis.looking_at(d, Vector3.UP), Vector3.ZERO)
+	var fill := DirectionalLight3D.new()
+	fill.light_color = Color(0.62, 0.72, 1.0)
+	fill.light_energy = 0.22
+	fill.light_specular = 0.0
+	add_child(fill)
+	fill.global_transform = Transform3D(Basis.looking_at(-d + Vector3.DOWN * 0.6, Vector3.UP), Vector3.ZERO)
+	Game.apply_graphics(env, sun)
+	_apply_dusk()
+
+
+func _apply_sky(v: float) -> void:
+	var u := clampf(v, 0.0, 1.0)
+	var g := _golden
+	var w := _twilight
+	_sky_mat.set_shader_parameter("top_color", (g["top"] as Color).lerp(w["top"], u))
+	_sky_mat.set_shader_parameter("mid_color", (g["mid"] as Color).lerp(w["mid"], u))
+	_sky_mat.set_shader_parameter("horizon_color", (g["hor"] as Color).lerp(w["hor"], u))
+	_sky_mat.set_shader_parameter("cloud_cover", lerpf(g["clouds"], w["clouds"], u))
+	# stars only once the sky has dimmed
+	_sky_mat.set_shader_parameter("stars", lerpf(g["stars"], w["stars"], smoothstep(0.45, 1.0, u)))
+
+
+func _apply_dusk() -> void:
+	var u := clampf(dusk, 0.0, 1.0)
+	var g := _golden
+	var w := _twilight
+	_apply_sky(u)
+	sun.light_color = (g["sun"] as Color).lerp(w["sun"], u)
+	sun.light_energy = lerpf(g["sun_e"], w["sun_e"], u)
+	env.ambient_light_energy = lerpf(g["amb"], w["amb"], u)
+	env.fog_light_color = (g["fog"] as Color).lerp(w["fog"], u)
+	_dusk_shown = dusk
 
 
 func _build_steps() -> void:
 	steps = Node3D.new()
 	steps.visible = false
-	add_child(steps)
-	var defs := [[0.0, 1.5, MenuUI.PLACE_COLS[0], "1"], [-3.3, 1.0, MenuUI.PLACE_COLS[1], "2"], [3.3, 0.6, MenuUI.PLACE_COLS[2], "3"]]
-	for d in defs:
-		var x: float = d[0]
-		var h: float = d[1]
-		var col: Color = d[2]
-		steps.add_child(U.mesh_node(U.box(Vector3(3.2, h, 3.0)), U.mat(Color(0.96, 0.97, 1.0), 0.35, 0.0, 0.6), Vector3(x, h * 0.5 - 0.5, 0)))
-		steps.add_child(U.mesh_node(U.box(Vector3(3.3, 0.16, 3.1)), U.mat(col, 0.25, 0.4, 1.0), Vector3(x, h - 0.5, 0)))
+	anchor.add_child(steps)
+	var stone := U.mat(Color(0.86, 0.84, 0.8), 0.78)
+	var metals := [Color(0.95, 0.71, 0.27), Color(0.78, 0.8, 0.84), Color(0.8, 0.52, 0.32)]
+	var defs := [[0.0, 1.5, "1"], [-3.3, 1.0, "2"], [3.3, 0.6, "3"]]
+	for k in defs.size():
+		var dd: Array = defs[k]
+		var x: float = dd[0]
+		var h: float = dd[1]
+		steps.add_child(U.mesh_node(U.box(Vector3(3.1, h, 2.9)), stone, Vector3(x, h * 0.5, 0)))
+		steps.add_child(U.mesh_node(U.box(Vector3(3.18, 0.08, 2.98)), U.mat(metals[k], 0.38, 0.85), Vector3(x, h + 0.02, 0)))
 		var l := Label3D.new()
-		l.text = d[3]
-		l.font = MenuUI.TITLE_FONT
-		l.font_size = 220
-		l.pixel_size = 0.0045 * minf(1.0, h / 1.1)
-		l.modulate = col
-		l.outline_size = 36
-		l.outline_modulate = MenuUI.INK
-		l.position = Vector3(x, h * 0.5 - 0.5, 1.52)
+		l.text = dd[2]
+		l.font = MenuUI.font(700, 100)
+		l.font_size = 200
+		l.pixel_size = 0.0042 * minf(1.0, h / 1.1)
+		l.modulate = Color(0.16, 0.17, 0.22)
+		l.outline_size = 0
+		l.shaded = true
+		l.position = Vector3(x, h * 0.5, 1.46)
 		steps.add_child(l)
 
 
 func _kart_for(c: Dictionary) -> KartModel:
-	var key := "%s|%s|%s" % [c["name"], c.get("chassis", c["weight"]), (c["kart"] as Color).to_html()]
+	var key := "%s|%s|%s" % [c.get("name", ""), c.get("chassis", c.get("weight", "")), (c.get("kart", Color.WHITE) as Color).to_html()]
 	if _cache.has(key):
 		return _cache[key]
 	var km := KartModel.new()
@@ -151,7 +214,7 @@ func _kart_for(c: Dictionary) -> KartModel:
 	return km
 
 
-## Put a racer (character dict, optionally with chassis/kart keys) on the turntable.
+## Put a racer (character dict, optionally with chassis/kart keys) on the set.
 func show_racer(c: Dictionary, pop := true) -> void:
 	var km := _kart_for(c)
 	if km == current:
@@ -161,20 +224,13 @@ func show_racer(c: Dictionary, pop := true) -> void:
 	current = km
 	km.visible = true
 	if pop:
-		km.scale = Vector3.ONE * 0.55
-		var tw := create_tween()
-		tw.tween_property(km, "scale", Vector3.ONE, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		_hop = 1.0
-		_flourish = 1.0
+		_present = 1.0
 		_rev = 1.0
-		if _view != "title":
-			spin = wrapf(spin, FACE_YAW - PI, FACE_YAW + PI) - TAU  # one showy turn, settling to face us
 		if km.has_method("react"):
 			km.call("react", "happy", 1.0)
 
 
-## Build (and hide) the karts for these racers ahead of time, so picking them later
-## is instant. Returns after building one, so a loading screen can show progress.
+## Build (and hide) a racer's kart ahead of time, so picking it later is instant.
 func prebuild(c: Dictionary) -> void:
 	_kart_for(c)
 
@@ -183,24 +239,59 @@ func set_view(view: String, snap := false) -> void:
 	var v: Dictionary = VIEWS.get(view, VIEWS["side"])
 	if not snap and view == _view and _move_u >= 1.0:
 		return
-	if _view == "title" and view != "title":
-		spin = wrapf(spin, FACE_YAW - PI, FACE_YAW + PI)
+	var was := _view
 	_view = view
-	_tgt_pos = v["pos"]
-	_tgt_look = v["look"]
-	_from_pos = _cam_pos
-	_from_look = _cam_look
-	_move_u = 0.0
-	_move_dur = clampf(0.55 + _from_pos.distance_to(_tgt_pos) * 0.09 + _from_look.distance_to(_tgt_look) * 0.012, 0.6, 1.3)
-	if snap:
-		_cam_pos = _tgt_pos
-		_cam_look = _tgt_look
-		_move_u = 1.0
-		_apply_cam()
 	var podium := view == "podium"
 	steps.visible = podium
-	round_podium.visible = not podium
-	turntable.visible = not podium and view != "sky"
+	turntable.visible = not podium
+	if view == "title":
+		_shot = 0
+		_shot_t = 0.0
+		if snap or was == "":
+			dip = 0.0
+			_apply_shot(0.0)
+		else:
+			_cut(func() -> void: _apply_shot(0.0))
+		return
+	_tgt_pos = anchor.to_global(v["pos"])
+	_tgt_look = anchor.to_global(v["look"])
+	var dof := {"side": [9.5, 14.0], "sky": [22.0, 40.0], "podium": [16.0, 20.0]}
+	var dv: Array = dof.get(view, [12.0, 16.0])
+	if snap:
+		_snap_to(dv)
+	elif was == "title" or _cam_pos.distance_to(_tgt_pos) > 14.0:
+		_cut(_snap_to.bind(dv))
+	else:
+		_from_pos = _cam_pos
+		_from_look = _cam_look
+		_move_u = 0.0
+		_move_dur = clampf(0.7 + _from_pos.distance_to(_tgt_pos) * 0.06 + _from_look.distance_to(_tgt_look) * 0.008, 0.8, 1.4)
+		_dof_far = dv[0]
+		_dof_tr = dv[1]
+		_fov = 40.0
+
+
+func _snap_to(dv: Array) -> void:
+	_cam_pos = _tgt_pos
+	_cam_look = _tgt_look
+	_move_u = 1.0
+	_dof_far = dv[0]
+	_dof_tr = dv[1]
+	_fov = 40.0
+	_apply_cam()
+
+
+## Dip to ink, run the cut, come back up.
+func _cut(fn: Callable) -> void:
+	_cutting = true
+	_cut_pending = true
+	var tw := create_tween()
+	tw.tween_property(self, "dip", 1.0, maxf(0.22 * (1.0 - dip), 0.01)).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	tw.tween_callback(fn)
+	tw.tween_callback(func() -> void:
+		_cut_pending = false
+		_cutting = false)
+	tw.tween_property(self, "dip", 0.0, 0.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 
 
 func show_podium(cdatas: Array) -> void:
@@ -213,12 +304,12 @@ func show_podium(cdatas: Array) -> void:
 		var km := KartModel.new()
 		km.build(cdatas[i])
 		steps.add_child(km)
-		km.position = Vector3(xs[i], hs[i] - 0.42, -0.1)
-		km.rotation.y = PI + [0.0, 0.45, -0.45][i]
-		km.scale = Vector3.ONE * 0.01
+		km.position = Vector3(xs[i], hs[i] + 0.06, -0.1)
+		km.rotation.y = PI + [0.0, 0.4, -0.4][i]
+		km.scale = Vector3.ONE * 0.001
 		var tw := create_tween()
-		tw.tween_interval(0.5 + i * 0.35)
-		tw.tween_property(km, "scale", Vector3.ONE, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tw.tween_interval(0.5 + i * 0.3)
+		tw.tween_property(km, "scale", Vector3.ONE, 0.6).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 		if km.has_method("react"):
 			tw.tween_callback(km.call.bind("react", "cheer" if i == 0 else "happy", 1.0))
 		step_karts.append(km)
@@ -227,54 +318,135 @@ func show_podium(cdatas: Array) -> void:
 func step_top(i: int) -> Vector3:
 	var xs := [0.0, -3.3, 3.3]
 	var hs := [1.5, 1.0, 0.6]
-	return Vector3(xs[i], hs[i] + 1.85, 0)
+	return anchor.to_global(Vector3(xs[i], hs[i] + 1.95, 0))
+
+
+# ------------------------------------------------------------------ title flyover
+
+func _road(i: int, lat: float, h: float) -> Vector3:
+	var k := track.widx(i)
+	return track.point_at(k, lat) + Vector3.UP * h
+
+
+func _m(metres: float) -> int:
+	return int(round(metres / _ds))
+
+
+func _ease(u: float) -> float:
+	return u * u * (3.0 - 2.0 * u)
+
+
+## The loop of title shots. Each returns [pos, look, fov, dof_far] for u in 0..1.
+func _build_shots() -> void:
+	_shots.clear()
+	var hi := _hero_i
+	var a := anchor
+	# 1. hero: a slow arc around the parked kart, low, long lens
+	_shots.append({"dur": 11.0, "fn": func(u: float) -> Array:
+		var e := lerpf(u, _ease(u), 0.5)
+		var ang := lerpf(PI - 0.95, PI - 0.38, e)
+		var rad := lerpf(5.4, 4.6, e)
+		var p := Vector3(sin(ang) * rad, lerpf(0.95, 1.3, e), cos(ang) * rad)
+		return [a.to_global(p), a.to_global(Vector3(0.0, 0.62, -0.3)), 33.0, 7.5]})
+	# 2. drone: high over the road beyond the line, drifting forward down the course
+	var c0 := hi + _m(70.0)
+	_shots.append({"dur": 10.0, "fn": func(u: float) -> Array:
+		var i := c0 + int(_m(90.0) * u)
+		var w := track.hw[track.widx(i)]
+		return [_road(i, w * 0.25, lerpf(12.0, 15.0, u)), _road(i + _m(65.0), 0.0, 0.0), 46.0, 200.0]})
+	# 3. low tracking along the outside of the tightest corner
+	var best := 0
+	var bc := 0.0
+	for i in range(_m(160.0), track.n - _m(120.0), 4):
+		var c := absf(track.curv[i])
+		if c > bc:
+			bc = c
+			best = i
+	var side := -1.0 if track.curv[best] > 0.0 else 1.0
+	_shots.append({"dur": 9.0, "fn": func(u: float) -> Array:
+		var i := best - _m(42.0) + int(_m(16.0) * u)
+		var w := track.hw[track.widx(i)]
+		return [_road(i, side * (w + 3.5), 1.5), _road(i + _m(26.0), -side * w * 0.2, 0.6), 38.0, 60.0]})
+	# 4. wide reveal: high behind the grid, settling toward the start
+	_shots.append({"dur": 9.5, "fn": func(u: float) -> Array:
+		var e := _ease(u)
+		var i := hi + _m(lerpf(-95.0, -70.0, e))
+		var w := track.hw[track.widx(i)]
+		return [_road(i, w * 0.6 + 6.0, lerpf(26.0, 19.0, e)), a.to_global(Vector3(0, 2.0, -30.0)), 44.0, 260.0]})
+
+
+func _apply_shot(u: float) -> void:
+	var r: Array = (_shots[_shot]["fn"] as Callable).call(u)
+	_cam_pos = r[0]
+	_cam_look = r[1]
+	_fov = r[2]
+	_dof_far = r[3]
+	_dof_tr = r[3] * 1.4
+	_move_u = 1.0
+	_apply_cam()
+
+
+func _title_camera(dt: float) -> void:
+	var dur: float = _shots[_shot]["dur"]
+	_shot_t += dt
+	if not _cutting:
+		var left := dur - _shot_t
+		dip = maxf(dip, clampf(1.0 - left / 0.45, 0.0, 1.0)) if left < 0.45 else move_toward(dip, 0.0, dt / 0.6)
+	if _shot_t >= dur:
+		_shot = (_shot + 1) % _shots.size()
+		_shot_t = 0.0
+		dip = 1.0
+	_apply_shot(clampf(_shot_t / _shots[_shot]["dur"], 0.0, 1.0))
 
 
 func _apply_cam() -> void:
 	# a slow hand-held drift on top of the framing, so the set never feels frozen
-	var sway := Vector3(sin(_t * 0.37) * 0.07, sin(_t * 0.53 + 1.0) * 0.04, sin(_t * 0.29 + 2.0) * 0.05)
-	if _view == "title":
-		sway += Vector3(sin(_t * 0.21) * 0.45, 0.0, 0.0)
-	camera.position = _cam_pos + sway
+	var sway := Vector3(sin(_t * 0.31) * 0.05, sin(_t * 0.47 + 1.0) * 0.03, sin(_t * 0.23 + 2.0) * 0.04)
+	camera.global_position = _cam_pos + sway
 	camera.look_at(_cam_look + sway * 0.3, Vector3.UP)
+	camera.fov = _fov
+	var ca := camera.attributes as CameraAttributesPractical
+	if ca:
+		ca.dof_blur_far_distance = _dof_far
+		ca.dof_blur_far_transition = _dof_tr
 
 
 func _process(dt: float) -> void:
 	_t += dt
-	if _move_u < 1.0:
-		# eased glide (smootherstep) with a gentle crane lift in the middle
-		_move_u = minf(_move_u + dt / _move_dur, 1.0)
-		var u := _move_u
-		var e := u * u * u * (u * (u * 6.0 - 15.0) + 10.0)
-		var lift := sin(u * PI) * clampf(_from_pos.distance_to(_tgt_pos) * 0.12, 0.0, 0.8)
-		_cam_pos = _from_pos.lerp(_tgt_pos, e) + Vector3.UP * lift
-		_cam_look = _from_look.lerp(_tgt_look, e)
-	else:
-		_cam_pos = _tgt_pos
-		_cam_look = _tgt_look
-	_apply_cam()
-	# the turntable turns slowly; a new racer gets a quick showy spin that settles
-	_flourish = maxf(_flourish - dt * 1.3, 0.0)
+	# on the title the light slowly goes from golden hour to twilight (about a minute);
+	# the showroom screens keep enough light on the karts, easing back if it got late
 	if _view == "title":
-		spin += dt * (0.5 + 5.5 * _flourish * _flourish)
+		dusk = minf(dusk + dt / 60.0, 1.0)
+	elif dusk > 0.4:
+		dusk = maxf(dusk - dt / 8.0, 0.4)
+	if absf(dusk - _dusk_shown) > 0.004:
+		_apply_dusk()
+	if _cut_pending:
+		_apply_cam()
+	elif _view == "title":
+		_title_camera(dt)
 	else:
-		# on the select screens the racer faces us and sways gently
-		var tgt := FACE_YAW + sin(_t * 0.7) * 0.32
-		spin = lerpf(spin, tgt, 1.0 - exp(-3.2 * dt))
-	turntable.rotation.y = spin
-	var was := _hop
-	_hop = maxf(_hop - dt * 2.4, 0.0)
-	if was > 0.0 and _hop == 0.0:
-		_land = 1.0
-	_land = maxf(_land - dt * 4.0, 0.0)
-	var sq := sin(_land * PI) * 0.09
-	turntable.position.y = sin(_hop * PI) * 0.42
-	turntable.scale = Vector3(1.0 + sq * 0.5, 1.0 - sq, 1.0 + sq * 0.5)
+		if _move_u < 1.0:
+			_move_u = minf(_move_u + dt / _move_dur, 1.0)
+			var u := _move_u
+			var e := u * u * u * (u * (u * 6.0 - 15.0) + 10.0)
+			_cam_pos = _from_pos.lerp(_tgt_pos, e)
+			_cam_look = _from_look.lerp(_tgt_look, e)
+		_apply_cam()
+	# the kart: parked nose-down-the-road on the title, presented on the menus
+	_present = maxf(_present - dt * 1.25, 0.0)
+	var k := 1.0 - exp(-4.0 * dt)
+	if _view == "title":
+		spin = lerp_angle(spin, TITLE_YAW, k)
+	elif spin_mode == "spin":
+		spin = wrapf(spin + dt * 0.3, -PI, PI)
+	else:
+		spin = lerp_angle(spin, FACE_YAW + sin(_t * 0.45) * 0.16, k)
+	# a new racer turns in from the side, easing out (no bounce)
+	var p := _present * _present * _present
+	turntable.rotation.y = spin - p * 1.1
 	_rev = maxf(_rev - dt * 1.4, 0.0)
 	if current:
-		current.animate(dt, _rev * _rev * 14.0, sin(_t * 1.3) * 0.4 + sin(_t * 9.0) * 0.5 * _rev)
+		current.animate(dt, _rev * _rev * 10.0, sin(_t * 1.1) * 0.25)
 	for km in step_karts:
 		km.animate(dt, 0.0, 0.0)
-	for c in get_children():
-		if c.has_meta("flag"):
-			c.rotation.y = sin(_t * 2.0 + float(c.get_meta("flag"))) * 0.25

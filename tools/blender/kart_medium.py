@@ -1,4 +1,4 @@
-"""Medium kart (Mango, Bolt, Fern): chassis + wing and exhaust variants.
+"""Medium kart (Juke, Sorrel, Marlo): chassis + wing and exhaust variants.
 python3 tools/blender/kart_medium.py -> assets/models/karts/chassis_medium.glb, medium_wing_*.glb, medium_exhaust_*.glb
 Built in Godot space (see kart_lib)."""
 import sys
@@ -114,7 +114,7 @@ def exhaust(kind):
     K.reset()
     M = K.M()
     if kind == "triple":
-        # Bolt: three pipes in a row under the plate, angled a touch up
+        # triple exhaust: three pipes in a row under the plate, angled a touch up
         for k in range(3):
             x = (k - 1) * 0.165
             pts = bez(V(x * 0.8, 0.37, 1.04), V(x, 0.37, 1.2), V(x, 0.39, 1.3), 6)
