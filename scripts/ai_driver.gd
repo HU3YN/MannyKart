@@ -77,6 +77,10 @@ func update(k: Kart, dt: float, race) -> void:
 	if want_drift and not k.drifting and not k.hop_pending:
 		# press direction for the hop
 		steer = -signf(sustained) * 0.8
+		# a hop that didn't become a drift leaves the button held, and a held button
+		# never hops again: let go for one step so the next press starts a new hop
+		if k.in_drift and k.grounded:
+			drift = false
 
 	# stuck recovery
 	if speed < 2.0 and not k.frozen and k.spin_time <= 0.0:
