@@ -712,7 +712,8 @@ func _update_projectiles(dt: float) -> void:
 			if p.kind == "goo" and k == p.owner_kart and p.life > 44.0:
 				continue
 			if k.position.distance_squared_to(p.position) < radius * radius:
-				k.hit(1.0 if p.kind == "rocket" else 0.85)
+				if not k.hit(1.0 if p.kind == "rocket" else 0.85):
+					continue   # still protected from its last hit: passes by
 				p.dead = true
 				burst(p.position + Vector3.UP * 0.5, Color(0.4, 1.0, 1.0) if p.kind == "rocket" else Color(0.75, 0.35, 1.0))
 				if p.kind == "rocket" and k.position.distance_to(player.position) < 40.0:
