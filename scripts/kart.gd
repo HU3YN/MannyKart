@@ -47,6 +47,7 @@ var frozen := true
 # race state
 var progress := 0.0
 var lap := 0
+var lap_high := 0           # highest lap reached: re-crossing the line after reversing is not a new lap
 var race_dist := 0.0
 var finished := false
 var finish_time := 0.0
@@ -64,6 +65,7 @@ var hop_pending := false
 var hop_time := 0.0
 var boost_time := 0.0
 var boost_kind := 0
+var boost_hi_time := 0.0    # time left on an item boost (jelly/mega), which outranks mini-turbos and pads
 var spin_time := 0.0
 var shield_time := 0.0
 var squash := 0.0
@@ -159,6 +161,7 @@ func place_at(i: int, lat_off: float) -> void:
 	var q := track.query(position, track_idx)
 	progress = q["progress"]
 	lap = 0
+	lap_high = 0
 	race_dist = progress - track.length
 	_apply_surface()
 	_update_transform(0.0)
@@ -736,6 +739,8 @@ func step(dt: float, race_time: float) -> void:
 	# --- integrate
 	position += vel * dt
 	boost_time = maxf(boost_time - dt, 0.0)
+	boost_hi_time = maxf(boost_hi_time - dt, 0.0)
+	boost_kind = 1 if boost_hi_time > 0.0 else 0
 
 	# --- barriers
 	q = track.query(position, track_idx)
@@ -763,7 +768,7 @@ func step(dt: float, race_time: float) -> void:
 			if drifting and impact > 6.0:
 				_cancel_drift(false)
 
-	_update_progress(race_time)
+	_update_progress(race_time, dt)
 
 
 func _cancel_drift(give_boost: bool) -> void:
@@ -786,25 +791,31 @@ func add_boost(t: float, kind := 0) -> void:
 		_flame_pop = 1.0
 		_pitch_v += 0.9  # the nose kicks up as the boost bites
 	boost_time = maxf(boost_time, t)
-	boost_kind = kind
+	# a mini-turbo or pad during a jelly/mega boost must not downgrade it
+	if kind >= 1:
+		boost_hi_time = maxf(boost_hi_time, t)
+	boost_kind = 1 if boost_hi_time > 0.0 else 0
 	if is_player and race:
 		race.on_player_boost()
 
 
-func _update_progress(race_time: float) -> void:
+func _update_progress(race_time: float, dt := 1.0 / 120.0) -> void:
 	var q := track.query(position, track_idx)
 	var p: float = q["progress"]
 	var L := track.length
 	var d := p - progress
 	if d < -L * 0.5:
 		lap += 1
-		if lap >= 2:
+		# only a lap never reached before counts: reversing back over the line and
+		# driving over it again must not log a lap (or a fake best lap time)
+		var new_lap := lap > lap_high
+		lap_high = maxi(lap_high, lap)
+		if new_lap and lap >= 2:
 			var lt := race_time - lap_start_time
 			lap_times.append(lt)
 			lap_completed.emit(self, lap - 1, lt)
-		if lap >= 2:
 			lap_start_time = race_time
-		if lap > Game.laps and not finished:
+		if new_lap and lap > Game.laps and not finished:
 			finished = true
 			finish_time = race_time
 			finished_race.emit(self)
@@ -814,10 +825,11 @@ func _update_progress(race_time: float) -> void:
 	race_dist = (lap - 1) * L + progress
 	# wrong way detection
 	var fwd_t: Vector3 = q["fwd"]
+	# in seconds, whatever the step size (the HUD warns above 1.2 s)
 	if heading.dot(fwd_t) < -0.35 and fspeed > 3.0:
-		wrong_way += 1.0 / 60.0
+		wrong_way += dt
 	else:
-		wrong_way = maxf(wrong_way - 0.05, 0.0)
+		wrong_way = maxf(wrong_way - 3.0 * dt, 0.0)
 
 
 # ------------------------------------------------------------------ items
@@ -869,6 +881,8 @@ func hit(strength := 1.0) -> void:
 		race.stat("kart_hit_and_spun")
 	vel *= 0.35
 	boost_time = 0.0
+	boost_hi_time = 0.0
+	boost_kind = 0
 	_cancel_drift(false)
 	_start_spin_fx(strength)
 	if is_player:
