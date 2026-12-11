@@ -70,6 +70,8 @@ var spin_time := 0.0
 var shield_time := 0.0
 var squash := 0.0
 var bump_cd := 0.0
+var hit_guard := 0.0              # no new spin-out until this runs out
+var _wall_touch := false           # touching a barrier last substep
 var start_boost_ok := false
 
 # items
@@ -589,6 +591,7 @@ func top_speed() -> float:
 
 func step(dt: float, race_time: float) -> void:
 	bump_cd = maxf(bump_cd - dt, 0.0)
+	hit_guard = maxf(hit_guard - dt, 0.0)
 	shield_time = maxf(shield_time - dt, 0.0)
 	if roulette > 0.0:
 		roulette -= dt
@@ -706,8 +709,12 @@ func step(dt: float, race_time: float) -> void:
 		spf = maxf(spf, 0.45)
 	if drifting:
 		var tight := steer * drift_dir
-		turn = -drift_dir * (1.25 + 0.75 * tight)
-		drift_charge += dt * (0.75 + 0.45 * maxf(tight, 0.0) + 0.25)
+		# steering out opens the drift up past a straight line, so a drift
+		# can follow gentle sweepers as well as hairpins
+		turn = -drift_dir * (1.25 + (0.75 if tight >= 0.0 else 1.4) * tight)
+		# the drift only charges with the wheels on the ground, and slower on grass
+		var charge_k := (0.5 if offroad else 1.0) if grounded else 0.0
+		drift_charge += dt * charge_k * (0.75 + 0.45 * maxf(tight, 0.0) + 0.25)
 		var new_tier := 0
 		for t in TIER_TIMES.size():
 			if drift_charge >= TIER_TIMES[t]:
@@ -746,15 +753,22 @@ func step(dt: float, race_time: float) -> void:
 	q = track.query(position, track_idx)
 	var wall := float(q["hw"]) + TrackData.SHOULDER - RADIUS * 0.75
 	var l2: float = q["lat"]
-	if absf(l2) > wall:
+	var touching := absf(l2) > wall
+	if touching:
 		var s := signf(l2)
 		var r2: Vector3 = q["right"]
 		position -= r2 * (l2 - s * wall)
 		var vr := vel.dot(r2)
+		var hn := heading.dot(r2) * s          # how much the nose points into the wall
 		if vr * s > 0.0:
 			vel -= r2 * vr * 1.35
 			var impact := absf(vr)
-			fspeed *= clampf(1.0 - impact * 0.03, 0.55, 1.0)
+			if not _wall_touch:
+				# a fresh hit costs speed once, by how hard it was
+				fspeed *= clampf(1.0 - impact * 0.03, 0.55, 1.0)
+			else:
+				# scraping along costs a little, more the more you push into it
+				fspeed = move_toward(fspeed, 0.0, 10.0 * maxf(hn, 0.0) * dt)
 			vel = vel - heading * vel.dot(heading) + heading * fspeed
 			if impact > 2.5:
 				_bump_kick += -s * minf(impact, 14.0)
@@ -767,6 +781,16 @@ func step(dt: float, race_time: float) -> void:
 						race.shake(0.25)
 			if drifting and impact > 6.0:
 				_cancel_drift(false)
+		# the wall turns the nose along it, so the kart glances off instead of
+		# grinding; head-on it turns the way the road goes
+		if hn > 0.02:
+			var along := heading - r2 * heading.dot(r2)
+			along -= ground_up * along.dot(ground_up)
+			if along.length() < 0.3:
+				var tf: Vector3 = q["fwd"]
+				along = tf if heading.dot(tf) >= 0.0 else -tf
+			heading = heading.slerp(along.normalized(), 1.0 - exp(-7.0 * dt)).normalized()
+	_wall_touch = touching
 
 	_update_progress(race_time, dt)
 
@@ -868,15 +892,20 @@ func _use_item() -> void:
 				Game.play_sfx("shield", -2.0)
 
 
-func hit(strength := 1.0) -> void:
+## Spins the kart out. Returns false if the kart is still protected from its
+## last hit, so the item passes by instead of hitting it again.
+func hit(strength := 1.0) -> bool:
+	if hit_guard > 0.0:
+		return false
 	if shield_time > 0.0:
 		shield_time = 0.0
 		if race:
 			race.stat("shield_blocked_hit")
 			race.burst(position + Vector3.UP, Color(0.6, 0.9, 1.0))
 		Game.play_sfx("pop", -4.0 if not is_player else 0.0)
-		return
+		return true
 	spin_time = 1.1 * strength
+	hit_guard = spin_time + 1.0
 	if race:
 		race.stat("kart_hit_and_spun")
 	vel *= 0.35
@@ -893,6 +922,7 @@ func hit(strength := 1.0) -> void:
 				race.hit_stop(0.07)
 	elif race and race.player and race.player.position.distance_to(position) < 30.0:
 		Game.play_sfx("hit", -8.0, 1.1)
+	return true
 
 
 # ------------------------------------------------------------------ effects (runtime)
@@ -1333,6 +1363,8 @@ func _update_transform(dt: float) -> void:
 	model.rotation = Vector3(tilt_pitch + extra_pitch, model_yaw + spin_angle, tilt_roll + extra_roll)
 	model.position = Vector3(0, _susp_y + ripple + spin_hop, 0)
 	model.scale = Vector3(1.0 + _sq * 0.45, 1.0 - _sq, 1.0 + _sq * 0.45)
+	# a quick blink while the kart is still protected after a spin-out
+	model.visible = not (hit_guard > 0.0 and spin_time <= 0.0 and fmod(hit_guard * 8.0, 1.0) < 0.3)
 	model.animate(dt, fspeed, in_steer if spin_time <= 0.0 else 0.0)
 	_update_effects(dt)
 	var boosting := boost_time > 0.0
