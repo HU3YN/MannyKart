@@ -452,8 +452,11 @@ func _process(delta: float) -> void:
 	if state in ["countdown", "race", "done"]:
 		var steps := maxi(1, int(ceil(dt / SUBSTEP)))
 		var sdt := dt / steps
+		# race_time is already at the end of this frame: give each substep its own
+		# clock so lap and finish times are exact to the substep, not the frame
+		var t_end := race_time
 		for s in steps:
-			_sim_step(sdt)
+			_sim_step(sdt, maxf(t_end - sdt * (steps - 1 - s), 0.0))
 	var t1 := Time.get_ticks_usec()
 	_update_scenery(dt)
 	var t2 := Time.get_ticks_usec()
@@ -552,6 +555,8 @@ func _countdown(_dt: float) -> void:
 	var pressed := Input.is_action_pressed("accelerate") or (Game.autotest and state_t > 3.2)
 	if pressed and start_press_t < 0.0 and state_t > 1.0:
 		start_press_t = state_t
+	elif not pressed and state == "countdown":
+		start_press_t = -1.0   # let go before GO: the next press is timed afresh
 
 
 func _set_lights(step: int) -> void:
@@ -565,8 +570,7 @@ func _set_lights(step: int) -> void:
 			lamp.material_override = red
 
 
-func _sim_step(dt: float) -> void:
-	var t := race_time
+func _sim_step(dt: float, t: float) -> void:
 	# inputs
 	for k in karts:
 		if k.controller:
@@ -730,7 +734,9 @@ func _update_places() -> void:
 		if a.finished != b.finished:
 			return a.finished
 		if a.finished and b.finished:
-			return a.finish_time < b.finish_time
+			if a.finish_time != b.finish_time:
+				return a.finish_time < b.finish_time
+			return finish_order.find(a) < finish_order.find(b)
 		return a.race_dist > b.race_dist)
 	for i in sorted.size():
 		var kk: Kart = sorted[i]
@@ -832,7 +838,8 @@ func shake(amount: float) -> void:
 # ------------------------------------------------------------------ laps
 
 func _on_lap(k: Kart, lap_done: int, lap_time: float) -> void:
-	if k != player or k.finished:
+	# the last lap is reported by the finish itself (no "LAP 4" banner on a 3-lap race)
+	if k != player or k.finished or lap_done >= Game.laps:
 		return
 	if lap_done == Game.laps - 1:
 		hud.banner("FINAL LAP!", Color(1.0, 0.5, 0.3), 2.5)
@@ -868,7 +875,9 @@ func _show_results() -> void:
 		if a.finished != b.finished:
 			return a.finished
 		if a.finished:
-			return a.finish_time < b.finish_time
+			if a.finish_time != b.finish_time:
+				return a.finish_time < b.finish_time
+			return finish_order.find(a) < finish_order.find(b)
 		return a.race_dist > b.race_dist)
 	var avg_speed := track.length * Game.laps / maxf(player.finish_time, 1.0)
 	for i in sorted.size():
