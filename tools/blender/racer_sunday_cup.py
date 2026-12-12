@@ -1,6 +1,7 @@
 """Build the Sunday Cup drivers with Blender 4.3 or later.
 
 blender -b --python-exit-code 1 -P tools/blender/racer_sunday_cup.py -- assets/models/racers
+Append quoted driver names to rebuild only those drivers.
 """
 
 import math
@@ -13,6 +14,7 @@ from mathutils import Euler, Matrix, Vector
 
 out = Path(sys.argv[sys.argv.index("--") + 1]) if "--" in sys.argv else Path.cwd()
 out.mkdir(exist_ok=True, parents=True)
+selected_names = set(sys.argv[sys.argv.index("--") + 2 :]) if "--" in sys.argv else set()
 names = "Manny Manifold|Lou Linguini|Princess Pitstop|Duchess Daffodrift|Porto Bello|Skids McGecko|Baron Backfire|Banana Clutch|Shelby Shellshift|Boo Neutral|Axle Rattle|Hush Muffler|Pippa Portabella|Otto Overdraft|Vince Longshot|Stella Apogee".split(
     "|"
 )
@@ -362,12 +364,16 @@ def baker_cap(z, p):
 
 
 for index, (name, p) in enumerate(zip(names, colors)):
+    if selected_names and name not in selected_names:
+        continue
     n = {13: 0, 14: 1, 15: 2}.get(index, index)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     model = empty(name)
     parent = empty("Driver")
     parent.parent = model
     face = skin if n in [0, 1, 2, 3, 4, 12] else cream if n in [9, 10] else p
+    if n == 8:
+        face = "87a86d"
     torso_color = (
         "4b315e"
         if index == 13
@@ -392,7 +398,7 @@ for index, (name, p) in enumerate(zip(names, colors)):
     z = 1.76 if n == 1 else 1.66
     profile = heart if n in [2, 3, 4, 12] else block if n in [6, 7, 10, 11] else jaw
     width = [0.445, 0.39, 0.393, 0.414, 0.40, 0.40, 0.49, 0.47, 0.38, 0.46, 0.39, 0.425, 0.39][n]
-    height = [0.45, 0.51, 0.46, 0.432, 0.34, 0.45, 0.40, 0.415, 0.455, 0.45, 0.47, 0.48, 0.34][n]
+    height = [0.45, 0.51, 0.46, 0.432, 0.34, 0.45, 0.40, 0.415, 0.306, 0.45, 0.47, 0.48, 0.34][n]
     # Preserve the forehead and eye line. Shape the lower half around the mouth.
     if n in [0, 1, 2, 3, 4, 12]:
         plumber = n < 2
@@ -450,7 +456,7 @@ for index, (name, p) in enumerate(zip(names, colors)):
             for d in [-1, 1]:
                 for j in range(3):
                     b(d * (0.46 + j * 0.069), -0.38, 1.84 - j * 0.17, 0.14, 0.14, 0.15, p)
-    if n in [5, 6, 8, 10]:
+    if n in [5, 6, 10]:
         b(0, -0.58, 1.16, 0.48, 0.29, 0.48, cream)
         b(0, -0.67, 1.16, 0.44, 0.25, 0.44, "78818b" if n == 10 else "378e48")
         if n == 6:
@@ -460,7 +466,7 @@ for index, (name, p) in enumerate(zip(names, colors)):
         if n in [5, 6]:
             for j in range(3):
                 b(0, -0.24 - 0.13 * j, 2.12 - j * 0.055, 0.12, 0.12, 0.14, "d9512b")
-    if n in [5, 6, 7, 8, 10]:
+    if n in [7, 10]:
         muzzle = contour(
             "Muzzle",
             (0, 0.18, 1.56),
@@ -608,11 +614,13 @@ for index, (name, p) in enumerate(zip(names, colors)):
             rod((d * 0.08, 0.07, 0.94), (d * 0.09, 0.088, 1.24), 0.021, gold, "satin")
     eye_pad = {}
     if n == 5:
-        muzzle = contour("Long snout", (0, 0.285, 1.64), (0.335, 0.382, 0.288), snout, 0.94, "52bd42")
+        muzzle = contour("Long snout", (0, 0.245, 1.64), (0.323, 0.305, 0.223), snout, 0.94, "52bd42")
         b(0, 0.248, 1.458, 0.312, 0.31, 0.150, cream)
         for d in [-1, 1]:
             eye_pad[d] = b(d * 0.16, 0.085, 1.927, 0.123, 0.13, 0.214, p)
-            b(d * 0.14, 0.584, 1.755, 0.026, 0.019, 0.016, "34632e")
+            x, h = d * 0.118, 1.72
+            b(x, face_point(muzzle, x, h), h, 0.021, 0.015, 0.014, "453334")
+            paint_cheek(muzzle, d * 0.228, 1.63, 0.048, 0.021, "edac92")
     if n == 6:
         b(0, -0.23, 1.84, 0.436, 0.35, 0.31, "409942")
         muzzle = contour("Heavy muzzle", (0, 0.207, 1.54), (0.390, 0.345, 0.185), snout, 0.87, "f4c98a")
@@ -642,8 +650,47 @@ for index, (name, p) in enumerate(zip(names, colors)):
                 0.008,
             )
     if n == 8:
-        for d in [-1, 1]:
-            eye_pad[d] = b(d * 0.13, 0.09, 1.91, 0.119, 0.116, 0.166, p)
+        # A short horn-colored beak and flush, widely spaced eyes give Shelby
+        # a turtle profile. The shell sits up over the seat in chase view.
+        muzzle = contour("Muzzle", (0, 0.095, 1.60), (0.295, 0.227, 0.124), snout, 0.93, "d3b775")
+        for v in muzzle.data.vertices:
+            # Turtles have a single keratin edge with a slight central hook.
+            front = max(0.0, v.co.y / 0.227)
+            hook = math.exp(-((v.co.x / 0.105) ** 2)) * front**2
+            v.co.y += 0.045 * hook
+            v.co.z -= 0.027 * hook
+        b(0, -0.15, 1.32, 0.17, 0.185, 0.22, face, label="Turtle neck")
+        bpy.context.view_layer.update()
+        shell_head = face_mesh.evaluated_get(bpy.context.evaluated_depsgraph_get())
+        for side in (-1, 1):
+            stripe = []
+            for y, h in [(0.025, 1.742), (-0.08, 1.725), (-0.24, 1.696), (-0.40, 1.66), (-0.49, 1.65)]:
+                origin = shell_head.matrix_world.inverted() @ Vector((side, y, h))
+                hit, point, normal, _ = shell_head.ray_cast(origin, Vector((-side, 0, 0)))
+                if hit:
+                    stripe.append(tuple(shell_head.matrix_world @ (point + normal * 0.005)))
+            sweep("Temple stripe", stripe, 0.022, "d3b775", [0.2, 1, 1, 0.75, 0.1])
+        b(0, 0.075, 1.52, 0.254, 0.192, 0.087, "e4cf9e", label="Lower beak")
+        for d in (-1, 1):
+            x, h = d * 0.077, 1.65
+            b(x, face_point(muzzle, x, h), h, 0.018, 0.015, 0.012, "453334")
+        b(0, -0.58, 1.28, 0.566, 0.34, 0.54, "d7c596", label="Carapace rim")
+        b(0, -0.67, 1.28, 0.54, 0.32, 0.515, "50734e", label="Carapace dome")
+
+        # Project each scute joint onto the dome so it follows its curvature.
+        def shell_point(x, z):
+            depth = math.sqrt(max(0, 1 - x * x - z * z))
+            return (0.54 * x, -0.67 - 0.32 * depth - 0.005, 1.28 + 0.515 * z)
+
+        corners = [(0.47 * cos(pi * j / 3), 0.54 * sin(pi * j / 3)) for j in range(6)]
+        for j, (x, z0) in enumerate(corners):
+            x1, z1 = corners[(j + 1) % 6]
+            for end_x, end_z in [(x1, z1), (0.98 * cos(pi * j / 3), 0.98 * sin(pi * j / 3))]:
+                pts = [shell_point(x + (end_x - x) * t / 4, z0 + (end_z - z0) * t / 4) for t in range(5)]
+                sweep("Carapace scute seam", pts, 0.019, "b2af7e", [0.9, 1, 1, 1, 0.9])
+        for h, w in [(0.90, 0.19), (1.012, 0.22), (1.12, 0.19)]:
+            b(0, 0.035, h, w, 0.055, 0.071, "d3b775", label="Belly shield")
+
     if n == 9:
         # A floating ghost is a single round body with stubby arms and a curled tail.
         for obj in list(parent.children):
@@ -687,8 +734,46 @@ for index, (name, p) in enumerate(zip(names, colors)):
             10: 1.849,
             11: 1.775,
         }.get(n, z + 0.093)
-        closed = n in [0, 6, 9] or (n in [3, 7] and d == -1)
-        sweet_eye(surface, d, eye_x, eye_z, closed)
+        closed = n in [0, 9] or (n in [3, 7] and d == -1)
+        if n in (5, 6, 7, 8):
+            eye_x = d * {5: 0.155, 6: 0.165, 7: 0.165, 8: 0.238}[n]
+            eye_z = {5: 1.978, 6: 1.872, 7: 1.853, 8: 1.782}[n]
+            y = face_point(surface, eye_x, eye_z)
+            radius = 0.072 if n == 5 else 0.061
+            tilt = -d * (0.62 if n == 8 else 0.29)
+            rim = b(eye_x, y + 0.008, eye_z, radius, 0.029, radius * 1.20, cream, label="Eye rim")
+            rim.rotation_euler.z = tilt
+            iris = b(
+                eye_x - d * 0.004,
+                y + 0.031,
+                eye_z,
+                radius * 0.71,
+                0.029,
+                radius * 0.98,
+                "453334",
+                label="Iris_L" if d < 0 else "Iris_R",
+            )
+            iris.rotation_euler.z = tilt
+            b(eye_x - 0.015, y + 0.057, eye_z + 0.027, 0.014, 0.008, 0.015, "fff5de", label="Catchlight")
+            if n in (6, 7):
+                # Outer ends lift. Banana raises one brow higher for a cocky grin.
+                lift = 0.035 if n == 7 and d < 0 else 0
+                ink(
+                    surface,
+                    "Brow ridge",
+                    eye_x,
+                    eye_z,
+                    [
+                        (d * -0.076, 0.042 + lift),
+                        (d * -0.039, 0.069 + lift),
+                        (d * 0.022, 0.102 + lift * 0.5),
+                        (d * 0.092, 0.096),
+                    ],
+                    0.033,
+                    "a34935" if n == 6 else "533428",
+                )
+        else:
+            sweet_eye(surface, d, eye_x, eye_z, closed)
         if n in [0, 1, 2, 3, 4, 9, 11, 12]:
             blush_z = {9: 1.51, 11: 1.65}.get(n, z - 0.033)
             blush_x = 0.244 if n != 11 else 0.184
@@ -713,16 +798,39 @@ for index, (name, p) in enumerate(zip(names, colors)):
             "9a5551" if n not in [9, 11] else "86585b",
         )
     if n in [5, 6, 7, 8, 10]:
-        h = {5: 1.55, 6: 1.47, 7: 1.49, 8: 1.50, 10: 1.52}[n]
+        h = {5: 1.55, 6: 1.47, 7: 1.49, 8: 1.573, 10: 1.52}[n]
+        smile = [(-0.17, 0.025), (-0.10, -0.005), (0, -0.014), (0.11, -0.003), (0.17, 0.030)]
+        if n == 7:
+            smile = [(-0.20, 0.006), (-0.10, -0.009), (0, -0.015), (0.12, 0.005), (0.215, 0.064)]
+        elif n == 5:
+            smile = [(-0.18, 0.040), (-0.10, 0.001), (0, -0.022), (0.10, 0.001), (0.18, 0.040)]
         ink(
             muzzle,
             "Little grin",
             0,
             h,
-            [(-0.17, 0.025), (-0.10, -0.005), (0, -0.014), (0.11, -0.003), (0.17, 0.030)],
+            smile,
             0.013,
-            "88624b" if n != 5 else "538453",
+            "88624b",
         )
+    if n == 6:
+        for d in (-1, 1):
+            x, h = d * 0.165, 1.494
+            y = face_point(muzzle, x, h)
+            hair_lock(
+                "Little tusk",
+                [
+                    (x, y, h - 0.013, 0.55),
+                    (x + d * 0.009, y + 0.014, h + 0.002, 1),
+                    (x + d * 0.017, y + 0.021, h + 0.034, 0.68),
+                    (x + d * 0.022, y + 0.015, h + 0.056, 0.08),
+                ],
+                0.025,
+                0.020,
+                cream,
+            )
+            nx, nz = d * 0.095, 1.595
+            b(nx, face_point(muzzle, nx, nz), nz, 0.024, 0.015, 0.017, "453334", label="Nostril")
     if n != 9:
         for d in [-1, 1]:
             glove = "dca471" if n == 7 else cream
@@ -789,7 +897,7 @@ for index, (name, p) in enumerate(zip(names, colors)):
                 [0.5, 1, 0.5],
             )
         ring((0, -0.24, 2.015), 0.525, 0.017, (0, 0, 0), gold, "satin")
-    if n in [5, 6, 8, 10]:
+    if n in [5, 6, 10]:
         # Raised shell scutes sit against the curved shell, with a silhouette visible above the seat.
         shellcolor = {5: "51975b", 6: "285d48", 8: "48914e", 10: "72838c"}[n]
         for cx, cz, w, h in [
@@ -988,14 +1096,16 @@ for index, (name, p) in enumerate(zip(names, colors)):
     # one scale for its jaw, forehead, muzzle and accessories in all axes.
     heavy = n in (6, 7) or index == 13
     small = n in (4, 12)
-    height_target = 1.30 if heavy or n == 1 else 1.13 if small else 1.25
+    height_target = 1.30 if heavy or small or n == 1 else 1.25
     shoulder_width = 0.78 if heavy else 0.63 if n == 1 or small else 0.71
     body_height = 0.75 if heavy else 0.66 if small else 0.72
     grip = Vector((0, 0.37, 1.10))
     hand_target = Vector((0, 0.50, 0.46))
-    body_fit = (Matrix.Translation(hand_target)
-                @ Matrix.Diagonal((shoulder_width, 0.86, body_height, 1))
-                @ Matrix.Translation(-grip))
+    body_fit = (
+        Matrix.Translation(hand_target)
+        @ Matrix.Diagonal((shoulder_width, 0.86, body_height, 1))
+        @ Matrix.Translation(-grip)
+    )
     neck = Vector((0, -0.22, 1.37))
     anchor = grip if n == 9 else neck
     attachment = body_fit @ anchor
@@ -1038,7 +1148,7 @@ for index, (name, p) in enumerate(zip(names, colors)):
     for obj in parts:
         if obj.name.startswith("Iris_"):
             continue
-        if obj.name.startswith("Catchlight"):
+        if obj.name.startswith(("Catchlight", "Eye rim")):
             root = eyes["L" if obj.location.x < 0 else "R"]
         elif obj.name.startswith(("Scarf tail", "Cape panel", "Mane quill", "Layered ends")):
             root = pivot(
@@ -1074,7 +1184,7 @@ for index, (name, p) in enumerate(zip(names, colors)):
                     if color in ["453334", "4a3534", "fff5de"]
                     else (
                         "hair"
-                        if color in [brown, "694637", "c75232", "f5ba38", "e3ecd6", "aa4c28"]
+                        if color in [brown, "694637", "a34935", "533428", "c75232", "f5ba38", "e3ecd6", "aa4c28"]
                         else "mouth" if color in ["86585b", "9a5551", "88624b"] else "fabric"
                     )
                 )
@@ -1082,7 +1192,9 @@ for index, (name, p) in enumerate(zip(names, colors)):
             m.name = prefix + "_" + color
     if n in (5, 6, 7, 8, 10):
         for obj in parts:
-            if obj in head_parts and obj.name.startswith(("Face sculpt", "Muzzle", "Long snout", "Heavy muzzle")):
+            if obj in head_parts and obj.name.startswith(
+                ("Face sculpt", "Muzzle", "Long snout", "Heavy muzzle")
+            ):
                 original = obj.data.materials[0]
                 prefix = "skin_fur" if n == 7 else "skin"
                 key = prefix + "_" + original.name.rsplit("_", 1)[1]
@@ -1112,7 +1224,7 @@ for index, (name, p) in enumerate(zip(names, colors)):
             for m in counts
             if not m.name.startswith(("eye_", "mouth_", "metal_"))
             and not m.name.startswith("skin_")
-            and m.name != "hair_694637"
+            and m.name not in {"hair_694637", "hair_a34935", "hair_533428"}
         ]
         pairs = [
             (visual_distance(m, other) * counts[m] ** 0.55, m.name, other.name, m, other)
