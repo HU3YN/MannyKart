@@ -424,8 +424,23 @@ for index, (name, p) in enumerate(zip(names, colors)):
                 swell = math.exp(-(((abs(x) - cheek * 0.61) / 0.119) ** 2) - ((h + 0.056) / 0.074) ** 2)
                 vertex.co.y += 0.044 * swell * (y / 0.41)
         b(0, -0.23, z - chin - 0.024, 0.14, 0.142, 0.125, skin)
+    elif n == 8:
+        # Sweep the cheeks into a tall, tapered crown. The chin rests on
+        # the collar and the nose projects just beyond the brow in profile.
+        turtle_profile = [
+            (-1.00, 0.33, 0.44, 0.16),
+            (-0.90, 0.65, 0.72, 0.12),
+            (-0.66, 0.88, 0.91, 0.08),
+            (-0.32, 1.00, 1.00, 0.03),
+            (0.08, 0.98, 0.99, 0.00),
+            (0.47, 0.89, 0.91, -0.02),
+            (0.78, 0.68, 0.73, -0.05),
+            (0.96, 0.39, 0.46, -0.05),
+            (1.00, 0.16, 0.19, -0.05),
+        ]
+        face_mesh = contour("Face sculpt", (0, -0.22, 1.65), (0.38, 0.37, 0.366), turtle_profile, 0.98, face)
     else:
-        low = {5: 0.76, 6: 0.79, 7: 0.76, 8: 0.66, 9: 1, 10: 0.71, 11: 0.78}[n]
+        low = {5: 0.76, 6: 0.79, 7: 0.76, 9: 1, 10: 0.71, 11: 0.78}[n]
         sections = [(h * low if h < 0 else h, w, dep, off) for h, w, dep, off in profile]
         face_mesh = contour("Face sculpt", (0, -0.22, z), (width, 0.41, height), sections, 0.95, face)
     for d in [-1, 1]:
@@ -652,27 +667,35 @@ for index, (name, p) in enumerate(zip(names, colors)):
     if n == 8:
         # A short horn-colored beak and flush, widely spaced eyes give Shelby
         # a turtle profile. The shell sits up over the seat in chase view.
-        muzzle = contour("Muzzle", (0, 0.095, 1.60), (0.295, 0.227, 0.124), snout, 0.93, "d3b775")
+        muzzle = contour("Muzzle", (0, 0.047, 1.526), (0.276, 0.189, 0.145), snout, 0.93, "d3b775")
         for v in muzzle.data.vertices:
             # Turtles have a single keratin edge with a slight central hook.
-            front = max(0.0, v.co.y / 0.227)
+            front = max(0.0, v.co.y / 0.189)
             hook = math.exp(-((v.co.x / 0.105) ** 2)) * front**2
-            v.co.y += 0.045 * hook
-            v.co.z -= 0.027 * hook
-        b(0, -0.15, 1.32, 0.17, 0.185, 0.22, face, label="Turtle neck")
+            v.co.y += 0.032 * hook
+            v.co.z -= 0.019 * hook
+        b(0, -0.22, 1.27, 0.215, 0.20, 0.137, face, label="Turtle neck")
         bpy.context.view_layer.update()
         shell_head = face_mesh.evaluated_get(bpy.context.evaluated_depsgraph_get())
         for side in (-1, 1):
             stripe = []
-            for y, h in [(0.025, 1.742), (-0.08, 1.725), (-0.24, 1.696), (-0.40, 1.66), (-0.49, 1.65)]:
+            for y, h in [(0.030, 1.684), (-0.08, 1.66), (-0.24, 1.636), (-0.40, 1.65), (-0.49, 1.68)]:
                 origin = shell_head.matrix_world.inverted() @ Vector((side, y, h))
                 hit, point, normal, _ = shell_head.ray_cast(origin, Vector((-side, 0, 0)))
                 if hit:
                     stripe.append(tuple(shell_head.matrix_world @ (point + normal * 0.005)))
-            sweep("Temple stripe", stripe, 0.022, "d3b775", [0.2, 1, 1, 0.75, 0.1])
-        b(0, 0.075, 1.52, 0.254, 0.192, 0.087, "e4cf9e", label="Lower beak")
+            sweep("Temple stripe", stripe, 0.013, "d3b775", [0.2, 1, 1, 0.75, 0.1])
+            # A cluster of darker olive scales above each cheek stripe.
+            for y, h, radius in [(-0.08, 1.767, 0.036), (-0.165, 1.813, 0.026), (-0.194, 1.729, 0.043)]:
+                origin = shell_head.matrix_world.inverted() @ Vector((side, y, h))
+                hit, point, normal, _ = shell_head.ray_cast(origin, Vector((-side, 0, 0)))
+                if hit:
+                    pos = shell_head.matrix_world @ point
+                    scale = b(*pos, radius, radius * 0.82, 0.007, "50734e", label="Temple scale")
+                    scale.rotation_euler = normal.to_track_quat("Z", "Y").to_euler()
+        b(0, 0.033, 1.433, 0.236, 0.17, 0.087, "e4cf9e", label="Lower beak")
         for d in (-1, 1):
-            x, h = d * 0.077, 1.65
+            x, h = d * 0.065, 1.585
             b(x, face_point(muzzle, x, h), h, 0.018, 0.015, 0.012, "453334")
         b(0, -0.58, 1.28, 0.566, 0.34, 0.54, "d7c596", label="Carapace rim")
         b(0, -0.67, 1.28, 0.54, 0.32, 0.515, "50734e", label="Carapace dome")
@@ -736,11 +759,11 @@ for index, (name, p) in enumerate(zip(names, colors)):
         }.get(n, z + 0.093)
         closed = n in [0, 9] or (n in [3, 7] and d == -1)
         if n in (5, 6, 7, 8):
-            eye_x = d * {5: 0.155, 6: 0.165, 7: 0.165, 8: 0.238}[n]
-            eye_z = {5: 1.978, 6: 1.872, 7: 1.853, 8: 1.782}[n]
+            eye_x = d * {5: 0.155, 6: 0.165, 7: 0.165, 8: 0.190}[n]
+            eye_z = {5: 1.978, 6: 1.872, 7: 1.853, 8: 1.728}[n]
             y = face_point(surface, eye_x, eye_z)
             radius = 0.072 if n == 5 else 0.061
-            tilt = -d * (0.62 if n == 8 else 0.29)
+            tilt = -d * (0.53 if n == 8 else 0.29)
             rim = b(eye_x, y + 0.008, eye_z, radius, 0.029, radius * 1.20, cream, label="Eye rim")
             rim.rotation_euler.z = tilt
             iris = b(
@@ -798,7 +821,7 @@ for index, (name, p) in enumerate(zip(names, colors)):
             "9a5551" if n not in [9, 11] else "86585b",
         )
     if n in [5, 6, 7, 8, 10]:
-        h = {5: 1.55, 6: 1.47, 7: 1.49, 8: 1.573, 10: 1.52}[n]
+        h = {5: 1.55, 6: 1.47, 7: 1.49, 8: 1.494, 10: 1.52}[n]
         smile = [(-0.17, 0.025), (-0.10, -0.005), (0, -0.014), (0.11, -0.003), (0.17, 0.030)]
         if n == 7:
             smile = [(-0.20, 0.006), (-0.10, -0.009), (0, -0.015), (0.12, 0.005), (0.215, 0.064)]
@@ -1069,7 +1092,7 @@ for index, (name, p) in enumerate(zip(names, colors)):
             (-2, 4, 4),
             (-3, 2, 6),
             (-2, -3, 5),
-            (1, -3, 4),
+            (4, -2, 4),
             (0, 0, 0),
             (1, 3, -5),
             (0, -4, 6),
@@ -1109,6 +1132,10 @@ for index, (name, p) in enumerate(zip(names, colors)):
     neck = Vector((0, -0.22, 1.37))
     anchor = grip if n == 9 else neck
     attachment = body_fit @ anchor
+    if n == 8:
+        # Recess the animated pivot into the shell opening.
+        attachment += Vector((0, -0.025, -0.045))
+        height_target = 1.20
     face_scale = (height_target - attachment.z) / (peak - anchor.z)
     head_fit = Matrix.Translation(attachment) @ Matrix.Scale(face_scale, 4) @ Matrix.Translation(-anchor)
     for obj in parts:
