@@ -857,38 +857,6 @@ static func design(nm: String) -> Dictionary:
 			return {"species": "mech", "num": "21", "rim": "leaf", "rim_col": Color("ffd23f"), "wing": "rack", "exhaust": "rear", "decal": "leaf", "second": Color("f4e7c8")}
 		"Brick":
 			return {"species": "brute", "num": "88", "rim": "deepdish", "rim_col": Color("ffc23a"), "wing": "big", "exhaust": "stacks", "decal": "flame", "second": Color("ffc23a")}
-		"Manny Manifold":
-			return {"species": "spark", "num": "17", "rim": "turbine", "rim_col": Color("ebd3b3"), "wing": "wing", "exhaust": "triple", "decal": "bolt", "second": Color("ebd3b3")}
-		"Lou Linguini":
-			return {"species": "slim", "num": "27", "rim": "spokes5", "rim_col": Color("ddf0dc"), "wing": "duck", "exhaust": "twin", "decal": "chevron", "second": Color("ddf0dc")}
-		"Princess Pitstop":
-			return {"species": "sprout", "num": "24", "rim": "flower", "rim_col": Color("eeddbc"), "wing": "wing", "exhaust": "twin", "decal": "heart", "second": Color("eeddbc")}
-		"Duchess Daffodrift":
-			return {"species": "sprout", "num": "34", "rim": "flower", "rim_col": Color("fbf2c5"), "wing": "leaf", "exhaust": "curly", "decal": "leaf", "second": Color("fbf2c5")}
-		"Porto Bello":
-			return {"species": "bird", "num": "41", "rim": "steel", "rim_col": Color("fbf0d7"), "wing": "fan", "exhaust": "single", "decal": "gear", "second": Color("fbf0d7")}
-		"Skids McGecko":
-			return {"species": "fluff", "num": "52", "rim": "leaf", "rim_col": Color("dcefc3"), "wing": "leaf", "exhaust": "curly", "decal": "chevron", "second": Color("dcefc3")}
-		"Baron Backfire":
-			return {"species": "mech", "num": "66", "rim": "deepdish", "rim_col": Color("e9c08d"), "wing": "rack", "exhaust": "rear", "decal": "flame", "second": Color("e9c08d")}
-		"Banana Clutch":
-			return {"species": "brute", "num": "77", "rim": "turbine", "rim_col": Color("ecd1a1"), "wing": "big", "exhaust": "stacks", "decal": "paw", "second": Color("ecd1a1")}
-		"Shelby Shellshift":
-			return {"species": "bird", "num": "48", "rim": "leaf", "rim_col": Color("628f67"), "wing": "hoop", "exhaust": "twin", "decal": "leaf", "second": Color("628f67")}
-		"Boo Neutral":
-			return {"species": "slim", "num": "40", "rim": "star", "rim_col": Color("e4daf6"), "wing": "bar", "exhaust": "single", "decal": "star", "second": Color("e4daf6")}
-		"Axle Rattle":
-			return {"species": "robot", "num": "54", "rim": "steel", "rim_col": Color("e0e1d1"), "wing": "bar", "exhaust": "twin", "decal": "gear", "second": Color("e0e1d1")}
-		"Hush Muffler":
-			return {"species": "slim", "num": "61", "rim": "spokes5", "rim_col": Color("e2cebc"), "wing": "fan", "exhaust": "twin", "decal": "chevron", "second": Color("e2cebc")}
-		"Pippa Portabella":
-			return {"species": "sprout", "num": "42", "rim": "flower", "rim_col": Color("eedee9"), "wing": "hoop", "exhaust": "single", "decal": "heart", "second": Color("eedee9")}
-		"Otto Overdraft":
-			return {"species": "brute", "num": "90", "rim": "deepdish", "rim_col": Color("473555"), "wing": "big", "exhaust": "stacks", "decal": "gear", "second": Color("473555")}
-		"Vince Longshot":
-			return {"species": "slim", "num": "91", "rim": "six", "rim_col": Color("c9d59f"), "wing": "duck", "exhaust": "triple", "decal": "chevron", "second": Color("c9d59f")}
-		"Stella Apogee":
-			return {"species": "spark", "num": "72", "rim": "star", "rim_col": Color("e1d6af"), "wing": "wing", "exhaust": "curly", "decal": "star", "second": Color("e1d6af")}
 	return {"species": "fluff", "num": "1", "rim": "six", "rim_col": Color.WHITE, "wing": "wing", "exhaust": "twin", "decal": "star", "second": Color.WHITE}
 
 
