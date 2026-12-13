@@ -1,0 +1,74 @@
+extends "res://tools/track_check.gd"
+## Separate from the live four-track suite. The optional AI test follows the
+## continuous centreline. No launch or water handling is installed in the game.
+const Proposal = preload("res://scripts/tracks/horizons/builder.gd")
+
+func _run() -> void:
+	var args := OS.get_cmdline_user_args()
+	var start := 0
+	var end := 16
+	for arg in args:
+		if arg.begins_with("--first="):
+			start = int(arg.get_slice("=",1))
+		if arg.begins_with("--end="):
+			end = int(arg.get_slice("=",1))
+	if start < 0 or end > 16 or start >= end:
+		get_tree().quit(1)
+		return
+	var seen := {}
+	var counts := {}
+	var checked := 0
+	for slot in range(start,end):
+		var d := TracksExtra.horizons_proposal(slot)
+		print("== proposal ", slot, " ", d.name)
+		_check(not seen.has(hash(d.control)), "unique control points")
+		seen[hash(d.control)] = true
+		_check(d.control.size() >= 8 and not d.theme.is_empty(), "layout and theme")
+		for v: Vector4 in d.control:
+			if v.w < HW_MIN or v.w > HW_MAX:
+				_check(false,"width out of range")
+		var line := TrackData.new()
+		line.build(d.control)
+		_check_line(slot, line)
+		var last := 50
+		for span in d.crossings:
+			var at: int = span[1]
+			var stop: int = at + span[2]
+			counts[span[0]] = counts.get(span[0],0) + 1
+			_check(span[0] in ["jump","cannon","glide","dive"] and at > last and stop < line.n-50 and stop > at and span[3] > 0, str(span))
+			last = stop
+		if fails: break
+		var host := Node3D.new()
+		add_child(host)
+		var b := Proposal.new()
+		b.build(host, line, d)
+		var stats := b._stats(host)
+		_info("%s, %d m, %d triangles" % [d.name,line.n,stats[2]])
+		_check(stats[2] <= 2000000 and b.start_lights.size()==5, "triangle budget and start lights")
+		_check(d.item_rows.size() in range(2,6) and b.item_spots.size()==5*d.item_rows.size(), "item row count")
+		_check(b.boost_pads.size()==d.boost_pads.size(), "pad count")
+		for row in d.item_rows:
+			_check(row > 0. and row < 1. and not b.spans.in_gap(int(row*line.n)), "item row on road")
+		for pad in b.boost_pads:
+			var on_road: bool = pad.i > 0 and pad.i + pad.len < line.n
+			if on_road:
+				for step in range(pad.i, pad.i + pad.len + 1):
+					if absf(pad.lat) + pad.w > line.hw[step] or b.spans.in_gap(step):
+						on_road = false
+			_check(on_road, "entire boost on road")
+		for s in d.crossings:
+			var mid := int(s[1] + s[2]*.5)
+			if s[0]=="dive":
+				_check(b.spans.depths[mid] > 0 and not b.spans.in_gap(mid), "submerged road")
+			else:
+				_check(b.spans.launch_at(s[1]) == s and b.spans.in_gap(mid) and not b.spans.in_gap(s[1]+s[2]), "takeoff and landing")
+		host.free()
+		if args.has("--ai"):
+			_check_race(slot, line, 1)
+		checked += 1
+		await get_tree().process_frame
+	_check(checked==end-start, "all requested proposals checked")
+	if checked==16:
+		_check(counts=={"jump":13,"cannon":6,"glide":7,"dive":6}, "32 crossings")
+	print("horizons_check: %d proposals, %s, %d failure(s)" % [checked,counts,fails])
+	get_tree().quit(1 if fails else 0)
