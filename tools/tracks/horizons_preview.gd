@@ -10,13 +10,26 @@ var camera: Camera3D
 var distance := 0.0
 var playing := true
 var gallery := ""
-var next_span := 0
+var selected := -1
 var slots: Array = range(16)
 
 func _ready() -> void:
+	var crossing := 0
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--slot="):
-			slot = clampi(int(arg.get_slice("=",1)),0,15)
+			slot = int(arg.get_slice("=",1))
+			if not arg.get_slice("=",1).is_valid_int() or slot not in range(16):
+				push_error("Expected --slot=0 through --slot=15")
+				get_tree().quit(1)
+				return
+		elif arg.begins_with("--crossing="):
+			crossing = int(arg.get_slice("=",1))
+			if not arg.get_slice("=",1).is_valid_int() or crossing < 1:
+				push_error("Crossings start at 1 in the route guide")
+				get_tree().quit(1)
+				return
+		elif arg == "--paused":
+			playing = false
 		elif arg.begins_with("--slots="):
 			slots.clear()
 			for value in arg.trim_prefix("--slots=").split(","):
@@ -30,6 +43,12 @@ func _ready() -> void:
 	add_child(camera)
 	if gallery.is_empty():
 		_show_course(slot)
+		if crossing > data.crossings.size():
+			push_error("%s has only %d crossing(s)" % [data.name, data.crossings.size()])
+			get_tree().quit(1)
+			return
+		if crossing:
+			_select(crossing - 1)
 	else:
 		_capture.call_deferred()
 
@@ -41,13 +60,25 @@ func _show_course(i: int) -> void:
 	line = TrackData.new()
 	line.build(data.control)
 	distance = 0.
-	next_span = 0
+	selected = -1
 	course = Node3D.new()
 	add_child(course)
 	_light(data.theme)
 	Proposal.new().build(course,line,data)
-	get_window().title = "Horizons %02d   %s    |    Left / Right   Course    Space   Next crossing    P   Pause" % [slot,data.name]
 	_view(0.)
+
+# The route guide numbers crossings from 1. Keep the selected array index for
+# revisiting the same entry and exit even after the camera passes the landing.
+func _select(index: int) -> void:
+	selected = posmod(index, data.crossings.size())
+	var span: Array = data.crossings[selected]
+	print("Horizons %02d %s / %d %s / %d to %d m" % [
+		slot, data.name, selected + 1, span[0], span[1], span[1] + span[2]])
+	_view(span[1] - 45.0)
+
+func _seek(at: float) -> void:
+	playing = false
+	_view(at)
 
 func _light(th: Dictionary) -> void:
 	var sky := ShaderMaterial.new()
@@ -90,6 +121,13 @@ func _view(at: float) -> void:
 	camera.environment.fog_density = lerpf(th.fog_density,.024,wet)
 	camera.position = _point(distance)+Vector3.UP*4.3+line.right[i]*1.3
 	camera.look_at(_point(distance+19.)+Vector3.UP*3.25)
+	if gallery.is_empty():
+		var focus := "Space  Select crossing"
+		if selected >= 0:
+			var s: Array = data.crossings[selected]
+			focus = "%d  %s  %d–%d m" % [selected + 1, s[0].capitalize(), s[1], s[1]+s[2]]
+		get_window().title = "Horizons %02d   %s   |   %s   |   %d m   |   %s" % [
+			slot, data.name, focus, i, "P  Pause" if playing else "P  Play"]
 
 func _process(dt: float) -> void:
 	if gallery.is_empty() and playing:
@@ -101,10 +139,18 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	match event.keycode:
 		KEY_LEFT: _show_course(slot-1)
 		KEY_RIGHT: _show_course(slot+1)
-		KEY_P: playing = not playing
-		KEY_SPACE:
-			_view(data.crossings[next_span][1]-45.)
-			next_span = (next_span+1)%data.crossings.size()
+		KEY_P:
+			playing = not playing
+			_view(distance)
+		KEY_SPACE: _select(selected + 1)
+		KEY_HOME, KEY_END:
+			if selected < 0:
+				_select(0)
+			var s: Array = data.crossings[selected]
+			_seek(s[1] if event.keycode == KEY_HOME else s[1] + s[2])
+		KEY_UP, KEY_DOWN:
+			var step := 10 if event.shift_pressed else 1
+			_seek(floori(distance) + (step if event.keycode == KEY_UP else -step))
 		KEY_ESCAPE: get_tree().quit()
 
 func _capture() -> void:

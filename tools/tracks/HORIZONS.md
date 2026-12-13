@@ -12,7 +12,28 @@ godot --path . res://tools/tracks/horizons_preview.tscn -- --slot=12
 godot --headless --path . res://tools/tracks/horizons_check.tscn -- --ai
 ```
 
-The preview camera flies along the guide. Left and right switch courses, Space moves to the next crossing, P pauses and Esc quits. To capture the entrances and crossing views, replace `--slot=12` with `--gallery=/absolute/output/directory` in the preview command. These are scenery views. There is no kart controller in the preview.
+### Inspect an individual crossing
+
+![Horizons route maps with start lines and distances for all 32 crossings](review/routes.png)
+
+Use the yellow slot number and the crossing number on the map. Slots start at 0 and crossing numbers start at 1. The command below pauses 45 m before Skyport Express's glide. The camera follows the guide and the planned flight arc.
+
+```sh
+godot --path . res://tools/tracks/horizons_preview.tscn -- --slot=12 --crossing=2 --paused
+```
+
+| Control | Preview action |
+|---|---|
+| Left / Right | Change course |
+| Space | Select the next crossing and go to its approach |
+| Home / End | Pause at the selected entry or exit |
+| Up / Down | Pause and step forwards or backwards by one guide sample (1 m) |
+| Shift + Up / Down | Step 10 m |
+| P / Esc | Toggle playback / quit |
+
+The window title shows the selected crossing range and the current distance. At Skyport Express, **Home** moves to 1,189 m. **End** moves to 1,355 m, the first sample back on the road. A dive includes a shallow approach and exit. Use `depths` for immersion within that range.
+
+To capture the entrances and crossing views, replace `--slot=12` with `--gallery=/absolute/output/directory` in the preview command. These are scenery views. There is no kart controller in the preview.
 
 The check loads the proposals independently, uses the repository's track geometry checks, verifies the mesh budget, placement of pads, item rows, and crossing boundaries, and counts the 32 sections. The optional AI run drives the **continuous guide** with eight stock karts. It cannot validate airborne steering or water physics.
 
