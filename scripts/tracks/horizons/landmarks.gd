@@ -137,6 +137,8 @@ func _temple() -> void:
 					_put(0,rot*Vector3(0,j*h,w/2),Vector3(5,h*1.4,4),JADE,rot*Basis(Vector3.RIGHT,-.55))
 			_put(3,Vector3.UP*(7*h+4),Vector3(7,10,7),HONEY)
 	for i in range(70,td.n-64,26):
+		if b.spans.in_gap(i, 12):
+			continue
 		for d in [-1,1]:
 			_place(i,d*19.5)
 			_put(0,Vector3.DOWN*2,Vector3(2,12,2),JADE)
@@ -176,6 +178,8 @@ func _grove() -> void:
 				_put(2,p+rot*Vector3(.7*d,1.8,0),Vector3(.83,2.56,.53),"30a283",rot*Basis(Vector3.BACK,-.58*d))
 			_put(2,p,Vector3.ONE*.92,"ffee8d",rot,true)
 	for i in range(70,td.n-40,12):
+		if b.spans.in_gap(i, 12):
+			continue
 		_place(i,21 if i%8 else -21)
 		for j in [-1,1]:
 			_put(2,Vector3(j,1.4,0),Vector3(1.36,4.3,1.13),"209c86",Basis(Vector3.BACK,-j*.47))

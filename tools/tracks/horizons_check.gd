@@ -30,6 +30,8 @@ func _run() -> void:
 		var line := TrackData.new()
 		line.build(d.control)
 		_check_line(slot, line)
+		if d.name == "Tideglass Ruins":
+			_check_columns(line)
 		var last := 50
 		for span in d.crossings:
 			var at: int = span[1]
@@ -72,3 +74,18 @@ func _run() -> void:
 		_check(counts=={"jump":13,"cannon":6,"glide":7,"dive":6}, "32 crossings")
 	print("horizons_check: %d proposals, %s, %d failure(s)" % [checked,counts,fails])
 	get_tree().quit(1 if fails else 0)
+
+# A pillar on the elevated lane can block the dive even if its own lane is clear.
+func _check_columns(line: TrackData) -> void:
+	for start in preload("res://scripts/tracks/horizons/districts.gd").COLONNADES:
+		for j in 4:
+			var k: int = start + j * 12
+			var right := line.right[k].slide(Vector3.UP).normalized()
+			for side in [-1, 1]:
+				var base: Vector3 = line.pts[k] + right * (side * 20.0)
+				for i in line.n:
+					var clearance := line.hw[i] + TrackData.SHOULDER + 3.32
+					if (line.pts[i] - base).slide(Vector3.UP).length() < clearance:
+						_check(false, "column at %d overlaps road at %d" % [k, i])
+						return
+	_check(true, "Tideglass columns clear both levels of the road")

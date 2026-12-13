@@ -11,11 +11,17 @@ var distance := 0.0
 var playing := true
 var gallery := ""
 var next_span := 0
+var slots: Array = range(16)
 
 func _ready() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--slot="):
 			slot = clampi(int(arg.get_slice("=",1)),0,15)
+		elif arg.begins_with("--slots="):
+			slots.clear()
+			for value in arg.trim_prefix("--slots=").split(","):
+				if value.is_valid_int() and int(value) in range(16):
+					slots.append(int(value))
 		elif arg.begins_with("--gallery="):
 			gallery = arg.trim_prefix("--gallery=")
 	camera = Camera3D.new()
@@ -106,7 +112,7 @@ func _capture() -> void:
 		push_error("Could not create gallery")
 		get_tree().quit(1)
 		return
-	for i in 16:
+	for i in slots:
 		_show_course(i)
 		_view(42.)
 		await _save("%02d-start" % i)

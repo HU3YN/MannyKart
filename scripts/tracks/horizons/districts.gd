@@ -83,8 +83,11 @@ func _fossils() -> void:
 			_beam(old,new_pos,1.28,bone)
 			old = new_pos
 
+# Keep the upper colonnade past the narrow bend shared with the lower basin.
+const COLONNADES := [117,297,590,759,991,1424,1715,1894,2220]
+
 func _ruins() -> void:
-	for start in [117,297,590,759,991,1424,1644,1894,2121]:
+	for start in COLONNADES:
 		for d in [-1,1]:
 			for j in 4:
 				_place(start+j*12)

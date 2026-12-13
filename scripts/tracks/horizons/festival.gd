@@ -159,6 +159,8 @@ func _quay() -> void:
 	_wheel()
 	# Striped shade awnings, shutters, roof terraces and tiled roof caps.
 	for i in range(88,td.n-80,15):
+		if b.spans.in_gap(i, 12):
+			continue
 		var side := 1 if i < 492 or i > 1450 else -1
 		if i in range(570,720) or i in range(1090,1330):
 			continue
@@ -419,6 +421,8 @@ func _clockwork() -> void:
 		var side: int = span[2]
 		frame = Transform3D.IDENTITY
 		for i in range(span[0],span[1],10):
+			if b.spans.in_gap(i, 12):
+				continue
 			var p := td.point_at(i,side*21.0)
 			var q := td.point_at(i+10,side*21.0)
 			if b.track_dist_at(p.x,p.z)<18 or b.track_dist_at(q.x,q.z)<18:
@@ -467,6 +471,8 @@ func _peppermint(p: Vector3, radius: float) -> void:
 	_put(2,p+Vector3.BACK*.39,Vector3.ONE*.13*radius,BERRY)
 
 func _chalet(i: int, d: int) -> void:
+	if b.spans.in_gap(i, 15):
+		return
 	_place(i, d*30.0)
 	var pos := frame.origin
 	var site := Vector2(pos.x,pos.z)
@@ -534,7 +540,7 @@ func _sugarpine() -> void:
 			_chalet(i,1)
 			if i > 145 or i<100:
 				_chalet(i,-1)
-	for i in [113,338,744,1142,1384,1765,2120]:
+	for i in [113,338,796,1142,1423,1765,2120]:
 		_place(i)
 		for j in 32:
 			var a := PI*j/32
@@ -548,6 +554,8 @@ func _sugarpine() -> void:
 		for side in [-1,1]:
 			_put(2,Vector3(side*3.54,15.26,1.27),Vector3(1.89,1.04,.72),FIR,Basis(Vector3.BACK,side*.44))
 	for i in range(68,td.n-64,28):
+		if b.spans.in_gap(i, 12):
+			continue
 		_place(i,19 if i%3 else -19)
 		_put(1,Vector3(0,1,0),Vector3(.19,8,.19),FROST)
 		_peppermint(Vector3(0,5,0),1.43)
@@ -664,6 +672,8 @@ func _keep() -> void:
 			_put(0,Vector3(0,17,3.62+(6-s)*.35),Vector3(s,s,.62),GOLD if s==4.75 else IRON,Basis(Vector3.BACK,.785))
 		_flame(Vector3(0,16.6,5.1),1.13)
 	for i in range(68,td.n-65,36):
+		if b.spans.in_gap(i, 12):
+			continue
 		for d in [-1,1]:
 			_place(i,d*19.)
 			_put(1,Vector3(0,-1,0),Vector3(.62,11,.62),IRON)
@@ -744,6 +754,8 @@ func _station() -> void:
 			_beam(p+Vector3.BACK*1.06,q+Vector3.BACK*1.06,.28,"77f4ff" if j%7 else "f8de89",true)
 		_planet(Vector3(0,15,1.4),3.4,"9862bd","ffdfa2")
 	for i in range(80,td.n-50,38):
+		if b.spans.in_gap(i, 12):
+			continue
 		_place(i,21 if i%4==0 else -21)
 		for j in [-1,0,1]:
 			_put(3,Vector3(j*1.13,1.34,0),Vector3(1.1,10.-abs(j)*3.,1.4),"70dce6",Basis(Vector3.BACK,-j*.36))
