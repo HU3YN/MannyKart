@@ -1,6 +1,27 @@
 # Horizons track handoff for Claude
 
-This branch proposes **16 additional layouts**. The live game still has four tracks. The only existing file changed is `scripts/tracks_extra.gd`, which gains an unused factory. No race code calls the factory. Do not replace the shared project with the standalone Festival Cup prototype.
+This branch proposes **20 additional layouts**. The live game still has four tracks. The only existing file changed is `scripts/tracks_extra.gd`, which gains an unused factory. No race code calls the factory. Do not replace the shared project with the standalone Festival Cup prototype.
+
+## Wayfarer Cup update
+
+The [traversal draft](https://github.com/HU3YN/StarlightCircuit/pull/12) includes the original Horizons slots 0–15. The four new courses append to that list. The existing 16 definitions, IDs and crossings stay intact.
+
+![Station, mill, sky yacht and orbital circuit views](review/wayfarer.jpg)
+
+For the mechanics branch, bring in the Wayfarer commit following `3454916` from this branch. Its changes are confined to tracks and preview tools. Add these four names to the end of `Game.TRACK_NAMES` in order and append a Wayfarer Cup with IDs 20–23 to `Game.CUPS`. The existing `Game.track_def` lookup subtracts four to obtain the correct slot. Check the extra cup on the picker, time trial records and the end-of-cup screen. This proposal does not edit those files.
+
+| Slot | Proposed ID | Course | Crossings |
+|---|---|---|---|
+| 16 | 20 | Brassrail Junction | Jump over the rail cut, cannon past the switchback, downhill jump |
+| 17 | 21 | Orchard Rapids | Two flooded millponds with a ridge jump between them |
+| 18 | 22 | Nimbus Regatta | Two long glides on opposite headings with a cliff jump between |
+| 19 | 23 | Starforge Loop | Two launches and a glide around a ringed planet |
+
+With the traversal code present, run the two-lap test directly against the four proposals. It passes each course's crossing data to the mechanics branch's eight-kart race check. It works before menu registration. A checkout without that fourth race-check argument exits with an error when `--traversal` is requested.
+
+```sh
+godot --headless --path . res://tools/tracks/horizons_check.tscn -- --first=16 --traversal
+```
 
 ## Inspect the tracks
 
@@ -14,7 +35,7 @@ godot --headless --path . res://tools/tracks/horizons_check.tscn -- --ai
 
 ### Inspect an individual crossing
 
-![Horizons route maps with start lines and distances for all 32 crossings](review/routes.png)
+![Horizons route maps with start lines and distances for all 44 crossings](review/routes.png)
 
 Use the yellow slot number and the crossing number on the map. Slots start at 0 and crossing numbers start at 1. The command below pauses 45 m before Skyport Express's glide. The camera follows the guide and the planned flight arc.
 
@@ -35,12 +56,11 @@ The window title shows the selected crossing range and the current distance. At 
 
 To capture the entrances and crossing views, replace `--slot=12` with `--gallery=/absolute/output/directory` in the preview command. These are scenery views. There is no kart controller in the preview.
 
-The check loads the proposals independently, uses the repository's track geometry checks, verifies the mesh budget, placement of pads, item rows, and crossing boundaries, and counts the 32 sections. The optional AI run drives the **continuous guide** with eight stock karts. It cannot validate airborne steering or water physics.
+The check loads the proposals independently, uses the repository's track geometry checks, verifies the mesh budget, placement of pads, item rows, and crossing boundaries, and counts the 44 sections. The optional AI run drives the **continuous guide** with eight stock karts. It cannot validate airborne steering or water physics.
 
-## First integration steps
+## Renderer reference
 
-1. Start on a separate mechanics branch from this proposal. Try local slot 12 for launches and gliding, 13 for cliff jumps, 14 for water and 15 for long glides. Keep the existing four IDs and saved times intact. If appending the proposals in order, map new game indices 4–19 to proposal slots 0–15.
-2. Use the existing race construction order with the proposal renderer for these layouts only. Keep the regular builder for live tracks. The example below is for the mechanics owner to integrate behind a test flag.
+Each proposal has a private theme and uses a subclass of the shared track builder. A renderer created for one course exposes the matching crossing lookup. Keep the standard builder for the four classic tracks.
 
 ```gdscript
 var definition := TracksExtra.horizons_proposal(slot)
@@ -51,9 +71,6 @@ renderer.build(parent, line, definition)
 var crossing_map = renderer.spans
 ```
 
-3. Wire the same traversal logic into player and AI updates. A hole in the rendered road does **not** remove the standard kart's ground contact. Handle takeoff before ground contact, then suspend ground and barrier resolution in flight. Keep the centreline continuous so rank, minimap and item targeting still have a reference. Test spins, collisions, reversing, landing at a banked seam, restarting and completing multiple laps.
-4. Before enabling selection, extend the track names, track lookup, picker, stills, minimaps, loading screen, theme grading, time trial keys and cup progression together. The proposal stores its lighting under `definition.theme`. Select it by definition rather than feeding an out-of-range ID to `Themes.get_theme`. The private preview renderer subclasses the current builder. Reconcile its surface and prop overrides with future builder changes before enabling it broadly.
-
 ## Crossing contract
 
 `definition.crossings` is an ordered array of `[kind, start_m, length_m, height_or_depth_m]`. Distances are measured along the current one-metre, arc-length-resampled guide, independent of world elevation. Intervals include takeoff and exclude the landing sample. No interval wraps the grid. The data and visual geometry helpers are in [sections.gd](../../scripts/tracks/horizons/sections.gd).
@@ -63,7 +80,7 @@ var crossing_map = renderer.spans
 * **Glider** — allow lateral steering. The prototype used up to 12 m/s sideways, reduced altitude by up to `4 * sin(PI * t)` metres under braking and raised speed by up to 17%. The mechanics owner should attach and animate the canopy, adjust the chase camera and close the canopy at touchdown.
 * **dive** — keep ground contact. Use `crossing_map.depths[i]` for water depth in metres above the guide. Blend grip, speed and gravity by immersion. The prototype used 73% lateral grip, 91.2% top speed and 62% hop gravity at full immersion. Drive a propeller and bubbles from kart immersion. Use camera depth for fog and tint, then restore the course lighting on exit.
 
-These values describe the prototype and are starting points for tuning. The PR supplies course geometry, launch markings, rings, water surfaces and visual depth cues. The controller, vehicle attachments, sounds, camera reactions and menus remain with the mechanics owner.
+These values describe the prototype and are starting points for tuning. The PR supplies course geometry, launch markings, rings, water surfaces and visual depth cues. The mechanics owner maintains the controller, kart attachments, camera reactions, sounds and menus separately.
 
 ## Proposal slots
 
@@ -85,3 +102,7 @@ These values describe the prototype and are starting points for tuning. The PR s
 | 13 | Fossil Falls | 2,531 m | Four cliff jumps |
 | 14 | Tideglass Ruins | 2,344 m | Dive • jump • dive |
 | 15 | Kitepeak Ridge | 2,547 m | Glide • jump • glide |
+| 16 | Brassrail Junction | 2,324 m | Jump • cannon • jump |
+| 17 | Orchard Rapids | 2,281 m | Dive • jump • dive |
+| 18 | Nimbus Regatta | 2,530 m | Glide • jump • glide |
+| 19 | Starforge Loop | 2,559 m | Cannon • glide • cannon |

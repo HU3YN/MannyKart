@@ -5,14 +5,21 @@ const Proposal = preload("res://scripts/tracks/horizons/builder.gd")
 
 func _run() -> void:
 	var args := OS.get_cmdline_user_args()
+	# The traversal branch accepts a fourth argument with the crossing lookup.
+	# Refuse to substitute a guide race when a real traversal check was requested.
+	var race := Callable(self, "_check_race")
+	if args.has("--traversal") and race.get_argument_count() != 4:
+		push_error("The traversal check needs the Horizons mechanics branch")
+		get_tree().quit(1)
+		return
 	var start := 0
-	var end := 16
+	var end := TracksExtra.HORIZONS_COUNT
 	for arg in args:
 		if arg.begins_with("--first="):
 			start = int(arg.get_slice("=",1))
 		if arg.begins_with("--end="):
 			end = int(arg.get_slice("=",1))
-	if start < 0 or end > 16 or start >= end:
+	if start < 0 or end > TracksExtra.HORIZONS_COUNT or start >= end:
 		get_tree().quit(1)
 		return
 	var seen := {}
@@ -65,13 +72,15 @@ func _run() -> void:
 			else:
 				_check(b.spans.launch_at(s[1]) == s and b.spans.in_gap(mid) and not b.spans.in_gap(s[1]+s[2]), "takeoff and landing")
 		host.free()
-		if args.has("--ai"):
+		if args.has("--traversal"):
+			race.call(slot + 4, line, 2, b.spans)
+		elif args.has("--ai"):
 			_check_race(slot, line, 1)
 		checked += 1
 		await get_tree().process_frame
 	_check(checked==end-start, "all requested proposals checked")
-	if checked==16:
-		_check(counts=={"jump":13,"cannon":6,"glide":7,"dive":6}, "32 crossings")
+	if checked==TracksExtra.HORIZONS_COUNT:
+		_check(counts=={"jump":17,"cannon":9,"glide":10,"dive":8}, "44 crossings")
 	print("horizons_check: %d proposals, %s, %d failure(s)" % [checked,counts,fails])
 	get_tree().quit(1 if fails else 0)
 
