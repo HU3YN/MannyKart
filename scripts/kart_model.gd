@@ -1482,7 +1482,7 @@ func build(c: Dictionary) -> void:
 	_attach_driver_rig()
 
 
-## Folder name for a racer's driver rig: "Manny Manifold" -> "manny_manifold".
+## Folder name for a racer's driver rig: "Juke" -> "juke", "Star Dust" -> "star_dust".
 static func driver_key(nm: String) -> String:
 	return nm.to_lower().strip_edges().replace(" ", "_")
 

@@ -19,7 +19,7 @@ renderer Forward+. Three kinds of work share this repo, each on its own branches
 - `tools/drivers/`: preview, screenshot and check tools for drivers.
 
 `<driver_key>` is `KartModel.driver_key(name)`: the racer's `"name"` from `Game.CHARACTERS` in
-`scripts/game.gd`, lower case, spaces turned into underscores. `"Juke"` -> `juke`, `"Manny Manifold"` -> `manny_manifold`.
+`scripts/game.gd`, lower case, spaces turned into underscores. `"Juke"` -> `juke`, a two-word name like `"Star Dust"` -> `star_dust`.
 
 How it plugs in (already built, nothing to edit): `KartModel.build()` looks for
 `res://assets/drivers/<driver_key>/driver.tscn`. If it exists, it instances it under the kart's seat anchor,
