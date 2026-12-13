@@ -1057,7 +1057,7 @@ func _screen_standings() -> void:
 	var last := Game.cup_is_last_race()
 	_header("Grand Prix  ·  after race %d of %d  ·  %s" % [Game.cup_race + 1, Game.TRACK_NAMES.size(), Game.TRACK_NAMES[Game.cup_race]], "Standings")
 	_help([["arrows", "Move"], ["Enter", "Select"]])
-	var n := Game.cup_grid.size()
+	var n := Game.CHARACTERS.size()
 	var rh := minf(76.0, 620.0 / n)
 	var pw := 1160.0
 	var panel := _add_card(Vector2((W - pw) * 0.5, 226), Vector2(pw, rh * n + 28), "panel", Callable(), false)

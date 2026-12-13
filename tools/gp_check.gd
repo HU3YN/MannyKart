@@ -77,8 +77,8 @@ func _run() -> void:
 			print("[gp] race 1 driven: player finished %s" % g.ordinal(race.player.place))
 		else:
 			var names: Array = []
-			for ci in g.cup_grid:
-				names.append(g.CHARACTERS[ci]["name"])
+			for c in g.CHARACTERS:
+				names.append(c["name"])
 			names.shuffle()
 			var rows: Array = []
 			for i in names.size():

@@ -1,6 +1,6 @@
 # Starlight Circuit
 
-An original arcade kart racer for Windows and macOS, made with Godot 4.7. Choose from 24 drivers, including the 16 Sunday Cup racers. Race seven AI rivals on four tracks with three paintable kart bodies, drift mini-turbos, boost pads, and original items.
+An original arcade kart racer for Windows and macOS, made with Godot 4.7. Eight original drivers, three kart bodies with paint jobs, four original tracks, drifting with mini-turbos, boost pads, item boxes with original items, seven AI rivals.
 
 Modes: Grand Prix (all four tracks, points after each race, standings and a trophy podium), Single Race (any track), Time Trial (just you and the clock, best lap saved).
 

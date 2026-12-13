@@ -271,12 +271,12 @@ func _build_environment() -> void:
 func _spawn_karts() -> void:
 	var cls: Dictionary = Game.SPEED_CLASSES[Game.speed_class]
 	var order: Array[int] = []
-	if Game.mode == "time_trial":
-		order.append(Game.player_character)
-	elif Game.mode == "gp" and not Game.cup_grid.is_empty():
-		order = Game.cup_grid.duplicate()
-	else:
-		order = Game.select_grid()
+	for i in Game.CHARACTERS.size():
+		if i != Game.player_character and Game.mode != "time_trial":
+			order.append(i)
+	order.shuffle()
+	# player starts at the back of the grid's front half (alone on the grid in Time Trial)
+	order.insert(mini(5, order.size()), Game.player_character)
 	for slot in order.size():
 		var ci := order[slot]
 		var k := Kart.new()
