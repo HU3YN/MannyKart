@@ -1021,7 +1021,16 @@ func _screen_track() -> void:
 		art.size = clip.size
 		art.fn = func(ci: CanvasItem, r: Rect2, _tt: float) -> void:
 			var zoom := 1.0 + 0.05 * c.sel_t
-			MenuUI.draw_cover(ci, MenuUI.track_still(i), r, zoom, Vector2(0.15 * c.sel_t, 0.0), Color(1, 1, 1, 1.0).darkened(0.35 * (1.0 - c.sel_t)))
+			var still := MenuUI.track_still(i)
+			if still:
+				MenuUI.draw_cover(ci, still, r, zoom, Vector2(0.15 * c.sel_t, 0.0), Color(1, 1, 1, 1.0).darkened(0.35 * (1.0 - c.sel_t)))
+			else:
+				# no still rendered for this course yet: a wash of its colour behind a large course map
+				var lit := 0.55 + 0.25 * c.sel_t
+				ci.draw_polygon(PackedVector2Array([Vector2.ZERO, Vector2(r.size.x, 0), r.size, Vector2(0, r.size.y)]),
+					PackedColorArray([acc.darkened(1.0 - lit * 0.6), acc.darkened(1.0 - lit * 0.35), MenuUI.NIGHT, MenuUI.NIGHT.lerp(acc, 0.2)]))
+				var big := Rect2(r.size.x * 0.3, -r.size.y * 0.05, r.size.y * 1.05, r.size.y * 1.05)
+				MenuUI.draw_minimap(ci, big, i, Color(acc.lerp(Color.WHITE, 0.3), 0.28 + 0.2 * c.sel_t), 9.0)
 			# night rising from the bottom for the name, then a slanted band of the track's colour
 			ci.draw_polygon(PackedVector2Array([Vector2(0, r.size.y * 0.42), Vector2(r.size.x, r.size.y * 0.42), Vector2(r.size.x, r.size.y), Vector2(0, r.size.y)]),
 				PackedColorArray([Color(MenuUI.NIGHT, 0.0), Color(MenuUI.NIGHT, 0.0), Color(MenuUI.NIGHT, 0.9), Color(MenuUI.NIGHT, 0.9)]))
