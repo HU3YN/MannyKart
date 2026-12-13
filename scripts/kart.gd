@@ -137,6 +137,7 @@ var _spin_base := 0.0
 var _flame_dirs: Array[Vector3] = []
 var _flame_cores: Array[MeshInstance3D] = []
 var _flame_bases: Array[Basis] = []
+var _driver_state: DriverState      # latest read-only snapshot (see get_driver_state)
 
 
 func setup(td: TrackData, cdata: Dictionary, idx: int, player: bool, top: float) -> void:
@@ -1256,6 +1257,23 @@ func _skid_update(marking: bool, strength: float) -> void:
 
 # ------------------------------------------------------------------ visuals
 
+## Latest read-only snapshot of this kart (position, yaw/roll, steering, drift,
+## slip, boost, impacts, spin-out), refreshed once per rendered frame after
+## the physics step. Null until the kart is first placed. See DriverState.
+func get_driver_state() -> DriverState:
+	return _driver_state
+
+
+## The seat/cockpit anchor of the rendered kart (Marker3D under the body).
+func get_seat_anchor() -> Marker3D:
+	return model.seat_anchor if model != null else null
+
+
+func _publish_driver_state(dt: float, hop: bool, land: float, bump: float) -> void:
+	_driver_state = DriverState.capture(self, hop, land, bump, _driver_state, maxf(dt, 0.0))
+	model.update_driver_rig(_driver_state, dt)
+
+
 func _process(dt: float) -> void:
 	_update_transform(dt)
 
@@ -1270,6 +1288,7 @@ func _update_transform(dt: float) -> void:
 		model.rotation = Vector3(tilt_pitch, model_yaw + spin_angle, tilt_roll)
 		model.animate(0.0, fspeed, 0.0)
 		_update_effects(0.0)
+		_publish_driver_state(0.0, false, 0.0, 0.0)
 		return
 	var sf := clampf(absf(fspeed) / 20.0, 0.0, 1.0)
 	# measured acceleration in kart space: turning, braking, bumps and shoves all show up
@@ -1278,6 +1297,9 @@ func _update_transform(dt: float) -> void:
 	var raw := Vector2(acc_w.dot(b.x), acc_w.dot(-b.z)).clamp(Vector2(-70, -70), Vector2(70, 70))
 	_acc_local = _acc_local.lerp(raw, 1.0 - exp(-9.0 * dt))
 	# one-off kicks from the physics step
+	var ev_hop := _hop_kick       # read for the driver state before they are used up
+	var ev_land := _land_kick
+	var ev_bump := _bump_kick
 	squash = 0.0
 	if _hop_kick:
 		_hop_kick = false
@@ -1366,6 +1388,7 @@ func _update_transform(dt: float) -> void:
 	# a quick blink while the kart is still protected after a spin-out
 	model.visible = not (hit_guard > 0.0 and spin_time <= 0.0 and fmod(hit_guard * 8.0, 1.0) < 0.3)
 	model.animate(dt, fspeed, in_steer if spin_time <= 0.0 else 0.0)
+	_publish_driver_state(dt, ev_hop, ev_land, ev_bump)
 	_update_effects(dt)
 	var boosting := boost_time > 0.0
 	# engine pitch
