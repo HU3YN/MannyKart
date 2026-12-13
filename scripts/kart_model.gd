@@ -24,6 +24,18 @@ var head: Node3D
 var exhaust_points: Array[Node3D] = []
 var rear_wheel_points: Array[Node3D] = []
 var steering_wheel: Node3D
+## Cockpit anchors for drivers (added at the end of build(); read-only for driver rigs).
+## seat_anchor: seat contact point under body_root, -Z forward, +Y up. It moves with the
+## rendered body (drift slide, roll, pitch, squash, spin-out) but not with the built-in
+## driver's own lean. wheel_anchor: steering wheel pivot (tilted, does not turn).
+## grip_l / grip_r: hand grips on the rim; they turn with the steering wheel.
+var seat_anchor: Marker3D
+var wheel_anchor: Marker3D
+var grip_l: Marker3D
+var grip_r: Marker3D
+## Animated driver from assets/drivers/<driver_key>/driver.tscn, or null.
+var driver_rig: DriverRig
+var racer_name := ""
 
 var wheel_spin := 0.0
 
@@ -874,6 +886,7 @@ static func design(nm: String) -> Dictionary:
 
 const KART_DIR := "res://assets/models/karts/"
 const RACER_DIR := "res://assets/models/racers/"
+const DRIVER_DIR := "res://assets/drivers/"
 const SLOTS := ["", "kpaint", "kpaint2", "ksecond", "ktrim", "krim", "kframe"]
 
 static var _scene_cache: Dictionary = {}
@@ -1464,6 +1477,69 @@ func build(c: Dictionary) -> void:
 	head.rotation = _head_rot0
 	_driver_rot = _style.get("imb_body", Vector3.ZERO)
 	driver.rotation = _driver_rot
+	racer_name = String(c.get("name", ""))
+	_add_anchors()
+	_attach_driver_rig()
+
+
+## Folder name for a racer's driver rig: "Juke" -> "juke", "Star Dust" -> "star_dust".
+static func driver_key(nm: String) -> String:
+	return nm.to_lower().strip_edges().replace(" ", "_")
+
+
+func _add_anchors() -> void:
+	seat_anchor = Marker3D.new()
+	seat_anchor.name = "SeatAnchor"
+	seat_anchor.position = _seat
+	body_root.add_child(seat_anchor)
+	wheel_anchor = Marker3D.new()
+	wheel_anchor.name = "SteeringWheelAnchor"
+	wheel_anchor.position = _sw_pos
+	wheel_anchor.rotation = Vector3(SW_TILT, 0, 0)
+	body_root.add_child(wheel_anchor)
+	grip_l = Marker3D.new()
+	grip_l.name = "HandGrip_L"
+	grip_l.position = Vector3(-SW_R, 0, 0)
+	grip_r = Marker3D.new()
+	grip_r.name = "HandGrip_R"
+	grip_r.position = Vector3(SW_R, 0, 0)
+	var holder: Node3D = steering_wheel if steering_wheel != null else wheel_anchor
+	holder.add_child(grip_l)
+	holder.add_child(grip_r)
+
+
+func _attach_driver_rig() -> void:
+	var p := DRIVER_DIR + driver_key(racer_name) + "/driver.tscn"
+	if racer_name == "" or not ResourceLoader.exists(p):
+		return
+	var ps := load(p) as PackedScene
+	if ps == null:
+		push_warning("Driver rig %s is not a scene" % p)
+		return
+	var n := ps.instantiate()
+	if not n is DriverRig:
+		push_warning("Driver rig %s: the root script must extend DriverRig" % p)
+		n.free()
+		return
+	driver_rig = n as DriverRig
+	driver_rig.kart_model = self
+	seat_anchor.add_child(driver_rig)
+	if driver_rig.replaces_builtin_driver:
+		driver.visible = false
+	driver_rig.rig_attached(self)
+
+
+## Feeds the driver rig (if any). Kart calls this after animate() with its
+## own snapshot; outside a race, animate() calls it with a parked-kart one.
+func update_driver_rig(s: DriverState, dt: float) -> void:
+	if driver_rig != null:
+		driver_rig.driver_update(s, dt)
+
+
+func _rig_showroom(dt: float, speed: float, steer: float) -> void:
+	var p := get_parent()
+	if driver_rig != null and (p == null or not p.has_method("get_driver_state")):
+		driver_rig.driver_update(DriverState.showroom(self, speed, steer, dt), dt)
 
 
 func _add_body_batch(b: Batch) -> void:
@@ -2835,6 +2911,7 @@ func animate(dt: float, speed: float, steer: float, wheel_radius := 0.33) -> voi
 	steer_fr.rotation.y = steer_fl.rotation.y
 	steering_wheel.rotation.y = lerp_angle(steering_wheel.rotation.y, -steer * 0.95 + _drift_side * _drift * 0.12, k_fast)
 	if dt <= 0.0:
+		_rig_showroom(dt, speed, steer)
 		return
 	_t += dt
 	var st := _style
@@ -2931,3 +3008,4 @@ func animate(dt: float, speed: float, steer: float, wheel_radius := 0.33) -> voi
 	lid = minf(lid, 1.0 - dz * (0.35 + 0.2 * sin(_t * 14.0)))
 	for e in _eyes:
 		e.scale.y = lerpf(e.scale.y, lid, 1.0 - exp(-40.0 * dt))
+	_rig_showroom(dt, speed, steer)
