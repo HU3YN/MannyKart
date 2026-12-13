@@ -50,6 +50,7 @@ var on_accept: Callable
 var on_back: Callable
 var on_move: Callable
 var on_side: Callable
+var on_page: Callable    # track select: left/right off the edge of the grid turns the page
 var held := ""
 var held_t := 0.0
 var t := 0.0
@@ -300,6 +301,7 @@ func _goto(name: String, dir := 1, instant := false) -> void:
 	on_back = Callable()
 	on_move = Callable()
 	on_side = Callable()
+	on_page = Callable()
 	_anim = {}
 	held = ""
 	screen = name
@@ -415,6 +417,9 @@ func _move(d: String) -> void:
 	var c := sel % cols
 	var rows := ceili(float(n) / cols)
 	var row_len := mini(cols, n - r * cols)
+	if on_page.is_valid() and ((d == "ui_left" and c == 0) or (d == "ui_right" and c == row_len - 1)):
+		on_page.call(-1 if d == "ui_left" else 1)
+		return
 	match d:
 		"ui_left": c = wrapi(c - 1, 0, row_len)
 		"ui_right": c = wrapi(c + 1, 0, row_len)
@@ -984,29 +989,30 @@ func _screen_kart() -> void:
 		else:
 			Game.save_settings()
 			Game.play_sfx("rev", -6.0, 1.1)
-			if Game.mode == "gp":
-				Game.start_cup()
-				Game.start_race()
-			else:
-				_goto("track")
+			_goto("track")
 
 
 # ------------------------------------------------------------------ track select
 
 func _screen_track() -> void:
+	var gp := Game.mode == "gp"
+	var page := Game.cup_of(Game.track_index)
+	var ids: Array = Game.CUPS[page]["tracks"]
 	stage.set_view("sky")
 	_ground("full", MenuUI.track_color(Game.track_index))
-	_header(Game.MODE_NAMES[Game.mode] + "  ·  " + Game.SPEED_CLASSES[Game.speed_class]["name"] + "  ·  %d lap%s" % [Game.laps, "" if Game.laps == 1 else "s"], "Choose a track")
-	_help([["arrows", "Move"], ["Enter", "Race"], ["Esc", "Back"]])
+	_header(Game.MODE_NAMES[Game.mode] + "  ·  " + Game.SPEED_CLASSES[Game.speed_class]["name"] + "  ·  %d lap%s" % [Game.laps, "" if Game.laps == 1 else "s"], "Choose a cup" if gp else "Choose a track")
+	_help([["arrows", "Move"], ["Enter", "Start the cup" if gp else "Race"], ["Esc", "Back"]])
 	cols = 2
+	_cup_pager(page)
 	var cw := 828.0
 	var ch := 368.0
 	var gap := 32.0
 	var x0 := (W - (cw * 2 + gap)) * 0.5
 	var arts: Array = []
-	for i in Game.TRACK_NAMES.size():
+	for slot in ids.size():
+		var i: int = ids[slot]
 		var acc := MenuUI.track_color(i)
-		var c := _add_card(Vector2(x0 + (i % 2) * (cw + gap), 234 + (i / 2) * (ch + gap)), Vector2(cw, ch), "art", Callable(), true, acc)
+		var c := _add_card(Vector2(x0 + (slot % 2) * (cw + gap), 234 + (slot / 2) * (ch + gap)), Vector2(cw, ch), "art", Callable(), true, acc)
 		c.pop = 1.035
 		var clip := MenuUI.Clip.new()
 		clip.size = c.size
@@ -1024,7 +1030,7 @@ func _screen_track() -> void:
 			ci.draw_rect(Rect2(0, by, r.size.x * (0.45 + 0.55 * c.sel_t) - 4, 2), Color(1, 1, 1, 0.5))
 			# number chip and course map
 			MenuUI.pill(ci, Rect2(24, 22, 64, 36), acc, acc.darkened(0.5), 10.0)
-			MenuUI.pop_text(ci, Vector2(24, 50), "%02d" % (i + 1), 24, MenuUI.PAPER, HORIZONTAL_ALIGNMENT_CENTER, 64, "place")
+			MenuUI.pop_text(ci, Vector2(24, 50), "%d" % (slot + 1) if gp else "%02d" % (i + 1), 24, MenuUI.PAPER, HORIZONTAL_ALIGNMENT_CENTER, 64, "place")
 			var mr := Rect2(r.size.x - 140, 20, 116, 116)
 			ci.draw_circle(mr.get_center(), 70.0, Color(MenuUI.NIGHT, 0.55))
 			MenuUI.draw_minimap(ci, mr, i, acc.lerp(Color.WHITE, 0.35), 3.0)
@@ -1037,16 +1043,62 @@ func _screen_track() -> void:
 			var bl := Game.get_best_lap(i)
 			bt += "\nLAP  " + (Game.format_time(bl) if bl > 0.0 else "--:--.---")
 		MenuUI.add_label(c, bt, 18, Vector2(cw - 360, ch - 98), Vector2(330, 60), MenuUI.PAPER, HORIZONTAL_ALIGNMENT_RIGHT, "num", true)
-	sel = Game.track_index
-	on_move = func(i: int) -> void:
-		backdrop.set_accent(MenuUI.track_color(i))
+	sel = maxi(0, ids.find(Game.track_index))
+	on_move = func(slot: int) -> void:
+		backdrop.set_accent(MenuUI.track_color(ids[slot]))
+		if not gp:
+			Game.track_index = ids[slot]
 		for a in arts:
 			(a as MenuUI.Painter).animate(0.5)
+	on_page = func(d: int) -> void:
+		var np := wrapi(page + d, 0, Game.CUPS.size())
+		var nids: Array = Game.CUPS[np]["tracks"]
+		# keep the row, come in from the side the player moved toward
+		var row := sel / 2
+		Game.track_index = nids[mini(row * 2 + (0 if d > 0 else 1), nids.size() - 1)]
+		Game.play_sfx("menu_move", -8.0)
+		_goto("track", d)
 	on_back = func() -> void: _goto("kart", -1)
-	on_accept = func(i: int, _p: Vector2) -> void:
-		Game.track_index = i
+	on_accept = func(slot: int, _p: Vector2) -> void:
 		Game.save_settings()
+		if gp:
+			Game.start_cup(page)
+		else:
+			Game.track_index = ids[slot]
 		Game.start_race()
+
+
+## Cup name and page dots above the track grid, and arrows at its sides that turn the page.
+func _cup_pager(page: int) -> void:
+	var n := Game.CUPS.size()
+	var acc := MenuUI.track_color(int(Game.CUPS[page]["tracks"][0]))
+	var lab := Game.cup_name(page).to_upper()
+	var p := MenuUI.Painter.new()
+	p.position = Vector2(W - LEFT - 520, 150)
+	p.size = Vector2(520, 60)
+	p.fn = func(ci: CanvasItem, r: Rect2, _tt: float) -> void:
+		MenuUI.text(ci, Vector2(0, 30), lab, 26, MenuUI.PAPER, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x, "caps")
+		var dx := 22.0
+		var x := r.size.x - (n - 1) * dx - 6.0
+		for k in n:
+			var on := k == page
+			ci.draw_circle(Vector2(x + k * dx, 50), 6.0 if on else 4.0, acc if on else Color(1, 1, 1, 0.35))
+	cur.add_child(p)
+	for d in [-1, 1]:
+		var b := MenuUI.Painter.new()
+		b.mouse_filter = Control.MOUSE_FILTER_STOP
+		b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		b.size = Vector2(72, 140)
+		b.position = Vector2(22.0 if d < 0 else W - 94.0, 234 + 384 - 70)
+		var dd: int = d
+		b.fn = func(ci: CanvasItem, r: Rect2, _tt: float) -> void:
+			var c := r.get_center()
+			var tip := c + Vector2(18.0 * dd, 0)
+			ci.draw_colored_polygon(PackedVector2Array([tip, c + Vector2(-14.0 * dd, -26), c + Vector2(-14.0 * dd, 26)]), Color(MenuUI.PAPER, 0.85))
+		b.gui_input.connect(func(e: InputEvent) -> void:
+			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and on_page.is_valid() and _lock <= 0.0:
+				on_page.call(dd))
+		cur.add_child(b)
 
 
 # ------------------------------------------------------------------ Grand Prix standings
@@ -1055,7 +1107,7 @@ func _screen_standings() -> void:
 	stage.set_view("sky")
 	_ground("full", MenuUI.GOLD)
 	var last := Game.cup_is_last_race()
-	_header("Grand Prix  ·  after race %d of %d  ·  %s" % [Game.cup_race + 1, Game.TRACK_NAMES.size(), Game.TRACK_NAMES[Game.cup_race]], "Standings")
+	_header("%s  ·  after race %d of %d  ·  %s" % [Game.cup_name(), Game.cup_race + 1, Game.cup_size(), Game.TRACK_NAMES[Game.track_index]], "Standings")
 	_help([["arrows", "Move"], ["Enter", "Select"]])
 	var n := Game.CHARACTERS.size()
 	var rh := minf(76.0, 620.0 / n)
@@ -1272,6 +1324,18 @@ func _run_menu_shots() -> void:
 			await _snap_and_settle(1.0)
 			await _shot("01b_title_dusk")
 			stage.dusk = 0.2
+		if s[0] == "track":
+			# a page of the Horizons courses, and the cup choice in Grand Prix
+			Game.track_index = 9
+			_goto("track")
+			await _snap_and_settle(1.8)
+			await _shot("07b_track_page")
+			Game.mode = "gp"
+			_goto("track")
+			await _snap_and_settle(1.8)
+			await _shot("07c_track_gp")
+			Game.mode = "single"
+			Game.track_index = 0
 	Game.preview_card(true)
 	await _snap_and_settle(1.2)
 	await _shot("08_loading")

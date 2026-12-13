@@ -27,7 +27,22 @@ const SPEED_CLASSES := [
 
 const GRAPHICS_NAMES := ["Low", "High", "Ultra"]
 
-const TRACK_NAMES := ["Sunset Lagoon", "Redrock Canyon", "Frostpeak Pass", "Starlight Causeway"]
+const TRACK_NAMES := ["Sunset Lagoon", "Redrock Canyon", "Frostpeak Pass", "Starlight Causeway",
+	# Horizons courses (proposal slots 0-15), with jumps, cannons, glides and water
+	"Citrus Quay", "Clockwork Canyon", "Sugarpine Village", "Moonbell Summit",
+	"Petalwind Downs", "Emberkeep", "Aurora Station", "Prism Overdrive",
+	"Coral Canopy", "Sunstone Steps", "Lantern Hollow", "Encore Avenue",
+	"Skyport Express", "Fossil Falls", "Tideglass Ruins", "Kitepeak Ridge"]
+## The classic tracks keep ids 0-3; Horizons proposal slot N is track 4 + N.
+const CLASSIC_TRACKS := 4
+## A Grand Prix is one cup of four races.
+const CUPS := [
+	{"name": "Starlight Cup", "tracks": [0, 1, 2, 3]},
+	{"name": "Harbor Cup", "tracks": [4, 5, 6, 7]},
+	{"name": "Petal Cup", "tracks": [8, 9, 10, 11]},
+	{"name": "Lantern Cup", "tracks": [12, 13, 14, 15]},
+	{"name": "Skyport Cup", "tracks": [16, 17, 18, 19]},
+]
 
 ## Kart bodies the player can pick; the id matches a weight class and KartModel chassis.
 const CHASSIS := [{"id": "light", "name": "Buggy"}, {"id": "medium", "name": "Classic"}, {"id": "heavy", "name": "Muscle"}]
@@ -59,6 +74,7 @@ var kart_paint := -1     # index into PAINTS, -1 = the racer's own colour
 # Game mode and Grand Prix state
 var mode := "single"     # "single", "gp" or "time_trial"
 var cup_race := 0        # 0-based race number in the cup
+var cup_index := 0       # which of CUPS is being raced
 var cup_points: Array = []
 var cup_prev: Array = []
 var cup_last: Array = []
@@ -158,9 +174,9 @@ func _parse_args() -> void:
 	elif autotest:
 		if mode == "gp":
 			var ti := track_index
-			start_cup()
+			start_cup(cup_of(ti))
 			track_index = ti
-			cup_race = ti
+			cup_race = maxi(0, (CUPS[cup_index]["tracks"] as Array).find(ti))
 		call_deferred("start_race")
 
 
@@ -564,7 +580,7 @@ func transition(mid: Callable, card: Dictionary = {}, hold := 0.0) -> void:
 func race_card() -> Dictionary:
 	var m: String = MODE_NAMES.get(mode, "Single Race")
 	if mode == "gp":
-		m = "GRAND PRIX  ·  RACE %d OF %d" % [cup_race + 1, TRACK_NAMES.size()]
+		m = "%s  ·  RACE %d OF %d" % [cup_name().to_upper(), cup_race + 1, cup_size()]
 	else:
 		m = "%s  ·  %s  ·  %d LAP%s" % [m.to_upper(), SPEED_CLASSES[speed_class]["name"].to_upper(), laps, "" if laps == 1 else "S"]
 	return {"track": track_index, "title": TRACK_NAMES[track_index], "mode": m}
@@ -634,8 +650,10 @@ func stat_bars(c: Dictionary) -> Array:
 
 # ---------------------------------------------------------------- Grand Prix
 
-func start_cup() -> void:
+func start_cup(cup := -1) -> void:
 	mode = "gp"
+	if cup >= 0:
+		cup_index = clampi(cup, 0, CUPS.size() - 1)
 	cup_race = 0
 	cup_points.clear()
 	cup_prev.clear()
@@ -645,7 +663,7 @@ func start_cup() -> void:
 		cup_prev.append(0)
 		cup_last.append(0)
 	cup_applied = false
-	track_index = 0
+	track_index = cup_track(0)
 
 
 func char_index(char_name: String) -> int:
@@ -687,7 +705,51 @@ func cup_order(points: Array) -> Array:
 
 
 func cup_is_last_race() -> bool:
-	return cup_race >= TRACK_NAMES.size() - 1
+	return cup_race >= cup_size() - 1
+
+
+func cup_size() -> int:
+	return (CUPS[cup_index]["tracks"] as Array).size()
+
+
+func cup_name(cup := -1) -> String:
+	return CUPS[cup_index if cup < 0 else cup]["name"]
+
+
+func cup_track(race_no: int) -> int:
+	var t: Array = CUPS[cup_index]["tracks"]
+	return t[clampi(race_no, 0, t.size() - 1)]
+
+
+func cup_of(track: int) -> int:
+	for c in CUPS.size():
+		if track in CUPS[c]["tracks"]:
+			return c
+	return 0
+
+
+# ---------------------------------------------------------------- tracks
+
+static var _theme_cache := {}
+
+## The definition of track ti: the classic four from Tracks, the rest from the Horizons
+## courses (which carry "crossings": jumps, cannons, glides and water).
+static func track_def(ti: int) -> Dictionary:
+	if ti < CLASSIC_TRACKS:
+		return Tracks.get_track(ti)
+	var d: Dictionary = TracksExtra.horizons_proposal(ti - CLASSIC_TRACKS)
+	if d.is_empty():
+		return Tracks.get_track(0)
+	return d
+
+
+## The look of track ti (sky, fog, grade) without building it.
+static func track_theme(ti: int) -> Dictionary:
+	if ti < CLASSIC_TRACKS:
+		return Themes.get_theme(ti)
+	if not _theme_cache.has(ti):
+		_theme_cache[ti] = track_def(ti).get("theme", Themes.get_theme(0))
+	return _theme_cache[ti]
 
 
 ## Go on to the next cup race (or the trophy podium after the last one).
@@ -697,7 +759,7 @@ func cup_next() -> void:
 		return
 	cup_race += 1
 	cup_applied = false
-	track_index = cup_race
+	track_index = cup_track(cup_race)
 	start_race()
 
 
@@ -745,7 +807,7 @@ func make_environment(sky_mat: Material) -> Environment:
 	# the menu stage passes a bare sky and keeps the neutral look above.
 	var sm := sky_mat as ShaderMaterial
 	if sm and sm.get_shader_parameter("horizon_color") != null:
-		var gr: Dictionary = Themes.get_theme(track_index).get("grade", {})
+		var gr: Dictionary = track_theme(track_index).get("grade", {})
 		env.tonemap_exposure = gr.get("exposure", 1.0)
 		# the world is painted in softer colours now, so the grade adds less saturation
 		env.adjustment_saturation = gr.get("sat", 1.06)

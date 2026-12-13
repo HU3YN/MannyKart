@@ -6,6 +6,8 @@ const SUBSTEP := 1.0 / 120.0
 
 var track: TrackData
 var builder: TrackBuilder
+## Jumps, cannons, glides and water on the Horizons courses (null on the classic four).
+var spans: RefCounted = null
 var def: Dictionary
 var karts: Array[Kart] = []
 var player: Kart
@@ -42,6 +44,11 @@ var cam_roll := 0.0          # gentle bank into turns
 var cam_look_off := Vector3.ZERO  # smoothed look-ahead toward the coming bend
 var cam_dip := 0.0           # landing dip
 var cam_dip_v := 0.0
+var cam_air := 0.0           # 0 on the road, up to 1 on a glide: the camera pulls back to show the flight
+var _uw := 0.0               # camera under water, 0..1
+var _uw_tint: ColorRect
+var _fog_dry := Color.WHITE
+var _fog_dry_density := 0.0
 var hitstop_t := 0.0
 var _p_air_t := 0.0
 var _intro_from := Vector3.ZERO
@@ -112,12 +119,17 @@ func _ready() -> void:
 
 
 func _build() -> void:
-	def = Tracks.get_track(Game.track_index)
+	def = Game.track_def(Game.track_index)
 	track = TrackData.new()
 	track.build(def["control"])
 	_build_environment()
-	builder = TrackBuilder.new()
+	if def.has("crossings"):
+		builder = load("res://scripts/tracks/horizons/builder.gd").new()
+	else:
+		builder = TrackBuilder.new()
 	builder.build(self, track, def)
+	if def.has("crossings"):
+		spans = builder.get("spans")
 	for p in (builder.item_spots if Game.mode != "time_trial" else []):
 		var box := ItemBox.new()
 		box.position = p
@@ -245,6 +257,8 @@ func _build_environment() -> void:
 	env = Game.make_environment(sky_mat)
 	env.fog_light_color = th["fog"]
 	env.fog_density = th["fog_density"]
+	_fog_dry = th["fog"]
+	_fog_dry_density = th["fog_density"]
 	env.ambient_light_energy = th["ambient"]
 	if th["stars"] > 0.0:
 		env.glow_intensity = 0.7
@@ -283,6 +297,7 @@ func _spawn_karts() -> void:
 		var is_p := ci == Game.player_character
 		k.setup(track, Game.player_cdata() if is_p else Game.CHARACTERS[ci], ci, is_p, cls["top"])
 		k.race = self
+		k.spans = spans
 		k.name = "Kart_" + k.display_name
 		add_child(k)
 		k.place_at(TrackBuilder.grid_index_for(track, slot), TrackBuilder.grid_lat_for(track, slot))
@@ -784,6 +799,14 @@ func spawn_goo(from: Kart) -> void:
 	var p := Projectile.new()
 	add_child(p)
 	p.init_goo(from, self)
+	if spans != null and spans.in_gap(p.track_idx, 2):
+		# dropped over a gap: it falls away instead of hanging on the empty air
+		burst(p.position, Color(0.75, 0.35, 1.0))
+		p.queue_free()
+		goos.erase(p)
+		if from == player:
+			Game.play_sfx("goo", -8.0, 0.8)
+		return
 	projectiles.append(p)
 	goos.append(p)
 	if from == player:
@@ -950,16 +973,22 @@ func _update_camera(dt: float) -> void:
 	var right := cam_heading.cross(up).normalized()
 	# distance on a soft spring: speed-ups and boosts leave the camera behind for
 	# a moment and it catches up with a little give
-	var d := _spring(cam_dist, cam_dist_v, 5.3 + spd * 0.6 + (0.5 if boosting else 0.0), 55.0, 11.0, dt)
+	var air_goal := 0.0
+	if not k.fly.is_empty():
+		air_goal = 1.0 if k.fly[0] == "glide" else (0.75 if k.fly[0] == "cannon" else 0.45)
+	cam_air = lerpf(cam_air, air_goal, 1.0 - exp(-(2.2 if air_goal > cam_air else 1.4) * dt))
+	var d := _spring(cam_dist, cam_dist_v, 5.3 + spd * 0.6 + (0.5 if boosting else 0.0) + cam_air * 2.2, 55.0, 11.0, dt)
 	cam_dist = d.x
 	cam_dist_v = d.y
 	# higher chase camera tilted down: the kart sits low in frame and the road
 	# right in front of it (hazards, item boxes) stays clear of sparks and the driver
-	var height := 2.75 + spd * 0.3
+	var height := 2.75 + spd * 0.3 + cam_air * 1.1
 	# the kart's hop off the road is followed with a little lag; landings dip
 	var kq := track.query(k.position, k.track_idx)
 	var kh := (k.position - (kq["c"] as Vector3)).dot(kq["up"] as Vector3)
 	cam_base_y = clampf(lerpf(cam_base_y, kh, 1.0 - exp(-(7.0 if kh > cam_base_y else 12.0) * dt)), kh - 0.9, kh + 0.6)
+	if not k.fly.is_empty():
+		_p_air_t = maxf(_p_air_t, 0.6)   # a big landing always gets its dip and shake
 	if not k.grounded:
 		_p_air_t += dt
 	else:
@@ -1020,6 +1049,61 @@ func _update_camera(dt: float) -> void:
 	fov_boost = maxf(fov_boost - dt * 2.0, 0.0)
 	var target_fov := 62.0 + spd * 7.0 + (7.0 if boosting else 0.0) + fov_boost * fov_boost * 5.0
 	camera.fov = lerpf(camera.fov, target_fov, 1.0 - exp(-(9.0 if target_fov > camera.fov else 3.5) * dt))
+	if spans != null:
+		_update_underwater(dt)
+
+
+## Under the water on the Horizons dive sections: thick tinted fog and a blue-green
+## wash while the camera is below the surface, the course's own light once it is out.
+func _update_underwater(dt: float) -> void:
+	var q := track.query(camera.global_position, player.track_idx)
+	var ci: int = q["i"]
+	var depth: float = spans.depths[ci]
+	var under := 0.0
+	if depth > 0.0:
+		var hc := (camera.global_position - (q["c"] as Vector3)).dot(Vector3.UP)
+		under = clampf((depth - hc) * 1.5, 0.0, 1.0)
+	_uw = move_toward(_uw, under, dt * 4.0)
+	if _uw <= 0.0 and _uw_tint == null:
+		return
+	var deep := Color(0.05, 0.42, 0.52)
+	env.fog_light_color = _fog_dry.lerp(deep, _uw)
+	env.fog_density = lerpf(_fog_dry_density, 0.016, _uw)
+	if _uw_tint == null:
+		var cl := CanvasLayer.new()
+		cl.layer = 0
+		add_child(cl)
+		_uw_tint = ColorRect.new()
+		_uw_tint.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_uw_tint.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cl.add_child(_uw_tint)
+	_uw_tint.color = Color(0.1, 0.55, 0.62, 0.2 * _uw)
+	_uw_tint.visible = _uw > 0.0
+
+
+## A kart left the road on a jump, cannon or glide.
+func on_launch(k: Kart, kind: String) -> void:
+	stat("launch_" + kind)
+	if k != player:
+		return
+	if Game.autotest:
+		print("[autotest] player %s launch at t=%.2f" % [kind, race_time])
+	match kind:
+		"cannon":
+			shake(0.45)
+			fov_boost = 1.4
+			cam_dist_v += 3.0
+		"glide":
+			fov_boost = 0.6
+		_:
+			shake(0.15)
+
+
+## A kart flew through a ring on a crossing.
+func on_ring(k: Kart, pos: Vector3) -> void:
+	stat("ring")
+	if k == player or k.position.distance_to(player.position) < 40.0:
+		burst(pos, Color(1.0, 0.85, 0.35))
 
 
 func _update_scenery(dt: float) -> void:
@@ -1043,8 +1127,14 @@ func _update_scenery(dt: float) -> void:
 
 # ------------------------------------------------------------------ autotest
 
+var _auto_wet := false
+
+
 func _autotest(dt: float) -> void:
 	auto_log_t += dt
+	if player and (player.immersion > 0.9) != _auto_wet:
+		_auto_wet = not _auto_wet
+		print("[autotest] player %s water at t=%.2f" % ["into" if _auto_wet else "out of", race_time])
 	if auto_log_t > 10.0 and state == "race":
 		auto_log_t = 0.0
 		var line := "[autotest] t=%.0fs" % race_time
