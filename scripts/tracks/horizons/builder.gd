@@ -378,6 +378,8 @@ func _build_terrain() -> void:
 
 
 func _density() -> float:
+	if def.has("marquee"):
+		return [.055,.08,.105][clampi(Game.graphics,0,2)]
 	if def.has("wayfarer"):
 		return [.08,.12,.15][clampi(Game.graphics,0,2)]
 	# The reef fans replace most of the inland trees.
@@ -499,7 +501,9 @@ func _scatter(mesh: Mesh, count: int, o: Dictionary) -> Array[MultiMeshInstance3
 
 func _build_scenery() -> void:
 	preload("res://scripts/tracks/horizons/crossings.gd").new().build(self)
-	if def.has("wayfarer"):
+	if def.has("marquee"):
+		preload("res://scripts/tracks/horizons/marquee_props.gd").new().build(self)
+	elif def.has("wayfarer"):
 		preload("res://scripts/tracks/horizons/wayfarer_props.gd").new().build(self)
 	elif def.has("district"):
 		preload("res://scripts/tracks/horizons/districts.gd").new().build(self)
