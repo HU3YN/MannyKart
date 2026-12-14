@@ -35,8 +35,11 @@ func _run() -> void:
 		var world := Node3D.new()
 		root.add_child(world)
 		load("res://scripts/track_builder.gd").new().build(world,line,Tracks.get_track(0))
-	for i in game.CHARACTERS.size():
-		await _drive(game.CHARACTERS[i],i)
+	var entries: Array = game.CHARACTERS
+	if "--guests" in OS.get_cmdline_user_args():
+		entries = preload("res://scripts/drivers/marquee.gd").GUESTS
+	for i in entries.size():
+		await _drive(entries[i],i)
 	quit(1 if failed else 0)
 
 func _drive(data: Dictionary, index: int) -> void:

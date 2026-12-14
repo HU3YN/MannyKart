@@ -9,7 +9,7 @@ func _initialize() -> void:
 func _check() -> void:
 	var game := root.get_node("Game")
 	var failures := 0
-	for driver: Dictionary in game.CHARACTERS:
+	for driver: Dictionary in game.CHARACTERS + preload("res://scripts/drivers/marquee.gd").GUESTS:
 		for variant: Dictionary in game.CHASSIS:
 			var info := driver.duplicate()
 			info.chassis = variant.id
