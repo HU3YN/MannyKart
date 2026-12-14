@@ -384,9 +384,12 @@ static func track_still(ti: int) -> Texture2D:
 		return _stills[ti]
 	var tex: Texture2D = null
 	for ext in ["webp", "jpg", "png"]:
-		var p := "res://assets/ui/tracks/track_%d.%s" % [ti, ext]
-		if ResourceLoader.exists(p):
-			tex = load(p)
+		for dir in ["res://assets/ui/tracks", "res://assets/tracks/marquee"]:
+			var p := "%s/track_%d.%s" % [dir, ti, ext]
+			if ResourceLoader.exists(p):
+				tex = load(p)
+				break
+		if tex:
 			break
 	_stills[ti] = tex
 	return tex
