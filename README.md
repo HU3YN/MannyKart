@@ -1,8 +1,8 @@
 # Starlight Circuit
 
-An original arcade kart racer for Windows and macOS, made with Godot 4.7. Eight original drivers, three kart bodies with paint jobs, twenty original tracks (sixteen with jumps, cannons, glides and underwater sections), drifting with mini-turbos, boost pads, item boxes with original items, seven AI rivals.
+An original arcade kart racer for Windows and macOS, made with Godot 4.7. Eight original drivers, three kart bodies with paint jobs, twenty-four original tracks (twenty with jumps, cannons, glides and underwater sections), drifting with mini-turbos, boost pads, item boxes with original items, seven AI rivals.
 
-Modes: Grand Prix (five cups of four tracks, points after each race, standings and a trophy podium), Single Race (any track; left and right at the edge of the track grid turn the page), Time Trial (just you and the clock, best lap saved).
+Modes: Grand Prix (six cups of four tracks, points after each race, standings and a trophy podium), Single Race (any track; left and right at the edge of the track grid turn the page), Time Trial (just you and the clock, best lap saved).
 
 Menus: title > main menu > speed class > racer > kart body and paint > track > race. Arrows / d-pad / stick to move, Enter / Space / A to pick, Esc / Backspace / B to go back. The mouse works too.
 
@@ -32,7 +32,7 @@ Drift tips: hold drift while turning. Sparks go green, then pink, then gold; rel
 
 Items: Zap Rocket (homes in on the racer ahead), Goo Blob (dropped puddle that spins racers out), Turbo Jelly and Mega Jelly (speed boosts), Bubble Shield (blocks one hit).
 
-Tracks: the Starlight Cup has Sunset Lagoon (tropical island), Redrock Canyon (desert), Frostpeak Pass (snowy mountains) and Starlight Causeway (night, glowing road). The Harbor, Petal, Lantern and Skyport Cups hold the sixteen Horizons courses.
+Tracks: the Starlight Cup has Sunset Lagoon (tropical island), Redrock Canyon (desert), Frostpeak Pass (snowy mountains) and Starlight Causeway (night, glowing road). The Harbor, Petal, Lantern, Skyport and Wayfarer Cups hold the twenty Horizons courses.
 
 Crossings on the Horizons courses: jumps and cannons launch you over a gap (steer in the air to line up the rings for extra speed and a landing boost); glides open a glider over your kart (fly through the three rings, then hold brake to dive for speed); underwater sections slow you down and make the kart slide more.
 

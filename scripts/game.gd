@@ -28,11 +28,12 @@ const SPEED_CLASSES := [
 const GRAPHICS_NAMES := ["Low", "High", "Ultra"]
 
 const TRACK_NAMES := ["Sunset Lagoon", "Redrock Canyon", "Frostpeak Pass", "Starlight Causeway",
-	# Horizons courses (proposal slots 0-15), with jumps, cannons, glides and water
+	# Horizons courses (proposal slots 0-19), with jumps, cannons, glides and water
 	"Citrus Quay", "Clockwork Canyon", "Sugarpine Village", "Moonbell Summit",
 	"Petalwind Downs", "Emberkeep", "Aurora Station", "Prism Overdrive",
 	"Coral Canopy", "Sunstone Steps", "Lantern Hollow", "Encore Avenue",
-	"Skyport Express", "Fossil Falls", "Tideglass Ruins", "Kitepeak Ridge"]
+	"Skyport Express", "Fossil Falls", "Tideglass Ruins", "Kitepeak Ridge",
+	"Brassrail Junction", "Orchard Rapids", "Nimbus Regatta", "Starforge Loop"]
 ## The classic tracks keep ids 0-3; Horizons proposal slot N is track 4 + N.
 const CLASSIC_TRACKS := 4
 ## A Grand Prix is one cup of four races.
@@ -42,6 +43,7 @@ const CUPS := [
 	{"name": "Petal Cup", "tracks": [8, 9, 10, 11]},
 	{"name": "Lantern Cup", "tracks": [12, 13, 14, 15]},
 	{"name": "Skyport Cup", "tracks": [16, 17, 18, 19]},
+	{"name": "Wayfarer Cup", "tracks": [20, 21, 22, 23]},
 ]
 
 ## Kart bodies the player can pick; the id matches a weight class and KartModel chassis.
