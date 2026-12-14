@@ -11,15 +11,15 @@ var distance := 0.0
 var playing := true
 var gallery := ""
 var selected := -1
-var slots: Array = range(16)
+var slots: Array = range(TracksExtra.HORIZONS_COUNT)
 
 func _ready() -> void:
 	var crossing := 0
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--slot="):
 			slot = int(arg.get_slice("=",1))
-			if not arg.get_slice("=",1).is_valid_int() or slot not in range(16):
-				push_error("Expected --slot=0 through --slot=15")
+			if not arg.get_slice("=",1).is_valid_int() or slot not in range(TracksExtra.HORIZONS_COUNT):
+				push_error("Expected --slot=0 through --slot=19")
 				get_tree().quit(1)
 				return
 		elif arg.begins_with("--crossing="):
@@ -33,7 +33,7 @@ func _ready() -> void:
 		elif arg.begins_with("--slots="):
 			slots.clear()
 			for value in arg.trim_prefix("--slots=").split(","):
-				if value.is_valid_int() and int(value) in range(16):
+				if value.is_valid_int() and int(value) in range(TracksExtra.HORIZONS_COUNT):
 					slots.append(int(value))
 		elif arg.begins_with("--gallery="):
 			gallery = arg.trim_prefix("--gallery=")
@@ -55,7 +55,7 @@ func _ready() -> void:
 func _show_course(i: int) -> void:
 	if course:
 		course.free()
-	slot = posmod(i,16)
+	slot = posmod(i, TracksExtra.HORIZONS_COUNT)
 	data = TracksExtra.horizons_proposal(slot)
 	line = TrackData.new()
 	line.build(data.control)

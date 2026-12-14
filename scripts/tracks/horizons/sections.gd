@@ -17,6 +17,10 @@ const LAYOUT := {
 	"Skyport Express":[["cannon",584,174,27],["glide",1189,166,17],["cannon",1728,173,26]],
 	"Fossil Falls":[["jump",306,71,7],["jump",874,89,10],["jump",1517,77,9],["jump",2170,104,11]],
 	"Tideglass Ruins":[["dive",100,801,19],["jump",1156,78,7],["dive",1330,729,16]],
+	"Brassrail Junction":[["jump",503,84,8],["cannon",1015,155,24],["jump",1653,80,9]],
+	"Orchard Rapids":[["dive",190,386,14],["jump",900,72,7],["dive",1360,425,16]],
+	"Nimbus Regatta":[["glide",430,244,21],["jump",1178,88,8],["glide",1651,300,24]],
+	"Starforge Loop":[["cannon",531,167,26],["glide",1171,186,16],["cannon",1650,145,23]],
 	"Kitepeak Ridge":[["glide",389,282,23],["jump",1379,79,9],["glide",1650,303,24]]
 }
 static func height(s: Array, t: float) -> float:
