@@ -139,6 +139,35 @@ var _flame_cores: Array[MeshInstance3D] = []
 var _flame_bases: Array[Basis] = []
 var _driver_state: DriverState      # latest read-only snapshot (see get_driver_state)
 
+# --- Horizons crossings: jumps, cannons, glides (flown along the guide) and water
+const Sections = preload("res://scripts/tracks/horizons/sections.gd")
+## Sideways speed the kart can steer in the air, per kind of crossing (m/s).
+const AIR_LAT := {"jump": 6.5, "cannon": 7.5, "glide": 12.0}
+## Flight speed floor as a share of the kart's own top speed: no kart is stranded by a slow
+## approach, and a cannon always fires hard.
+const AIR_MIN := {"jump": 0.91, "cannon": 1.86, "glide": 0.91}
+const RING_REACH := 3.9            # metres from a ring's centre that still count
+const RING_SPEED := 1.6            # m/s added in the air per ring
+const RING_BOOST := 0.24           # seconds of boost on landing per ring
+const GLIDE_DIVE := 4.0            # metres a full dive drops below the glide path
+const GLIDE_DIVE_SPEED := 0.17     # extra speed at a full dive
+var spans: RefCounted = null       # the course's crossing lookup; null on the classic four
+var fly: Array = []                # the crossing being flown ([kind, start, length, height]); [] on the road
+var fly_d := 0.0                   # metres along the guide
+var fly_t := 0.0                   # 0 take-off .. 1 touch-down
+var fly_lat := 0.0
+var fly_lat_v := 0.0
+var fly_speed := 0.0
+var fly_dive := 0.0                # glides: 0 holding height .. 1 full dive (brake)
+var fly_rings := 0
+var _fly_ring_boost := 0.0
+var _fly_vy := 0.0
+var _land_span := -1               # start of the crossing landed last ...
+var _land_guard := 0.0             # ... and how long it is barred from launching again
+var immersion := 0.0               # 0 dry .. 1 the kart is under water
+var _wet := false
+var gear: KartGear
+
 
 func setup(td: TrackData, cdata: Dictionary, idx: int, player: bool, top: float) -> void:
 	track = td
@@ -587,6 +616,8 @@ func top_speed() -> float:
 		t *= 0.55
 	if boost_time > 0.0:
 		t *= 1.32 if boost_kind == 0 else 1.42
+	if immersion > 0.0:
+		t *= lerpf(1.0, 0.912, immersion)
 	return t
 
 
@@ -615,6 +646,14 @@ func step(dt: float, race_time: float) -> void:
 		brake = 0.0
 		steer = 0.0
 
+	if spans != null:
+		_land_guard = maxf(_land_guard - dt, 0.0)
+		if not fly.is_empty() or _crossing_check():
+			_fly_step(dt, steer, brake)
+			_air_items_and_timers(dt)
+			_update_progress(race_time, dt)
+			return
+
 	var q := track.query(position, track_idx)
 	track_idx = q["i"]
 	lat = q["lat"]
@@ -639,7 +678,13 @@ func step(dt: float, race_time: float) -> void:
 		vel -= up * vn
 	else:
 		grounded = false
-		vel += Vector3.DOWN * GRAVITY * dt
+		if immersion > 0.0:
+			# water holds the kart up: drift hops hang longer under the surface
+			vel += Vector3.DOWN * GRAVITY * lerpf(1.0, 0.62, immersion) * dt
+		else:
+			vel += Vector3.DOWN * GRAVITY * dt
+	if spans != null:
+		_update_water(h)
 
 	var fwd := (heading - up * heading.dot(up)).normalized()
 	var right := fwd.cross(up).normalized()
@@ -697,6 +742,8 @@ func step(dt: float, race_time: float) -> void:
 		if boost_time > 0.0:
 			fspeed = move_toward(fspeed, top, 55.0 * dt)
 		var grip := 2.6 if drifting else 11.0
+		if immersion > 0.0:
+			grip *= lerpf(1.0, 0.73, immersion)
 		if spin_time > 0.0:
 			grip = 1.5
 			fspeed = move_toward(fspeed, 0.0, 14.0 * dt)
@@ -794,6 +841,203 @@ func step(dt: float, race_time: float) -> void:
 	_wall_touch = touching
 
 	_update_progress(race_time, dt)
+
+
+# ------------------------------------------------------------------ crossings
+
+## On a crossing's sample range: launch from the take-off side, or (pushed back over the
+## far lip, reversing in, or creeping in after a hit) put the kart back on solid road.
+## Returns true when the kart has just launched.
+func _crossing_check() -> bool:
+	var s: Array = spans.launch_at(track.find_index(position, track_idx))
+	if s.is_empty():
+		return false
+	var start: int = s[1]
+	var length: int = s[2]
+	var q := track.query(position, track_idx)
+	var along := float(q["progress"]) - start
+	var guarded := _land_span == start and _land_guard > 0.0
+	if not guarded and fspeed > 0.5 and along < length * 0.5:
+		_launch(s, q)
+		return true
+	# the far half (or a crossing just landed): out onto the landing; the near half
+	# while rolling backwards: back onto the take-off
+	var to := start + length if (along >= length * 0.5 or guarded) else start - 2
+	var hw := track.hw[track.widx(to)]
+	position = track.point_at(to, clampf(float(q["lat"]), -hw + 0.8, hw - 0.8))
+	track_idx = track.widx(to)
+	if to < start and fspeed < 0.0:
+		vel -= heading * fspeed
+		fspeed = 0.0
+	return false
+
+
+func _launch(s: Array, q: Dictionary) -> void:
+	var kind: String = s[0]
+	fly = s
+	fly_d = float(q["progress"])
+	fly_t = 0.0
+	var hw: float = q["hw"]
+	fly_lat = clampf(float(q["lat"]), -hw + 0.8, hw - 0.8)
+	fly_lat_v = clampf(vel.dot(q["right"]), -AIR_LAT[kind], AIR_LAT[kind])
+	var floor_v: float = top_base * float(stats["top"]) * AIR_MIN[kind]
+	fly_speed = maxf(fspeed, floor_v)
+	fly_dive = 0.0
+	fly_rings = 0
+	_fly_ring_boost = 0.0
+	_fly_vy = 0.0
+	if drifting:
+		_cancel_drift(true)    # a drift held to the lip fires its mini-turbo into the jump
+	hop_pending = false
+	grounded = false
+	_hop_kick = true
+	if kind == "cannon":
+		add_boost(0.7, 0)
+	if is_player:
+		match kind:
+			"cannon":
+				Game.play_sfx("rocket", 0.0, 0.8)
+				Game.play_sfx("boost", -1.0, 0.75)
+			"glide":
+				Game.play_sfx("whoosh", -2.0, 0.85)
+				Game.play_sfx("hop", -8.0, 0.8)
+			_:
+				Game.play_sfx("hop", -4.0, 0.75)
+	if race and race.has_method("on_launch"):
+		race.on_launch(self, kind)
+
+
+## One step along a crossing: carried along the guide at the flight speed, steered
+## sideways, lifted by the crossing's arc (a glide can dive for speed with the brake).
+func _fly_step(dt: float, steer: float, brake: float) -> void:
+	var s := fly
+	var kind: String = s[0]
+	var start := float(s[1])
+	var length := float(s[2])
+	var lat_max: float = AIR_LAT[kind]
+	fly_lat_v = move_toward(fly_lat_v, steer * lat_max, (34.0 if kind == "glide" else 22.0) * dt)
+	if kind == "glide":
+		var diving := brake > 0.3 and spin_time <= 0.0
+		fly_dive = move_toward(fly_dive, 1.0 if diving else 0.0, (1.8 if diving else 1.1) * dt)
+	var spd := fly_speed * (1.0 + GLIDE_DIVE_SPEED * fly_dive)
+	fly_d += spd * dt
+	var t := clampf((fly_d - start) / length, 0.0, 1.0)
+	# rings: each is checked once, as the kart passes its spot, however fast it goes
+	var n := Sections.rings(s)
+	for j in n:
+		var f := (j + 1.0) / (n + 1.0)
+		if fly_t < f and t >= f:
+			_ring_check(s, j, f)
+	fly_t = t
+	var i0 := int(floor(fly_d / TrackData.STEP))
+	var fr := fly_d / TrackData.STEP - i0
+	var a := track.widx(i0)
+	var b := track.widx(i0 + 1)
+	var centre := track.pts[a].lerp(track.pts[b], fr)
+	var r := track.right[a].lerp(track.right[b], fr).normalized()
+	var f3 := track.fwd[a].lerp(track.fwd[b], fr).normalized()
+	var hw := lerpf(track.hw[a], track.hw[b], fr)
+	fly_lat += fly_lat_v * dt
+	if absf(fly_lat) > hw - 0.8:
+		fly_lat = signf(fly_lat) * (hw - 0.8)
+		fly_lat_v = 0.0
+	var alt := Sections.height(s, t) - fly_dive * GLIDE_DIVE * sin(PI * t)
+	var p := centre + r * fly_lat + Vector3.UP * alt
+	if dt > 0.0:
+		vel = (p - position) / dt
+		_fly_vy = vel.y
+	position = p
+	heading = (f3 * spd + r * fly_lat_v).normalized()
+	ground_up = ground_up.slerp(track.up[a].lerp(Vector3.UP, 0.5).normalized(), 1.0 - exp(-5.0 * dt)).normalized()
+	fspeed = spd
+	grounded = false
+	offroad = false
+	lat = fly_lat
+	cur_hw = hw
+	track_idx = a
+	immersion = 0.0
+	if t >= 1.0:
+		_land()
+
+
+func _ring_check(s: Array, j: int, f: float) -> void:
+	var target := Sections.target(s, j)
+	var ring_alt := Sections.height(s, f) + 1.28
+	var body_alt := Sections.height(s, f) - fly_dive * GLIDE_DIVE * sin(PI * f) + 0.6
+	if Vector2(fly_lat - target, body_alt - ring_alt).length() > RING_REACH:
+		return
+	fly_rings += 1
+	fly_speed += RING_SPEED
+	_fly_ring_boost += RING_BOOST
+	_flame_pop = 1.0
+	if is_player:
+		Game.play_sfx("item_get", -3.0, 1.05 + 0.12 * fly_rings)
+	if race and race.has_method("on_ring"):
+		race.on_ring(self, position + Vector3.UP * 1.3)
+
+
+func _land() -> void:
+	var s := fly
+	var kind: String = s[0]
+	var end: int = int(s[1]) + int(s[2])
+	var spd := fly_speed * (1.0 + GLIDE_DIVE_SPEED * fly_dive)
+	fly = []
+	fly_dive = 0.0
+	_land_span = int(s[1])
+	_land_guard = 0.75
+	var i := track.widx(end)
+	var hw := track.hw[i]
+	position = track.point_at(i, clampf(fly_lat, -hw + 0.8, hw - 0.8))
+	track_idx = i
+	ground_up = track.up[i]
+	var fwd := track.fwd[i]
+	var rgt := track.right[i]
+	heading = (fwd * maxf(spd, 1.0) + rgt * fly_lat_v * 0.35).normalized()
+	if kind == "cannon":
+		# a cannon's speed would put the kart into the next wall: it lands hot but
+		# settles back to a strong boost
+		spd = minf(spd, top_base * float(stats["top"]) * 1.3)
+	fspeed = spd
+	vel = heading * fspeed + rgt * fly_lat_v * 0.3
+	grounded = true
+	_land_kick = clampf(-_fly_vy, 6.0, 15.0)
+	if _fly_ring_boost > 0.0:
+		add_boost(_fly_ring_boost, 0)
+	elif kind == "cannon":
+		add_boost(0.5, 0)
+	if is_player:
+		Game.play_sfx("bump", -5.0, 0.72)
+	if race:
+		race.stat("land_" + kind)
+		if fly_rings > 0:
+			race.stat("rings_%d" % fly_rings)
+
+
+## Items, boosts and timers keep running in the air.
+func _air_items_and_timers(dt: float) -> void:
+	var item_pressed := in_item and not _prev_item
+	_prev_item = in_item
+	_prev_drift = in_drift
+	if item_pressed and item != "" and not frozen and spin_time <= 0.0:
+		_use_item()
+	boost_time = maxf(boost_time - dt, 0.0)
+	boost_hi_time = maxf(boost_hi_time - dt, 0.0)
+	boost_kind = 1 if boost_hi_time > 0.0 else 0
+
+
+## Water on a dive section: how deep the kart sits (h: height above the road).
+func _update_water(h: float) -> void:
+	var depth: float = spans.depths[track_idx]
+	immersion = clampf((depth - maxf(h, 0.0)) / 1.3, 0.0, 1.0) if depth > 0.0 else 0.0
+	var wet := immersion > 0.35
+	if wet != _wet:
+		_wet = wet
+		if absf(fspeed) > 4.0:
+			_emit_land_puff(9.0)
+			if gear:
+				gear.splash()
+			if is_player:
+				Game.play_sfx("whoosh", -6.0, 0.55 if wet else 0.7)
 
 
 func _cancel_drift(give_boost: bool) -> void:
@@ -910,6 +1154,9 @@ func hit(strength := 1.0) -> bool:
 	if race:
 		race.stat("kart_hit_and_spun")
 	vel *= 0.35
+	if not fly.is_empty():
+		fly_speed *= 0.8     # still carried across: a hit in the air only costs speed
+		fly_dive = 0.0
 	boost_time = 0.0
 	boost_hi_time = 0.0
 	boost_kind = 0
@@ -1330,6 +1577,12 @@ func _update_transform(dt: float) -> void:
 	if not grounded:
 		target_roll *= 0.4
 		target_pitch = target_pitch * 0.4 + 0.02
+	var tilt_max := 0.2
+	if not fly.is_empty():
+		# in the air: nose follows the arc, and the kart banks into midair steering
+		tilt_max = 0.42
+		target_pitch = clampf(_fly_vy * 0.028, -0.36, 0.3)
+		target_roll = clampf(-fly_lat_v * (0.03 if fly[0] == "glide" else 0.018), -0.36, 0.36)
 	# road feel: a gentle ripple on tarmac, choppier off-road, rumble on the kerbs
 	_road_dist += absf(fspeed) * dt
 	var d := _road_dist
@@ -1357,8 +1610,8 @@ func _update_transform(dt: float) -> void:
 		_susp_y += _susp_v * h
 		_sq_v += ((0.0 - _sq) * 320.0 - _sq_v * 9.0) * h
 		_sq += _sq_v * h
-	tilt_roll = clampf(tilt_roll, -0.2, 0.2)
-	tilt_pitch = clampf(tilt_pitch, -0.16, 0.16)
+	tilt_roll = clampf(tilt_roll, -tilt_max, tilt_max)
+	tilt_pitch = clampf(tilt_pitch, -maxf(0.16, tilt_max), maxf(0.16, tilt_max))
 	_susp_y = clampf(_susp_y, -0.12, 0.12)
 	_sq = clampf(_sq, -0.22, 0.3)
 	# spin-out: a fast whip that winds down, a hop, and a wobble as it settles
@@ -1388,6 +1641,12 @@ func _update_transform(dt: float) -> void:
 	# a quick blink while the kart is still protected after a spin-out
 	model.visible = not (hit_guard > 0.0 and spin_time <= 0.0 and fmod(hit_guard * 8.0, 1.0) < 0.3)
 	model.animate(dt, fspeed, in_steer if spin_time <= 0.0 else 0.0)
+	if spans != null:
+		if gear == null:
+			gear = KartGear.new()
+			model.add_child(gear)
+			gear.setup(self)
+		gear.update(dt)
 	_publish_driver_state(dt, ev_hop, ev_land, ev_bump)
 	_update_effects(dt)
 	var boosting := boost_time > 0.0

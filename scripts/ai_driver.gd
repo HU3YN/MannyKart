@@ -11,6 +11,9 @@ var reverse_time := 0.0
 var lane_timer := 0.0
 var rng := RandomNumberGenerator.new()
 var want_drift := false
+var _aim_err := 0.0       # how far off this driver lines up a ring (lower skill, wider)
+
+const Sections = preload("res://scripts/tracks/horizons/sections.gd")
 
 
 func _init(seed_val: int, skill_val: float) -> void:
@@ -20,6 +23,9 @@ func _init(seed_val: int, skill_val: float) -> void:
 
 
 func update(k: Kart, dt: float, race) -> void:
+	if not k.fly.is_empty():
+		_fly(k, dt, race)
+		return
 	var td := k.track
 	lane_timer -= dt
 	if lane_timer <= 0.0:
@@ -102,6 +108,37 @@ func update(k: Kart, dt: float, race) -> void:
 	k.in_steer = steer
 	k.in_drift = drift
 	k.in_item = false
+	_items(k, dt, race)
+
+
+## In the air: line up the next ring, then (on a glide) dive for speed once the
+## last ring is behind.
+func _fly(k: Kart, dt: float, race) -> void:
+	var s: Array = k.fly
+	var n := Sections.rings(s)
+	var target := 0.0
+	var next := -1
+	for j in n:
+		if (j + 1.0) / (n + 1.0) > k.fly_t + 0.02:
+			next = j
+			break
+	if next >= 0:
+		target = Sections.target(s, next) + _aim_err
+	else:
+		target = clampf(k.fly_lat, -2.0, 2.0)
+	if k.fly_t < 0.02:
+		_aim_err = rng.randf_range(-1.0, 1.0) * lerpf(3.2, 0.4, skill)
+	var steer := clampf((target - k.fly_lat) * 0.55 - k.fly_lat_v * 0.09, -1.0, 1.0)
+	var dive := 0.0
+	if s[0] == "glide" and next < 0 and skill > 0.6 and k.fly_t < 0.8:
+		dive = 1.0
+	k.in_throttle = 1.0
+	k.in_brake = dive
+	k.in_steer = steer
+	k.in_drift = false
+	k.in_item = false
+	stuck_time = 0.0
+	reverse_time = 0.0
 	_items(k, dt, race)
 
 

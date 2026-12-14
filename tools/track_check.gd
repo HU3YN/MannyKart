@@ -15,6 +15,10 @@ extends Node
 ##    finish inside the time limit, never fall off or leave the barriers, and never sit
 ##    stuck. Prints lap times so main and a branch can be compared.
 ##
+## On courses with crossings (jumps, cannons, glides, dives) the race also checks that
+## every launch lands, that no kart re-launches off the crossing it just landed on, and
+## prints how many rings were flown through and how long karts spent under water.
+##
 ## Run: godot --headless --path . res://tools/track_check.tscn -- [--tracks=0,1,2,3] [--laps=2] [--no-build]
 ## Ends with "track_check: N failure(s)" and exits 1 when anything failed.
 
@@ -32,6 +36,9 @@ const MIN_APART := 100        # samples (metres along the lap) before two parts 
 const GRID_RADIUS_MIN := 30.0 # tightest bend radius allowed along the starting grid, metres
 const LAP_SECS_MAX := 150.0   # time limit per lap for the slowest AI kart
 const STUCK_SECS := 4.0       # a kart slower than 2 m/s for this long counts as stuck
+
+const Sections = preload("res://scripts/tracks/horizons/sections.gd")
+const HorizonsBuilder = preload("res://scripts/tracks/horizons/builder.gd")
 
 var fails := 0
 var warns := 0
@@ -66,14 +73,17 @@ func _run() -> void:
 			build = false
 	for ti in tracks:
 		print("== track %d" % ti)
-		var def: Dictionary = Tracks.get_track(ti)
+		var def: Dictionary = Game.track_def(ti)
 		var td := TrackData.new()
 		td.build(def["control"])
+		var spans: RefCounted = null
+		if def.has("crossings"):
+			spans = Sections.new(def["crossings"], td.n)
 		_check_definition(ti, def, td)
 		_check_line(ti, td)
 		if build:
 			_check_build(ti, def, td)
-		_check_race(ti, td, laps)
+		_check_race(ti, td, laps, spans)
 	print("track_check: %d failure(s)" % fails)
 	get_tree().quit(1 if fails > 0 else 0)
 
@@ -153,7 +163,7 @@ func _check_build(ti: int, def: Dictionary, td: TrackData) -> void:
 	var host := Node3D.new()
 	add_child(host)
 	var t0 := Time.get_ticks_msec()
-	var b := TrackBuilder.new()
+	var b: TrackBuilder = HorizonsBuilder.new() if def.has("crossings") else TrackBuilder.new()
 	b.build(host, td, def)
 	var st: Array = b._stats(host)
 	_check(b.start_lights.size() == 5, "track %d built with 5 start lights" % ti)
@@ -163,7 +173,7 @@ func _check_build(ti: int, def: Dictionary, td: TrackData) -> void:
 	host.queue_free()
 
 
-func _check_race(ti: int, td: TrackData, laps: int) -> void:
+func _check_race(ti: int, td: TrackData, laps: int, spans: RefCounted = null) -> void:
 	var old_laps := Game.laps
 	Game.laps = laps
 	seed(9000 + ti)
@@ -177,7 +187,23 @@ func _check_race(ti: int, td: TrackData, laps: int) -> void:
 		k.place_at(TrackBuilder.grid_index_for(td, slot), TrackBuilder.grid_lat_for(td, slot))
 		k.controller = AIDriver.new(slot * 17 + 3, 0.82 + slot * 0.02)
 		k.frozen = false
+		k.spans = spans
 		karts.append(k)
+	# crossings: launches and landings per kind, re-launches off a just-landed crossing
+	var launches := {}
+	var lands := {}
+	var relaunch := 0
+	var rings := 0
+	var wet_secs := 0.0
+	var was_flying: Array[bool] = []
+	var land_at: Array[float] = []
+	var land_span: Array[int] = []
+	var fly_kind: Array[String] = []
+	for k in karts:
+		fly_kind.append("")
+		was_flying.append(false)
+		land_at.append(-10.0)
+		land_span.append(-1)
 	var stuck := []
 	var stuck_max := []
 	var off := []
@@ -200,7 +226,27 @@ func _check_race(ti: int, td: TrackData, laps: int) -> void:
 			if k.finished:
 				continue
 			all_done = false
+			var rings_before: int = k.fly_rings
 			k.step(DT, t)
+			var flying := not k.fly.is_empty()
+			if flying and not was_flying[idx]:
+				var kind: String = k.fly[0]
+				launches[kind] = int(launches.get(kind, 0)) + 1
+				fly_kind[idx] = kind
+				if int(k.fly[1]) == land_span[idx] and t - land_at[idx] < 1.5:
+					relaunch += 1
+			elif was_flying[idx] and not flying:
+				var kind2: String = fly_kind[idx]
+				lands[kind2] = int(lands.get(kind2, 0)) + 1
+				land_at[idx] = t
+				land_span[idx] = k._land_span
+			if flying and k.fly_rings > rings_before:
+				rings += k.fly_rings - rings_before
+			was_flying[idx] = flying
+			if k.immersion > 0.5:
+				wet_secs += DT
+			if flying:
+				continue
 			# stuck, fallen or outside the barriers
 			if t > 4.0:
 				stuck[idx] = stuck[idx] + DT if absf(k.fspeed) < 2.0 else 0.0
@@ -242,6 +288,16 @@ func _check_race(ti: int, td: TrackData, laps: int) -> void:
 	var wall_sum := 0
 	for w in walls:
 		wall_sum += w
+	if spans != null:
+		var l_total := 0
+		var d_total := 0
+		for kk in launches:
+			l_total += int(launches[kk])
+		for kk in lands:
+			d_total += int(lands[kk])
+		_check(l_total == d_total, "track %d every launch lands (%d launches %s, %d landings)" % [ti, l_total, str(launches), d_total])
+		_check(relaunch == 0, "track %d no kart launches again off the crossing it just landed on (%d)" % [ti, relaunch])
+		_info("track %d crossings: rings flown through %d, kart-seconds under water %.1f" % [ti, rings, wet_secs])
 	_info("track %d %.0f m, AI lap times: best %.2f s, average %.2f s, slowest finish %.2f s, wall hits %d" % [
 		ti, td.length, best, avg, slowest, wall_sum])
 	for k in karts:

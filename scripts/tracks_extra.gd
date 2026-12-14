@@ -78,3 +78,25 @@ static func starlight_causeway() -> Dictionary:
 		"lighthouse": Vector2(300, 265),
 		"seed": 58,
 	}
+
+
+const HORIZONS_COUNT := 20
+
+## Proposed layouts only. The slot is local to Horizons, never a Game.track_index.
+## Keep this out of Tracks.get_track until traversal and menu support are available.
+static func horizons_proposal(slot: int) -> Dictionary:
+	if slot < 0 or slot >= HORIZONS_COUNT:
+		return {}
+	var d: Dictionary
+	if slot < 4:
+		d = load("res://scripts/tracks/horizons/routes.gd").route(slot)
+	elif slot < 8:
+		d = load("res://scripts/tracks/horizons/second_half.gd").course(slot)
+	elif slot < 12:
+		d = load("res://scripts/tracks/horizons/encore.gd").course(slot)
+	elif slot < 16:
+		d = load("res://scripts/tracks/horizons/horizons.gd").course(slot)
+	else:
+		d = load("res://scripts/tracks/horizons/wayfarer.gd").course(slot)
+	d["crossings"] = load("res://scripts/tracks/horizons/sections.gd").LAYOUT[d.name].duplicate(true)
+	return d

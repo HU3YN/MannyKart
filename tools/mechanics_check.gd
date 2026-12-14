@@ -2,6 +2,8 @@ extends Node
 ## Driving and drifting checks on a plain test ring (no scenery, no other karts).
 ## Steps one kart's physics directly at the game's 120 Hz substep and prints
 ## PASS/FAIL lines for driving, drifting, mini-turbos, hits, walls and laps.
+## The last group puts a jump, a glide and a pool on the ring (the crossings used by
+## the Horizons courses) and checks launches, landings, rings and water handling.
 ## Run: godot --headless --path . res://tools/mechanics_check.tscn
 
 const DT := 1.0 / 120.0
@@ -200,5 +202,113 @@ func _run() -> void:
 	k5.hit(1.0)
 	_check(k5.boost_time == 0.0 and k5.boost_kind == 0, "a hit ends every boost")
 
+	_crossings()
+
 	print("mechanics_check: %d failed" % fails)
 	get_tree().quit(1 if fails > 0 else 0)
+
+
+const Sections = preload("res://scripts/tracks/horizons/sections.gd")
+
+
+## Steps a kart until a condition holds (or the time runs out); returns the time taken.
+func _until(k: Kart, secs: float, f: Callable, done: Callable) -> float:
+	var t0 := t
+	var n := int(round(secs / DT))
+	for i in n:
+		f.call(k)
+		k.step(DT, t)
+		t += DT
+		if done.call(k):
+			break
+	return t - t0
+
+
+func _crossings() -> void:
+	# a wider ring (the crossings are sized for real courses): a 30 m jump at 60 m, a
+	# 120 m glide at 150 m (the shortest on the courses is 115 m) and a 280 m pool,
+	# 6 m deep, at 330 m
+	var ctrl := []
+	for i in 24:
+		var a := TAU * i / 24.0
+		ctrl.append(Vector4(cos(a) * 120.0, sin(a) * 120.0, 0.0, RING_HW))
+	td = TrackData.new()
+	td.build(ctrl)
+	var layout := [["jump", 60, 30, 6], ["glide", 150, 120, 12], ["dive", 330, 280, 6]]
+	var spans := Sections.new(layout, td.n)
+	var launches := [0]
+	# 9. a jump launches, flies the gap and lands on the far side, once
+	var k := _new_kart(20, 0.0)
+	k.spans = spans
+	_drive(k, 0.05, _cruise)
+	var flying := [false]
+	var spent := _until(k, 6.0, func(kk: Kart) -> void:
+		_cruise(kk)
+		if not kk.fly.is_empty() and not flying[0]:
+			launches[0] += 1
+		flying[0] = not kk.fly.is_empty(), func(kk: Kart) -> bool: return kk.track_idx > 100 and kk.fly.is_empty())
+	_check(launches[0] == 1 and k.fly.is_empty() and k.grounded, "a jump launches once and lands (%d launch, %.2f s to 100 m)" % [launches[0], spent])
+	_check(k.track_idx >= 90 and k.track_idx < 130, "the kart lands past the gap (at %d m)" % k.track_idx)
+	# 10. the landing bug: a kart nudged back onto the far edge of the jump it just
+	# landed on must not be thrown into the same jump again
+	var k2 := _new_kart(87, 0.0)
+	k2.spans = spans
+	k2.fspeed = 20.0
+	k2.vel = k2.heading * 20.0
+	_drive(k2, DT, _cruise)
+	_check(k2.fly.is_empty() and k2.track_idx >= 90, "a kart on the far edge of a jump is put on the landing, not launched (at %d m)" % k2.track_idx)
+	var k3 := _new_kart(20, 0.0)
+	k3.spans = spans
+	_until(k3, 6.0, _cruise, func(kk: Kart) -> bool: return kk._land_guard > 0.0 and kk.fly.is_empty())
+	k3.place_at(89, 0.0)               # pushed straight back over the far lip
+	k3.fspeed = 18.0
+	k3.vel = k3.heading * 18.0
+	_drive(k3, 0.2, _cruise)
+	_check(k3.fly.is_empty(), "a kart pushed back over the lip it just landed on drives on")
+	# 11. a slow kart still clears the gap
+	var k4 := _new_kart(57, 0.0)
+	k4.spans = spans
+	k4.fspeed = 4.0
+	k4.vel = k4.heading * 4.0
+	_until(k4, 2.0, _cruise, func(kk: Kart) -> bool: return not kk.fly.is_empty())
+	_check(not k4.fly.is_empty() and k4.fly_speed >= 28.0 * float(k4.stats["top"]) * 0.9, "a slow kart is carried across at flight speed (%.1f m/s)" % k4.fly_speed)
+	# 12. glide: steering reaches the rings; diving after the last ring is faster
+	var res := []
+	for dive in [false, true]:
+		var kg := _new_kart(125, 0.0)
+		kg.spans = spans
+		_drive(kg, 0.05, _cruise)
+		_until(kg, 4.0, _cruise, func(kk: Kart) -> bool: return not kk.fly.is_empty())
+		var air := _until(kg, 6.0, func(kk: Kart) -> void:
+			var n := Sections.rings(kk.fly)
+			var next := -1
+			for j in n:
+				if (j + 1.0) / (n + 1.0) > kk.fly_t + 0.02:
+					next = j
+					break
+			var tgt := Sections.target(kk.fly, next) if next >= 0 else 0.0
+			kk.in_throttle = 1.0
+			kk.in_steer = clampf((tgt - kk.fly_lat) * 0.55 - kk.fly_lat_v * 0.09, -1.0, 1.0)
+			kk.in_brake = 1.0 if dive and next < 0 else 0.0, func(kk: Kart) -> bool: return kk.fly.is_empty())
+		res.append([kg.fly_rings, air])
+	_check(int(res[0][0]) == 3, "a glide steered at the rings collects all 3 (%d)" % int(res[0][0]))
+	_check(float(res[1][1]) < float(res[0][1]), "diving after the last ring lands sooner (%.2f s against %.2f s)" % [float(res[1][1]), float(res[0][1])])
+	var kn := _new_kart(125, 0.0)
+	kn.spans = spans
+	_until(kn, 4.0, _cruise, func(kk: Kart) -> bool: return not kk.fly.is_empty())
+	_until(kn, 6.0, func(kk: Kart) -> void:
+		kk.in_throttle = 1.0
+		kk.in_steer = 0.0
+		kk.in_brake = 0.0, func(kk: Kart) -> bool: return kk.fly.is_empty())
+	_check(kn.fly_rings < 3, "a glide flown straight misses rings (%d of 3)" % kn.fly_rings)
+	# 13. water: under the surface the kart is slower and slides more
+	var kw := _new_kart(290, 0.0)
+	kw.spans = spans
+	_drive(kw, 1.0, _cruise)
+	var dry_top := kw.top_speed()
+	_until(kw, 4.0, _cruise, func(kk: Kart) -> bool: return kk.track_idx >= 470)
+	_check(kw.immersion > 0.9, "the kart is under water in the middle of the pool (immersion %.2f)" % kw.immersion)
+	var wet_top := kw.top_speed()
+	_check(wet_top < dry_top * 0.95, "top speed under water %.1f m/s against %.1f m/s dry" % [wet_top, dry_top])
+	_until(kw, 10.0, _cruise, func(kk: Kart) -> bool: return kk.track_idx >= 630)
+	_check(kw.immersion == 0.0 and kw.fly.is_empty(), "the kart drives out of the pool dry")

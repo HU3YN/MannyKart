@@ -687,7 +687,7 @@ func show_results(rows: Array, player_place: int, new_record: bool) -> void:
 		msg = "Time Trial complete"
 	var over := "RACE RESULTS"
 	if gp:
-		over = "GRAND PRIX  ·  RACE %d OF %d" % [Game.cup_race + 1, Game.TRACK_NAMES.size()]
+		over = "%s  ·  RACE %d OF %d" % [Game.cup_name().to_upper(), Game.cup_race + 1, Game.cup_size()]
 	elif tt:
 		over = "TIME TRIAL"
 	var head := MenuUI.Painter.new()

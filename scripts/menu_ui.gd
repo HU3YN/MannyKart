@@ -410,7 +410,7 @@ static func track_outline(ti: int) -> PackedVector2Array:
 	if _outlines.has(ti):
 		return _outlines[ti]
 	var td := TrackData.new()
-	td.build(Tracks.get_track(ti)["control"])
+	td.build(Game.track_def(ti)["control"])
 	var raw := PackedVector2Array()
 	var mn := Vector2(INF, INF)
 	var mx := Vector2(-INF, -INF)
