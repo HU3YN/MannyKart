@@ -2,6 +2,10 @@ extends RefCounted
 ## Metres from the line, span, peak height above the guide or depth of the pool.
 ## Air spans leave the sampled guide intact for rank, targeting, AI and map queries.
 const LAYOUT := {
+	"Honeybell Vale":[["dive",146,438,14],["jump",867,72,8],["glide",1333,146,17]],
+	"Frostlight Palace":[["glide",426,224,22],["jump",1297,86,9],["glide",1672,196,19]],
+	"Riviera Royale":[["cannon",240,112,25],["dive",576,318,14],["cannon",1164,182,26]],
+	"Sunlion Sands":[["glide",525,182,20],["cannon",1335,114,24],["jump",1798,74,9]],
 	"Citrus Quay":[["dive",225,347,12],["jump",1476,65,7]],
 	"Clockwork Canyon":[["cannon",1250,122,22]],
 	"Sugarpine Village":[["jump",692,72,8],["jump",1325,62,6]],

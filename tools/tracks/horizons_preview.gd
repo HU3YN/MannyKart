@@ -19,7 +19,7 @@ func _ready() -> void:
 		if arg.begins_with("--slot="):
 			slot = int(arg.get_slice("=",1))
 			if not arg.get_slice("=",1).is_valid_int() or slot not in range(TracksExtra.HORIZONS_COUNT):
-				push_error("Expected --slot=0 through --slot=19")
+				push_error("Expected --slot=0 through --slot=23")
 				get_tree().quit(1)
 				return
 		elif arg.begins_with("--crossing="):

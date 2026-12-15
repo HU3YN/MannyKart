@@ -80,7 +80,7 @@ func _run() -> void:
 		await get_tree().process_frame
 	_check(checked==end-start, "all requested proposals checked")
 	if checked==TracksExtra.HORIZONS_COUNT:
-		_check(counts=={"jump":17,"cannon":9,"glide":10,"dive":8}, "44 crossings")
+		_check(counts=={"jump":20,"cannon":12,"glide":14,"dive":10}, "56 crossings")
 	print("horizons_check: %d proposals, %s, %d failure(s)" % [checked,counts,fails])
 	get_tree().quit(1 if fails else 0)
 
