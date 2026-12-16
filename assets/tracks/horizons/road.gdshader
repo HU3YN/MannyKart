@@ -15,6 +15,9 @@ uniform vec3 base_color : source_color = vec3(0.30, 0.31, 0.36);
 uniform vec3 line_color : source_color = vec3(0.97, 0.96, 0.92);
 uniform vec3 edge_tint : source_color = vec3(.3,.52,.65);
 uniform float glow = 0.0;
+uniform bool riviera = false;
+uniform bool vale = false;
+uniform bool palace = false;
 uniform vec3 glow_a : source_color = vec3(0.2, 1.0, 0.9);
 uniform vec3 glow_b : source_color = vec3(1.0, 0.3, 0.8);
 uniform float frost = 0.0;   // frost and grit at the edges (snow track)
@@ -224,6 +227,7 @@ void fragment() {
 
 	// ---- bump from screen-space derivatives (no extra texture taps)
 	float hgt = (g2 * 0.6 + g1 * 0.4) * near * 0.6 + stone_h * 0.9 - hair * 0.4 - seal * 0.15 + paint * 0.15;
+	vec3 surface_normal = NORMAL;
 	vec3 dpdx = dFdx(VERTEX);
 	vec3 dpdy = dFdy(VERTEX);
 	float hx = dFdx(hgt);
@@ -252,7 +256,7 @@ void fragment() {
 	ROUGHNESS = clamp(rough, 0.05, 1.0);
 	SPECULAR = 0.35;
 
-	if (glow > 0.0) {
+	if (!riviera && glow > 0.0) {
 		// original "light current" pattern: flowing chevrons between glowing rails
 		float chev = fract((y - abs(UV.x) * 6.0) / 7.0 - TIME * 0.6);
 		// thin accents only (well under a tenth of the road glows) so karts read against it
@@ -267,11 +271,77 @@ void fragment() {
 		EMISSION += lamp_color * pool * (0.08 + col * 2.0);
 	}
 
-	if (COLOR.b > 0.0) {
+	if (!riviera && !vale && COLOR.b > 0.0) {
 		vec2 p=vec2(UV.x*7.,UV.y*5.);
 		float a=sin(p.x+sin(p.y*.73+TIME))+sin(p.y*1.34+sin(p.x+TIME*.71))+sin(p.x*.49+p.y*.61+TIME);
 		float crest=1.-smoothstep(.025,.29,abs(a));
 		ALBEDO *= mix(vec3(1.),vec3(.36,1.,1.14),COLOR.b);
 		EMISSION += COLOR.b*vec3(.024,.31,.39)*(.16+.44*crest);
+	}
+
+	// Rain film breaks up over the aggregate. SSR supplies the moving
+	// reflections. Local colour along the kerbs survives off-screen lights.
+	if (riviera) {
+		float water = COLOR.b;
+		float rain = nz(p * vec2(.078,.124))*.58 + n2*.32 + g1*.10;
+		float film = smoothstep(.31,.63,rain);
+		float grain_mask = mix(1.,.67 + .53*g2,near);
+		NORMAL = normalize(abs(det)*surface_normal - grad * (.0008 + .003*(1.-film))*near);
+		ROUGHNESS = mix(mix(.29,.085,film),.52,water);
+		SPECULAR = mix(.69,.32,water);
+		ALBEDO = col * mix(.69,1.,water);
+		float border = smoothstep(.22,1.,lat+.11*(n2-.5));
+		float edge_light = border * (.28 + .72*pool);
+		vec3 neon = mix(glow_a,glow_b,.5+.46*sin(y*.079+sx*2.5));
+		float guide = smoothstep(.96,.99,fract((y - lat*5.)/9.-TIME*.33))*(1.-smoothstep(.41,.52,lat));
+		EMISSION = (edge*cover*(1.-wear*.49)*line_color*1.5 +
+			neon * (edge_light * .22 * grain_mask + guide*.043*mid)) * (1.-water*.68);
+	}
+	// Honeycomb paving with shallow bevels. Fade the joints before they alias.
+	if (vale) {
+		vec2 pitch = vec2(1.,1.73205);
+		vec2 a = mod(p,pitch)-pitch*.5;
+		vec2 b = mod(p+pitch*.5,pitch)-pitch*.5;
+		vec2 h = dot(a,a)<dot(b,b) ? a : b;
+		float seam = max(abs(h.x),dot(abs(h),vec2(.5,.866025)));
+		float grout = smoothstep(.465,.5,seam)*near;
+		float tint = (hash2(floor((p-h)*2.+.5))-.5)*.1*mid;
+		float rim = band(lat,.856,.875,aa);
+		ALBEDO = col*(.87+tint-.26*grout) + vec3(.44,.24,.05)*rim;
+		ROUGHNESS = .54+.23*grout+g1*.08;
+		SPECULAR = .39;
+	}
+	if ((vale || riviera) && COLOR.b > .001) {
+		float water = COLOR.b;
+		// Two moving wave fields focus light into branching caustics.
+		vec2 q = p*.84;
+		vec3 w = vec3(q, TIME*.53);
+		mat3 warp = mat3(vec3(-2.,-1.,2.),vec3(3.,-2.,1.),vec3(1.,2.,2.));
+		w = warp*w*.51;
+		float d = length(fract(w)-.5);
+		w = warp*w*.42;
+		d = min(d,length(fract(w)-.5));
+		w = warp*w*.34;
+		d = min(d,length(fract(w)-.5));
+		float light = pow(min(d, .61),6.) * 9.;
+		ALBEDO *= mix(vec3(1.),vec3(.18,.84,1.),water);
+		EMISSION += water*vec3(.11,.85,1.)*(.028+light*(.27+n2*.68));
+	}
+	// Satin ice, crosswind scuffs and soft powder at the shoulders.
+	if (palace) {
+		float frostline = smoothstep(.55,.97,lat+(n2-.5)*.18+(g1-.5)*.07);
+		float scuff = nz(vec2(sx*5.+y*.007,y*.034));
+		float brushed = smoothstep(.29,.69,scuff)*(.4+.6*near);
+		float film = mix(.14,.31,brushed);
+		float flake = smoothstep(.77,.85,g2)*near;
+		float side = band(lat,.857,.876,aa);
+		float diamond = 1.-smoothstep(.024,.033,abs(fract(y/5.)-.5)*.31+abs(lat-.84));
+		vec3 ice = mix(vec3(.019,.067,.134),vec3(.11,.22,.36),.38*n2+.24*n1+.11*brushed);
+		ALBEDO = mix(ice,col,.19+.81*frostline);
+		ALBEDO = mix(ALBEDO,line_color,.73*max(edge,dpaint));
+		NORMAL = normalize(abs(det)*surface_normal-grad*(.001+.0025*near+.014*frostline));
+		SPECULAR = mix(.63,.28,frostline);
+		ROUGHNESS = mix(film,.78,frostline);
+		EMISSION = vec3(.12,.54,.72)*(.045+side*.91+flake*.54) + vec3(1.25,.63,.18)*diamond*mid;
 	}
 }
