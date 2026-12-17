@@ -55,6 +55,7 @@ func build(builder:TrackBuilder) -> void:
 		var p := Vector2(sin(a),cos(a))*rng.randf_range(155.,456.)
 		frame = Transform3D(Basis(Vector3.UP,-a),Vector3(p.x,rng.randf_range(57.,109.),p.y))
 		if p.y > -103. and p.x > -110.: _air_lantern(j)
+	preload("res://scripts/tracks/starway/spectators.gd").new().build(b)
 	for i in range(0,td.n,12):
 		for side in [-1,1]:
 			var p := td.point_at(i,side*rng.randf_range(24.,47.))
@@ -62,6 +63,22 @@ func build(builder:TrackBuilder) -> void:
 	for i in 560:
 		var p := Vector2(rng.randf_range(-453.,453.),rng.randf_range(-453.,453.))
 		if _lot(p,6.,rng.randf_range(-PI,PI)): _tree()
+	# Densify the radial roads only after the original tree sites are set.
+	for arm in Plan.SPOKES:
+		var end := Plan.point(arm)
+		var side := end.normalized().orthogonal()
+		for j in range(40, int(end.length())-32, 24):
+			for d in [-1,1]:
+				var p: Vector2 = end.normalized()*(j+rng.randf_range(-6.,6.))+side*d*rng.randf_range(16.,28.)
+				if _lot(p,5.,rng.randf_range(-PI,PI)): _tree()
+	# A second layer behind the orchards. It only occupies empty sites.
+	for i in range(28,1570,57):
+		for d in [1,-1]:
+			var a := td.point_at(i, d*rng.randf_range(68.,116.))
+			var p := Vector2(a.x,a.z)
+			if p.x < -148. or p.length()>465.: continue
+			var front := (td.pts[i]-a).slide(Vector3.UP)
+			if _lot(p,13.,atan2(front.x,front.z)): _cottage(i)
 	# Central observatory is an open pavilion. All five roads meet below it.
 	frame = Transform3D(Basis.IDENTITY,Vector3.UP*Plan.ground(Vector2.ZERO))
 	for k in 3:
@@ -113,6 +130,25 @@ func _halo_at(at:Vector3,r:float,tint:String) -> void:
 
 func _tree() -> void:
 	var h := rng.randf_range(7.,16.)
+	# Thick ground cover at the foot of each tree hides the terrain seam.
+	# Vary by position so the extra foliage consumes no layout RNG.
+	var spin := frame.origin.x*.047+frame.origin.z*.036
+	var frost := frame.origin.z < -105.
+	var bay := not frost and frame.origin.x < -173.
+	for j in 3:
+		var turn := Basis(Vector3.UP,spin+j*TAU/3.)
+		var at := turn.x*2.54
+		var radius := 1.75+.39*sin(spin+j)
+		var tint: String = ["258568","53a23c","73b342"][j]
+		if frost: tint = ["84a9ec","beddfc","eefaff"][j]
+		elif bay: tint = ["198381","1e6179","358d7e"][j]
+		_put(2,at,Vector3(radius,radius*.87,2.3),tint,turn)
+		if frost: continue
+		# Flared tulips use the low-poly frustum, inverted over the leaves.
+		for k in 1+(j%2):
+			var flower := at+turn.x*.76+turn.z*(k-.5)*1.53+Vector3.UP*radius*.73
+			_put(3,flower,Vector3(.5,.81,.5),[ROSE,"ffcb36",IVORY][(j+k)%3],turn*Basis(Vector3.BACK,PI-.26),bay)
+
 	_put(1,Vector3.UP*h*.27,Vector3(.7,h*.95,.7),"83533a")
 	if frame.origin.z < -105.:
 		for j in 3:
@@ -121,8 +157,14 @@ func _tree() -> void:
 			_put(3,Vector3.UP*(h*.58+j*3.),Vector3(w*.84,h*.39,w*.84),"eefaff")
 	elif frame.origin.x < -173.:
 		for j in 7:
-			var rot := Basis(Vector3.UP,j*TAU/7.)*Basis(Vector3.BACK,.34)
-			_put(2,Vector3.UP*h*.69+rot.x*2.48,Vector3(3.5,.58,1.44),"17988a",rot)
+			var fan := Basis(Vector3.UP,j*TAU/7.)
+			var rot := fan*Basis(Vector3.BACK,.36+.14*sin(spin+j))
+			var crown := Vector3.UP*h*.69
+			var leaf: String = "33b895" if j%2 else "17988a"
+			_put(2,crown+rot.x*2.31,Vector3(2.95,.55,1.19),leaf,rot)
+			var tip := fan*Basis(Vector3.BACK,-.52)
+			_put(2,crown+rot.x*4.45+tip.x*1.37,Vector3(2.12,.4,.92),leaf,tip)
+			if j%2: _put(2,crown+fan.x*.92-Vector3.UP*.66,Vector3.ONE*.66,SAFFRON)
 		_put(1,Vector3.UP*h*.42,Vector3(.8,.61,.8),AQUA,Basis.IDENTITY,true)
 	else:
 		var hue: String = ["338742","68b338","e28726","ec6357"][rng.randi_range(0,3)]
@@ -133,6 +175,30 @@ func _tree() -> void:
 		for j in 5:
 			var a := TAU*j/5.
 			_put(2,Vector3(cos(a)*3.72,h*.7+sin(a*3.),sin(a)*3.72),Vector3.ONE*.52,"ffe676")
+
+func _cottage(i:int) -> void:
+	var frost := frame.origin.z < -105.
+	var paint: String = ["e06348","f5af37","2fa492"][(i/57)%3]
+	var roof := "4861a5" if frost else "c94639"
+	_put(0, Vector3.UP*2., Vector3(13.,14.,11.), paint)
+	_put(0, Vector3.UP*5., Vector3(13.5,.53,11.5), IVORY)
+	_put(0, Vector3.UP*10., Vector3(8.,3.7,10.), paint)
+	_put(0, Vector3.UP*3., Vector3(3.2,6.4,11.4), NIGHT)
+	_put(0, Vector3(4.,10.,-2.), Vector3(2.,9.,2.), "974f3c")
+	_put(0, Vector3(4.,14.7,-2.), Vector3(2.4,.68,2.4), IVORY)
+	for d in [-1,1]:
+		var rot := Basis(Vector3.BACK,-d*.56)
+		_put(0,Vector3(d*4.,10.65,0),Vector3(10.,1.4,13.),roof,rot)
+		if frost: _put(0,Vector3(d*4.,11.33,0),Vector3(10.2,.85,13.3),"e6f5ff",rot)
+		for y in [3.,7.2]:
+			var pane := Vector3(4.21*d,y,5.65)
+			_put(0,pane,Vector3(2.6,2.85,.44),IVORY)
+			_put(0,pane+Vector3.BACK*.26,Vector3(2.,2.25,.25),"ffbd53" if frost else NIGHT,Basis.IDENTITY,frost)
+			_put(0,pane+Vector3.BACK*.41,Vector3(.23,2.3,.15),IVORY)
+		for j in 3:
+			_put(0, Vector3(d*(3.8+j*2.9),.1,8.),Vector3(.54,4.7,.52),IVORY)
+		for y in [1.,1.94]:
+			_put(0, Vector3(d*6.75,y,8.),Vector3(6.3,.43,.23),IVORY)
 
 func _windmill() -> void:
 	_put(3,Vector3.UP*21,Vector3(23,57,23),IVORY)
@@ -194,16 +260,46 @@ func _hotel() -> void:
 func _orbit() -> void:
 	for d in [-1,1]:
 		_beam(Vector3(d*23,-5,0),Vector3.UP*64,2.,NIGHT)
-	var wheel := Vector3.UP*64+Vector3.BACK*3
+	# Spin the lit rim about its local axle, keeping the pylons fixed.
+	var fixed := chunks
+	var base := frame
+	chunks = {}
+	var pivot := Node3D.new()
+	pivot.name = "RivieraWheel"
+	pivot.transform = frame*Transform3D(Basis.IDENTITY,Vector3(0,64,3))
+	b.root.add_child(pivot)
+	frame = Transform3D.IDENTITY
+	var wheel := Vector3.ZERO
 	for r in [44.,49.,12.]: _halo_at(wheel,r,ROSE if r==49. else AQUA)
 	for k in 20:
 		var tip := wheel+Basis(Vector3.BACK,k*TAU/20.).y*46.
 		_beam(wheel,tip,.47,GOLD,true)
 		_put(2,tip,Vector3(3.9,4.1,3.9),ROSE if k%2 else AQUA,Basis.IDENTITY,true)
 
+	_flush(pivot)
+	chunks = fixed
+	frame = base
+	pivot.create_tween().set_loops().tween_property(pivot,"rotation:z",TAU,48.).as_relative()
+
 func _air_lantern(j:int) -> void:
+	var fixed := chunks
+	var base := frame
+	chunks = {}
+	var balloon := Node3D.new()
+	balloon.name = "Lantern"+str(j)
+	balloon.transform = frame
+	b.root.add_child(balloon)
+	frame = Transform3D.IDENTITY
 	var hue: String = [SAFFRON,ROSE,AQUA][j%3]
 	_put(2,Vector3.ZERO,Vector3(9,11,9),hue)
 	_put(1,Vector3.ZERO,Vector3(9.15,3.,9.15),IVORY)
 	_put(1,Vector3.DOWN*14,Vector3(2.45,3.5,2.45),"a76439")
 	for d in [-1,1]: _beam(Vector3(d*2,-14,0),Vector3(d*4,-8,0),.26,NIGHT)
+
+	_flush(balloon)
+	chunks = fixed
+	frame = base
+	var drift := balloon.create_tween().set_loops().set_trans(Tween.TRANS_SINE)
+	var span := 7.+float(j%5)
+	drift.tween_property(balloon,"position",base.origin+Vector3(13.,7.+j%4,4.),span)
+	drift.tween_property(balloon,"position",base.origin,span)
