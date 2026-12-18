@@ -72,6 +72,9 @@ func _run() -> void:
 		elif a == "--no-build":
 			build = false
 	for ti in tracks:
+		if ti == Game.FREE_DRIVE_TRACK:
+			_info("track %d is Starway Free Drive, which has no race: tools/starway_modes_check covers it" % ti)
+			continue
 		print("== track %d" % ti)
 		var def: Dictionary = Game.track_def(ti)
 		var td := TrackData.new()

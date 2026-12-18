@@ -18,9 +18,9 @@ const MAIN_ITEMS := [
 	["Quit", "Leave the game.", "exit", Color("ff5468")],
 ]
 const CLASS_INFO := [
-	["Relaxed pace and friendly rivals.", "Rivals  easy"],
-	["The classic arcade speed.", "Rivals  tough"],
-	["Top speed. Hold on tight.", "Rivals  fierce"],
+	["Relaxed pace. Room to learn every line."],
+	["The classic arcade speed."],
+	["Flat out. Hold on tight."],
 ]
 const OPT_ROWS := ["Laps", "Graphics", "Music", "Sound FX", "Fullscreen", "Back"]
 const VERSION := "v1.1"
@@ -743,22 +743,35 @@ func _screen_options() -> void:
 func _screen_class() -> void:
 	stage.set_view("sky")
 	_ground("full", MenuUI.CLASS_COLS[clampi(Game.speed_class, 0, 2)])
-	_header(Game.MODE_NAMES[Game.mode], "Pick your speed")
+	_header(Game.MODE_NAMES[Game.mode], "Pick your speed and rivals")
 	_help([["arrows", "Move"], ["Enter", "Select"], ["Esc", "Back"]])
+	# two rows of three: the speed class on top, how hard the bots are underneath.
+	# Enter on a speed drops to the rivals row; Enter on rivals goes on to the racers.
 	cols = 3
 	var cw := 500.0
 	var gap := 40.0
 	var x0 := (W - (cw * 3 + gap * 2)) * 0.5
+	var picked_box := func(ci: CanvasItem, r: Rect2, col: Color) -> void:
+		var sb := StyleBoxFlat.new()
+		sb.draw_center = false
+		sb.set_border_width_all(4)
+		sb.border_color = col
+		sb.set_corner_radius_all(int(MenuUI.RADIUS))
+		ci.draw_style_box(sb, Rect2(Vector2(-2, -2), r.size + Vector2(4, 4)))
+		var tw := MenuUI.text_width("PICKED", 14, "caps") + 28.0
+		var bx := Rect2(r.size.x - tw - 22, r.size.y - 44, tw, 28)
+		MenuUI.pill(ci, bx, col, Color(0, 0, 0, 0.5))
+		MenuUI.text(ci, Vector2(bx.position.x, bx.position.y + 19), "PICKED", 14, Color(MenuUI.DEEP, 0.92), HORIZONTAL_ALIGNMENT_CENTER, tw, "caps")
 	for i in Game.SPEED_CLASSES.size():
 		var info: Array = CLASS_INFO[i]
 		var acc: Color = MenuUI.CLASS_COLS[i]
-		var spd: float = remap(Game.SPEED_CLASSES[i]["top"], 18.0, 33.0, 0.3, 1.0)
+		var top: float = Game.SPEED_CLASSES[i]["top"]
+		var spd: float = remap(top, 18.0, 33.0, 0.3, 1.0)
 		var _draw3 := func(ci: CanvasItem, r: Rect2) -> void:
 			var card := ci as MenuUI.Card
-			MenuUI.badge(ci, "speed", Vector2(84, 96), 50.0, acc, card.sel_t, i + 1)
-			MenuUI.text(ci, Vector2(r.size.x - 150, 84), "CLASS", 15, Color(MenuUI.PAPER, 0.7), HORIZONTAL_ALIGNMENT_RIGHT, 110, "caps")
-			MenuUI.pop_text(ci, Vector2(r.size.x - 150, 130), "%d" % (i + 1), 52, MenuUI.PAPER, HORIZONTAL_ALIGNMENT_RIGHT, 110, "place")
-			MenuUI.text(ci, Vector2(44, 410), "TOP SPEED", 15, MenuUI.PAPER2, HORIZONTAL_ALIGNMENT_LEFT, -1, "caps")
+			MenuUI.badge(ci, "speed", Vector2(76, 82), 44.0, acc, card.sel_t, i + 1)
+			MenuUI.text(ci, Vector2(r.size.x - 150, 72), "SPEED", 15, Color(MenuUI.PAPER, 0.7), HORIZONTAL_ALIGNMENT_RIGHT, 110, "caps")
+			MenuUI.pop_text(ci, Vector2(r.size.x - 150, 116), "%d" % (i + 1), 48, MenuUI.PAPER, HORIZONTAL_ALIGNMENT_RIGHT, 110, "place")
 			var bw := r.size.x - 88.0
 			var n := 12
 			var sw := (bw - 4.0 * (n - 1)) / n
@@ -767,21 +780,54 @@ func _screen_class() -> void:
 				var col := acc.lerp(Color.WHITE, 0.3 * float(k) / n) if on else Color(1, 1, 1, 0.1)
 				if on and card.sel_t > 0.5:
 					col = Color.WHITE.lerp(acc, 0.15)
-				ci.draw_style_box(MenuUI.box(col, 3), Rect2(44 + k * (sw + 4.0), 426, sw, 16 + k * 1.2))
-			ci.draw_rect(Rect2(44, 470, bw, 1), Color(1, 1, 1, 0.18))
-		var c := _add_card(Vector2(x0 + i * (cw + gap), 290), Vector2(cw, 540), "panel", _draw3, true, acc)
+				ci.draw_style_box(MenuUI.box(col, 3), Rect2(44 + k * (sw + 4.0), 300 - k * 1.2, sw, 16 + k * 1.2))
+			if Game.speed_class == i:
+				picked_box.call(ci, r, acc)
+		var c := _add_card(Vector2(x0 + i * (cw + gap), 214), Vector2(cw, 400), "panel", _draw3, true, acc)
 		c.pop = 1.05
-		MenuUI.add_label(c, Game.SPEED_CLASSES[i]["name"], 96, Vector2(36, 160), Vector2(440, 120), MenuUI.PAPER, HORIZONTAL_ALIGNMENT_LEFT, "display", true)
-		var d := MenuUI.add_label(c, info[0], 23, Vector2(46, 290), Vector2(410, 90), MenuUI.PAPER2, HORIZONTAL_ALIGNMENT_LEFT, "strong", true)
+		MenuUI.add_label(c, Game.SPEED_CLASSES[i]["name"], 84, Vector2(36, 128), Vector2(440, 100), MenuUI.PAPER, HORIZONTAL_ALIGNMENT_LEFT, "display", true)
+		var d := MenuUI.add_label(c, info[0], 21, Vector2(46, 232), Vector2(410, 56), MenuUI.PAPER2, HORIZONTAL_ALIGNMENT_LEFT, "strong", true)
 		d.vertical_alignment = VERTICAL_ALIGNMENT_TOP
 		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		MenuUI.add_label(c, str(info[1]).to_upper(), 16, Vector2(44, 480), Vector2(410, 34), MenuUI.PAPER, HORIZONTAL_ALIGNMENT_LEFT, "caps", true)
+		MenuUI.add_label(c, "TOP SPEED  %d KM/H" % roundi(top * 3.6), 16, Vector2(44, 332), Vector2(300, 30), MenuUI.PAPER, HORIZONTAL_ALIGNMENT_LEFT, "caps", true)
+	var solo: bool = Game.mode == "time_trial"     # no bots on the track: speed only
+	var levels: Array = [] if solo else Game.BOT_LEVELS
+	var cap := MenuUI.add_label(cur, "" if solo else "HOW HARD ARE THE BOTS?", 18, Vector2(x0 + 4, 638), Vector2(800, 34), MenuUI.PAPER, HORIZONTAL_ALIGNMENT_LEFT, "caps", true)
+	cap.modulate.a = 0.85
+	for j in levels.size():
+		var lv: Dictionary = levels[j]
+		var acc: Color = MenuUI.CLASS_COLS[j]
+		var _drawb := func(ci: CanvasItem, r: Rect2) -> void:
+			var card := ci as MenuUI.Card
+			MenuUI.badge(ci, "star", Vector2(64, 66), 34.0, acc, card.sel_t)
+			# a three-step meter for the level
+			for k in Game.BOT_LEVELS.size():
+				var on := k <= j
+				ci.draw_style_box(MenuUI.box(acc if on else Color(1, 1, 1, 0.1), 3), Rect2(r.size.x - 132 + k * 34, 70 - k * 10, 26, 18 + k * 10))
+			if Game.bot_level == j:
+				picked_box.call(ci, r, acc)
+		var c := _add_card(Vector2(x0 + j * (cw + gap), 680), Vector2(cw, 250), "panel", _drawb, true, acc)
+		c.pop = 1.05
+		MenuUI.add_label(c, str(lv["name"]), 60, Vector2(116, 28), Vector2(260, 80), MenuUI.PAPER, HORIZONTAL_ALIGNMENT_LEFT, "display", true)
+		var d := MenuUI.add_label(c, str(lv["info"]), 21, Vector2(40, 132), Vector2(420, 56), MenuUI.PAPER2, HORIZONTAL_ALIGNMENT_LEFT, "strong", true)
+		d.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sel = Game.speed_class
 	on_move = func(i: int) -> void:
-		backdrop.set_accent(MenuUI.CLASS_COLS[i])
+		backdrop.set_accent(MenuUI.CLASS_COLS[i % 3])
 	on_back = func() -> void: _goto("main", -1)
 	on_accept = func(i: int, _p: Vector2) -> void:
-		Game.speed_class = i
+		if i < 3:
+			Game.speed_class = i
+			Game.save_settings()
+			if solo:
+				_goto("racer")
+				return
+			for it in items:
+				(it as CanvasItem).queue_redraw()
+			_select(3 + Game.bot_level)
+			return
+		Game.bot_level = i - 3
 		Game.save_settings()
 		_goto("racer")
 
@@ -793,7 +839,7 @@ func _screen_racer() -> void:
 	stage.spin_mode = "spin"
 	var pc := MenuUI.racer_color(Game.CHARACTERS[Game.player_character])
 	_ground("side", pc, 1.0)
-	_header(Game.MODE_NAMES[Game.mode] + "  ·  " + Game.SPEED_CLASSES[Game.speed_class]["name"], "Choose your racer")
+	_header(Game.MODE_NAMES[Game.mode] + "  ·  " + Game.SPEED_CLASSES[Game.speed_class]["name"] + ("" if Game.mode == "time_trial" else "  ·  %s bots" % Game.BOT_LEVELS[Game.bot_level]["name"]), "Choose your racer")
 	_help([["arrows", "Move"], ["Enter", "Select"], ["Esc", "Back"]])
 	cols = 4
 	var n := Game.CHARACTERS.size()
@@ -997,7 +1043,7 @@ func _screen_kart() -> void:
 func _screen_track() -> void:
 	var gp := Game.mode == "gp"
 	var page := Game.cup_of(Game.track_index)
-	var ids: Array = Game.CUPS[page]["tracks"]
+	var ids: Array = Game.cup_tracks(page)
 	stage.set_view("sky")
 	_ground("full", MenuUI.track_color(Game.track_index))
 	_header(Game.MODE_NAMES[Game.mode] + "  ·  " + Game.SPEED_CLASSES[Game.speed_class]["name"] + "  ·  %d lap%s" % [Game.laps, "" if Game.laps == 1 else "s"], "Choose a cup" if gp else "Choose a track")
@@ -1046,6 +1092,13 @@ func _screen_track() -> void:
 		clip.add_child(art)
 		arts.append(art)
 		MenuUI.add_label(c, Game.TRACK_NAMES[i], 56, Vector2(26, ch - 112), Vector2(560, 80), MenuUI.PAPER, HORIZONTAL_ALIGNMENT_LEFT, "display", true)
+		var sub := ""
+		if i == Game.FREE_DRIVE_TRACK:
+			sub = "Free Drive  ·  explore off the road, find 12 stars"
+		elif i == Game.STARWAY_TRACK and Game.mode == "single":
+			sub = "Elimination rally  ·  24 karts, top 16, then top 8"
+		if sub != "":
+			MenuUI.add_label(c, sub, 20, Vector2(28, ch - 134), Vector2(620, 30), MenuUI.GOLD, HORIZONTAL_ALIGNMENT_LEFT, "strong", true)
 		var best := Game.get_best_time(i)
 		var bt := "BEST  " + (Game.format_time(best) if best > 0.0 else "--:--.---")
 		if Game.mode == "time_trial":
@@ -1061,7 +1114,7 @@ func _screen_track() -> void:
 			(a as MenuUI.Painter).animate(0.5)
 	on_page = func(d: int) -> void:
 		var np := wrapi(page + d, 0, Game.CUPS.size())
-		var nids: Array = Game.CUPS[np]["tracks"]
+		var nids: Array = Game.cup_tracks(np)
 		# keep the row, come in from the side the player moved toward
 		var row := sel / 2
 		Game.track_index = nids[mini(row * 2 + (0 if d > 0 else 1), nids.size() - 1)]
@@ -1118,7 +1171,7 @@ func _screen_standings() -> void:
 	var last := Game.cup_is_last_race()
 	_header("%s  ·  after race %d of %d  ·  %s" % [Game.cup_name(), Game.cup_race + 1, Game.cup_size(), Game.TRACK_NAMES[Game.track_index]], "Standings")
 	_help([["arrows", "Move"], ["Enter", "Select"]])
-	var n := Game.CHARACTERS.size()
+	var n := Game.cup_order(Game.cup_prev).size()
 	var rh := minf(76.0, 620.0 / n)
 	var pw := 1160.0
 	var panel := _add_card(Vector2((W - pw) * 0.5, 226), Vector2(pw, rh * n + 28), "panel", Callable(), false)
@@ -1315,7 +1368,10 @@ func _run_menu_shots() -> void:
 	await get_tree().create_timer(0.5).timeout
 	var seq := [["title", "01_title", 3.2], ["main", "02_main", 1.6], ["options", "03_options", 1.4],
 		["class", "04_class", 1.6], ["racer", "05_racer", 1.8], ["kart", "06_kart", 1.8], ["track", "07_track", 1.8]]
+	var only: PackedStringArray = OS.get_environment("MENU_SHOTS_ONLY").split(",", false)
 	for s in seq:
+		if not only.is_empty() and not only.has(s[0]):
+			continue
 		if s[0] == "class":
 			Game.mode = "single"
 		if s[0] == "racer":
@@ -1345,6 +1401,9 @@ func _run_menu_shots() -> void:
 			await _shot("07c_track_gp")
 			Game.mode = "single"
 			Game.track_index = 0
+	if not only.is_empty():
+		get_tree().quit()
+		return
 	Game.preview_card(true)
 	await _snap_and_settle(1.2)
 	await _shot("08_loading")

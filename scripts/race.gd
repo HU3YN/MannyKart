@@ -3,6 +3,7 @@ extends Node3D
 ## simulation, items, laps, positions, camera and results.
 
 const SUBSTEP := 1.0 / 120.0
+const StarwayRoute = preload("res://scripts/tracks/starway/route.gd")
 
 var track: TrackData
 var builder: TrackBuilder
@@ -63,6 +64,16 @@ var auto_log_t := 0.0
 var _fixed_dt := false
 var stats: Dictionary = {}
 var place_changes := 0
+## Starway modes: the 24-kart elimination rally (a Single Race on Starway) and Free Drive.
+var rally := false
+var free_drive := false
+var _stage := 0                  # rally: 0 until the first cut, 1 after it, 2 after the second
+var _through := {}               # rally: karts past the current cut line
+var _out_place := {}             # rally: eliminated kart -> its final place
+var _out_rows: Array = []        # rally: result rows of the eliminated, best first
+var markers: Array[Node3D] = []  # Free Drive: the twelve stars (hidden once collected)
+var stars_found := 0
+var _roam_cells := {}            # Free Drive: obstacle circles bucketed on a 16 m grid
 
 
 func stat(key: String) -> void:
@@ -80,7 +91,7 @@ func _ready() -> void:
 	hud.setup(self)
 	# Sky Festival instruments: speed meter and race strip, F4 toggles them
 	preload("res://scripts/tracks/festival/telemetry.gd").new().install(hud)
-	if Game.mode == "time_trial":
+	if Game.mode == "time_trial" or free_drive:
 		hud.pos_label.hide()
 		hud.pos_total.hide()
 	await _warm_up()
@@ -122,8 +133,14 @@ func _ready() -> void:
 
 func _build() -> void:
 	def = Game.track_def(Game.track_index)
+	free_drive = def.get("explore", false)
+	rally = Game.is_rally() and not free_drive
+	if rally or free_drive:
+		Game.lock_laps(1)
 	track = TrackData.new()
 	track.build(def["control"])
+	if free_drive:
+		StarwayRoute.fit_open(track)
 	_build_environment()
 	builder = Game.track_builder(def)
 	builder.build(self, track, def)
@@ -139,7 +156,12 @@ func _build() -> void:
 		box.position = p
 		add_child(box)
 		item_boxes.append(box)
-	_spawn_karts()
+	if rally:
+		_spawn_rally()
+	else:
+		_spawn_karts()
+	if free_drive:
+		_setup_free_drive()
 	camera = Camera3D.new()
 	camera.fov = 72.0
 	camera.near = 0.1
@@ -288,10 +310,7 @@ func _build_environment() -> void:
 
 func _spawn_karts() -> void:
 	var cls: Dictionary = Game.SPEED_CLASSES[Game.speed_class]
-	var order: Array[int] = []
-	for i in Game.CHARACTERS.size():
-		if i != Game.player_character and Game.mode != "time_trial":
-			order.append(i)
+	var order: Array[int] = Game.race_rivals()
 	order.shuffle()
 	# player starts at the back of the grid's front half (alone on the grid in Time Trial)
 	order.insert(mini(5, order.size()), Game.player_character)
@@ -299,7 +318,7 @@ func _spawn_karts() -> void:
 		var ci := order[slot]
 		var k := Kart.new()
 		var is_p := ci == Game.player_character
-		k.setup(track, Game.player_cdata() if is_p else Game.CHARACTERS[ci], ci, is_p, cls["top"])
+		k.setup(track, Game.player_cdata() if is_p else Game.CHARACTERS[ci], ci, is_p, cls["top"] if is_p else Game.bot_top(cls["top"]))
 		k.race = self
 		k.spans = spans
 		k.name = "Kart_" + k.display_name
@@ -310,7 +329,7 @@ func _spawn_karts() -> void:
 			if Game.autotest:
 				k.controller = AIDriver.new(999, 1.0)
 		else:
-			var skill: float = clampf(cls["ai"] - 0.06 + slot * 0.012 + randf_range(-0.03, 0.03), 0.6, 1.0)
+			var skill: float = Game.bot_skill(slot)
 			k.controller = AIDriver.new(ci * 31 + 7, skill)
 		k.lap_completed.connect(_on_lap)
 		k.finished_race.connect(_on_finish)
@@ -397,7 +416,7 @@ func _frame_guard(delta: float) -> void:
 	if _slow_t > 1.5 and sc > 0.61:
 		if Time.get_ticks_msec() / 1000.0 - _guard_raised_t < 10.0:
 			_guard_lock = true
-		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
+		vp.scaling_3d_mode = Game.scaling_mode()
 		vp.scaling_3d_scale = maxf(0.6, sc - 0.1)
 		_slow_t = 0.0
 		_guard_cool = 1.0
@@ -450,6 +469,9 @@ func _grade_light(at: Vector3) -> void:
 func _process(delta: float) -> void:
 	if def and def.get("starway", false) and player:
 		_grade_light(player.global_position)
+	for m in markers:
+		if m.visible:
+			m.rotate_y(delta * 1.8)
 	if state == "loading":
 		return
 	if Game.perf:
@@ -606,7 +628,10 @@ func _sim_step(dt: float, t: float) -> void:
 		if k.controller:
 			(k.controller as AIDriver).update(k, dt, self)
 		elif k == player:
-			_player_input(k)
+			if free_drive and Game.autotest:
+				_roam_pilot(k, dt)
+			else:
+				_player_input(k)
 	# rubber banding
 	if state == "race":
 		for k in karts:
@@ -623,6 +648,10 @@ func _sim_step(dt: float, t: float) -> void:
 	_check_boxes()
 	_update_projectiles(dt)
 	_update_places()
+	if rally and state in ["race", "done"]:
+		_rally_cut()
+	elif free_drive and state == "race":
+		_collect_stars()
 
 
 func _player_input(k: Kart) -> void:
@@ -661,6 +690,18 @@ static func _seg_closest(p1: Vector3, q1: Vector3, p2: Vector3, q2: Vector3) -> 
 		t = 1.0
 		s = clampf((b - c) / a, 0.0, 1.0)
 	return [p1 + d1 * s, p2 + d2 * t]
+
+
+func _exit_tree() -> void:
+	Game.unlock_laps()
+
+
+## The rally's progress for the race strip; only the rally has a stage, so other races
+## read as having none.
+func _get(property: StringName) -> Variant:
+	if property == &"stage" and rally:
+		return _stage
+	return null
 
 
 func _collide_karts() -> void:
@@ -761,6 +802,8 @@ func _update_projectiles(dt: float) -> void:
 
 func _update_places() -> void:
 	var sorted := karts.duplicate()
+	if not _out_place.is_empty():
+		sorted = sorted.filter(func(k: Kart) -> bool: return not _out_place.has(k))
 	sorted.sort_custom(func(a: Kart, b: Kart) -> bool:
 		if a.finished != b.finished:
 			return a.finished
@@ -895,19 +938,30 @@ func _on_finish(k: Kart) -> void:
 	if k == player:
 		state = "done"
 		state_t = 0.0
-		player.controller = AIDriver.new(1234, 0.9)
+		if free_drive:
+			# nothing to race for: the kart rolls to a stop under the fireworks
+			player.controller = null
+			player.frozen = true
+		else:
+			player.controller = AIDriver.new(1234, 0.9)
 		_update_places()
-		hud.show_center("FINISH!", Color(1.0, 0.9, 0.3), 2.5)
+		hud.show_center("ALL STARS!" if free_drive else "FINISH!", Color(1.0, 0.9, 0.3), 2.5)
 		Game.play_sfx("finish", 0.0)
 		Game.stop_music()
 		if Game.autotest:
-			print("[autotest] player finished %s in %s" % [Game.ordinal(player.place), Game.format_time(player.finish_time)])
+			if free_drive:
+				print("[autotest] player found all %d stars in %s" % [markers.size(), Game.format_time(player.finish_time)])
+			else:
+				print("[autotest] player finished %s in %s" % [Game.ordinal(player.place), Game.format_time(player.finish_time)])
 		for b in 6:
 			burst(player.position + Vector3(randf_range(-3, 3), 2.0 + randf() * 2.0, randf_range(-3, 3)), Color.from_hsv(randf(), 0.7, 1.0))
 
 
 func _show_results() -> void:
 	results_shown = true
+	if rally or free_drive:
+		_show_starway_results()
+		return
 	var rows: Array = []
 	var sorted := karts.duplicate()
 	sorted.sort_custom(func(a: Kart, b: Kart) -> bool:
@@ -999,8 +1053,8 @@ func _update_camera(dt: float) -> void:
 	# right in front of it (hazards, item boxes) stays clear of sparks and the driver
 	var height := 2.75 + spd * 0.3 + cam_air * 1.1
 	# the kart's hop off the road is followed with a little lag; landings dip
-	var kq := track.query(k.position, k.track_idx)
-	var kh := (k.position - (kq["c"] as Vector3)).dot(kq["up"] as Vector3)
+	var kq := _surface(k.position, k.track_idx)
+	var kh := (k.position - (kq[0] as Vector3)).dot(kq[1] as Vector3)
 	cam_base_y = clampf(lerpf(cam_base_y, kh, 1.0 - exp(-(7.0 if kh > cam_base_y else 12.0) * dt)), kh - 0.9, kh + 0.6)
 	if not k.fly.is_empty():
 		_p_air_t = maxf(_p_air_t, 0.6)   # a big landing always gets its dip and shake
@@ -1025,14 +1079,14 @@ func _update_camera(dt: float) -> void:
 	cam_pos = k.position - up * (kh - cam_base_y) - dir * cam_dist + up * (height + cam_dip * 0.35)
 	cam_pos += right * cam_side
 	# keep the camera above the road surface
-	var q := track.query(cam_pos, k.track_idx)
-	var h := (cam_pos - (q["c"] as Vector3)).dot(q["up"] as Vector3)
+	var q := _surface(cam_pos, k.track_idx)
+	var h := (cam_pos - (q[0] as Vector3)).dot(q[1] as Vector3)
 	if h < 1.0:
-		cam_pos += (q["up"] as Vector3) * (1.0 - h)
+		cam_pos += (q[1] as Vector3) * (1.0 - h)
 	# look-ahead: aim a little into the coming bend
 	var look_target := k.position + dir * 9.0 + up * 0.35
 	var ahead_goal := Vector3.ZERO
-	if not back and k.spin_time <= 0.0:
+	if not back and k.spin_time <= 0.0 and not free_drive:
 		# how much the road turns over the next stretch (independent of where
 		# the kart sits across the road), and aim a quarter of the way into it
 		var ia := k.track_idx + int(14.0 + spd * 8.0)
@@ -1186,3 +1240,365 @@ func _save_shot(shot_name: String) -> void:
 	var path := Game.shots_dir.path_join("race_%s.png" % shot_name)
 	img.save_png(path)
 	print("[autotest] saved ", path)
+
+
+# ------------------------------------------------------------------ Starway modes
+
+## The elimination rally's field: every racer twice over (the second entry runs
+## another kart body; a third copy only fills in if the roster shrinks), 24 karts in
+## six staggered rows of four.
+func _spawn_rally() -> void:
+	var cls: Dictionary = Game.SPEED_CLASSES[Game.speed_class]
+	var field: Array = []
+	for copy in 3:
+		for i in Game.CHARACTERS.size():
+			if not (copy == 0 and i == Game.player_character):
+				field.append([i, copy])
+	field = field.slice(0, Game.RALLY_FIELD - 1)
+	field.shuffle()
+	# the player starts in the fourth row: the first cut takes 16 of 24
+	field.insert(mini(12, field.size()), [Game.player_character, -1])
+	for slot in field.size():
+		var ci: int = field[slot][0]
+		var copy: int = field[slot][1]
+		var is_p := copy < 0
+		var cd: Dictionary = Game.player_cdata() if is_p else (Game.CHARACTERS[ci] as Dictionary).duplicate()
+		if copy > 0:
+			var bodies: Array = []
+			for c in Game.CHASSIS:
+				if c["id"] != cd["weight"]:
+					bodies.append(c["id"])
+			cd["chassis"] = bodies[(copy - 1) % bodies.size()]
+		var k := Kart.new()
+		k.setup(track, cd, ci, is_p, cls["top"] if is_p else Game.bot_top(cls["top"]))
+		if copy > 0:
+			k.display_name = "%s %d" % [cd["name"], copy + 1]
+		k.race = self
+		k.spans = spans
+		k.name = "Kart_%s_%d" % [cd["name"], slot]
+		add_child(k)
+		var row := slot / 4
+		var col := slot % 4
+		k.place_at(track.widx(-9 - row * 10 - col * 2), [-6.6, -2.2, 2.2, 6.6][col])
+		if is_p:
+			player = k
+			if Game.autotest:
+				k.controller = AIDriver.new(999, 1.0)
+		else:
+			var skill: float = Game.bot_skill(slot, 0.0037)
+			k.controller = AIDriver.new(ci * 31 + 7 + copy * 101, skill)
+		k.lap_completed.connect(_on_lap)
+		k.finished_race.connect(_on_finish)
+		karts.append(k)
+
+
+## After a full simulation step: count the karts over the current cut line, and once
+## enough are through, everyone else is out, placed by how far round they got.
+func _rally_cut() -> void:
+	if _stage >= Game.RALLY_CUTS.size():
+		return
+	var line := track.length * (_stage + 1) / 3.0
+	var cap: int = Game.RALLY_CUTS[_stage]
+	var alive: Array = []
+	for k in karts:
+		if not _out_place.has(k):
+			alive.append(k)
+			if not _through.has(k) and k.race_dist >= line:
+				_through[k] = true
+	if _through.size() < mini(cap, alive.size()):
+		return
+	var cut: Array = alive.filter(func(k: Kart) -> bool: return not _through.has(k))
+	cut.sort_custom(func(a: Kart, b: Kart) -> bool: return a.race_dist > b.race_dist)
+	var base := alive.size() - cut.size()
+	_stage += 1
+	_through.clear()
+	var player_out := false
+	for j in cut.size():
+		player_out = player_out or cut[j] == player
+		_retire(cut[j], base + j + 1)
+	if Game.autotest:
+		print("[autotest] rally cut %d at %.0f m: %d through, %d out%s" % [_stage, line, base, cut.size(), ", player out" if player_out else ""])
+	if not player_out and state == "race":
+		hud.banner("TOP %d THROUGH" % base if _stage < Game.RALLY_CUTS.size() else "FINAL %d: RACE TO THE LINE" % base, Color(1.0, 0.82, 0.3), 2.4)
+		Game.play_sfx("final_lap" if _stage == Game.RALLY_CUTS.size() else "lap", -2.0)
+
+
+func _retire(k: Kart, place: int) -> void:
+	_out_place[k] = place
+	_out_rows.append({"place": place, "name": k.display_name, "char": k.char_data["name"], "time": race_time,
+		"player": k == player, "done": false, "color": k.char_data["kart"]})
+	if k == player:
+		player.place = place
+		state = "done"
+		state_t = 0.0
+		player.controller = AIDriver.new(1234, 0.9)   # it drives on as a spectator, no longer counted
+		hud.show_center("ELIMINATED", Color(1.0, 0.45, 0.5), 2.5)
+		Game.play_sfx("bump", -2.0, 0.6)
+		Game.stop_music()
+		if Game.autotest:
+			print("[autotest] player eliminated in %s" % Game.ordinal(place))
+		return
+	if k.position.distance_to(player.position) < 60.0:
+		burst(k.position + Vector3.UP * 1.2, k.char_data["kart"])
+	karts.erase(k)
+	pad_cooldown.erase(k)
+	k.queue_free()
+
+
+func _rally_rows() -> Array:
+	var live: Array = karts.filter(func(k: Kart) -> bool: return not _out_place.has(k))
+	live.sort_custom(func(a: Kart, b: Kart) -> bool:
+		if a.finished != b.finished:
+			return a.finished
+		if a.finished:
+			if a.finish_time != b.finish_time:
+				return a.finish_time < b.finish_time
+			return finish_order.find(a) < finish_order.find(b)
+		return a.race_dist > b.race_dist)
+	var lead_t := 0.0
+	for k in live:
+		if k.finished:
+			lead_t = k.finish_time if lead_t == 0.0 else minf(lead_t, k.finish_time)
+	var avg_speed := track.length / lead_t if lead_t > 0.0 else 24.0
+	var rows: Array = []
+	for i in live.size():
+		var k: Kart = live[i]
+		var t := k.finish_time if k.finished else race_time + (track.length - k.race_dist) / maxf(avg_speed, 1.0)
+		rows.append({"place": i + 1, "name": k.display_name, "char": k.char_data["name"], "time": t,
+			"player": k == player, "done": k.finished, "color": k.char_data["kart"]})
+	var outs := _out_rows.duplicate()
+	outs.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a["place"] < b["place"])
+	rows.append_array(outs)
+	return rows
+
+
+## Headline for the results card: [overline, message], read by the HUD.
+var results_heading: Array = []
+
+func _show_starway_results() -> void:
+	var rows: Array = []
+	var record := false
+	if free_drive:
+		rows = [{"place": 1, "name": player.display_name, "char": player.char_data["name"], "time": player.finish_time,
+			"player": true, "done": true, "color": player.char_data["kart"]}]
+		results_heading = ["STARWAY FREE DRIVE", "All %d stars!" % markers.size()]
+		record = Game.submit_time(player.finish_time)
+	else:
+		var all := _rally_rows()
+		var pp := player.place
+		for r in all:
+			if r["player"]:
+				pp = int(r["place"])
+		# the final eight, and the player's own row when they went out earlier
+		for r in all:
+			if int(r["place"]) <= Game.RALLY_CUTS[-1] or r["player"]:
+				rows.append(r)
+		player.place = pp
+		var msg := "YOU WIN!" if pp == 1 else ("Podium finish!" if pp <= 3 else "Made the final eight")
+		if _out_place.has(player):
+			msg = "Out in %s place" % Game.ordinal(pp)
+		results_heading = ["STARWAY ELIMINATION RALLY", msg]
+		if player.finished:
+			record = Game.submit_time(player.finish_time)
+		Game.last_results = all
+	if free_drive:
+		Game.last_results = rows
+	hud.show_results(rows, player.place, record)
+	if Game.autotest:
+		for r in (Game.last_results as Array):
+			print("[autotest] %s %s %s%s" % [Game.ordinal(r["place"]), r["name"], Game.format_time(r["time"]), "" if r["done"] else " (out)" if rally and int(r["place"]) > Game.RALLY_CUTS[-1] else ""])
+		var keys := stats.keys()
+		keys.sort()
+		for key in keys:
+			print("[autotest] stat %s = %d" % [key, stats[key]])
+
+
+## Free Drive: the player roams off the road; the twelve stars wait around the world.
+func _setup_free_drive() -> void:
+	player.roam = true
+	var obstacles: Array = builder.get("obstacles") if builder.get("obstacles") != null else []
+	for o in obstacles:
+		var r: float = o.z + Kart.RADIUS
+		for cx in range(floori((o.x - r) / 16.0), floori((o.x + r) / 16.0) + 1):
+			for cz in range(floori((o.y - r) / 16.0), floori((o.y + r) / 16.0) + 1):
+				var key := Vector2i(cx, cz)
+				if not _roam_cells.has(key):
+					_roam_cells[key] = []
+				_roam_cells[key].append(o)
+	var star_mesh := _star_mesh()
+	var star_mat := U.emissive(Color(1.0, 0.82, 0.3), 3.0)
+	var beam_mat := StandardMaterial3D.new()
+	beam_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	beam_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	beam_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	beam_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	beam_mat.albedo_color = Color(1.0, 0.8, 0.35, 0.22)
+	var beam := CylinderMesh.new()
+	beam.top_radius = 0.9
+	beam.bottom_radius = 1.4
+	beam.height = 60.0
+	beam.radial_segments = 12
+	beam.cap_top = false
+	beam.cap_bottom = false
+	for t in StarwayRoute.TARGETS:
+		var m := Node3D.new()
+		m.name = "Star%d" % markers.size()
+		m.position = Vector3(t.x, StarwayRoute.ground(t) + 1.7, t.y)
+		var star := MeshInstance3D.new()
+		star.name = "Star"
+		star.mesh = star_mesh
+		star.material_override = star_mat
+		star.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		m.add_child(star)
+		var col := MeshInstance3D.new()
+		col.name = "Beam"
+		col.mesh = beam
+		col.material_override = beam_mat
+		col.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		col.position = Vector3.UP * 29.0
+		m.add_child(col)
+		add_child(m)
+		markers.append(m)
+	if Game.autotest:
+		player.controller = null   # driven by _roam_pilot instead
+
+
+## A five-pointed star, 1.1 m across the points and 0.36 m thick, standing upright.
+func _star_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rim: Array[Vector3] = []
+	for j in 10:
+		var a := PI * 0.5 + j * TAU / 10.0
+		var r := 1.1 if j % 2 == 0 else 0.46
+		rim.append(Vector3(cos(a) * r, sin(a) * r, 0.0))
+	var front := Vector3(0, 0, 0.18)
+	var back := Vector3(0, 0, -0.18)
+	for j in 10:
+		var a := rim[j]
+		var b := rim[(j + 1) % 10]
+		for tri in [[front, a, b], [back, b, a]]:
+			var n: Vector3 = (tri[1] - tri[0]).cross(tri[2] - tri[0]).normalized()
+			for v in tri:
+				st.set_normal(n)
+				st.add_vertex(v)
+	return st.commit()
+
+
+func _collect_stars() -> void:
+	for m in markers:
+		if not m.visible:
+			continue
+		var d := Vector2(m.position.x - player.position.x, m.position.z - player.position.z)
+		if d.length() < 4.0 and absf(m.position.y - player.position.y) < 7.0:
+			m.visible = false
+			stars_found += 1
+			stat("star_collected")
+			burst(m.position, Color(1.0, 0.85, 0.35))
+			Game.play_sfx("item_get", -1.0, 1.0 + 0.04 * stars_found)
+			if Game.autotest:
+				print("[autotest] star %d of %d at t=%.1f" % [stars_found, markers.size(), race_time])
+			if stars_found < markers.size():
+				hud.banner("STAR %d OF %d" % [stars_found, markers.size()], Color(1.0, 0.85, 0.35), 1.6)
+			elif not player.finished:
+				player.finished = true
+				player.finish_time = race_time
+				player.finished_race.emit(player)
+
+
+## The obstacle circles (x, z, radius) that may touch a kart at p.
+func roam_near(p: Vector2) -> Array:
+	return _roam_cells.get(Vector2i(floori(p.x / 16.0), floori(p.y / 16.0)), [])
+
+
+## Ground point and normal under pos: the hills in Free Drive, the road elsewhere.
+func _surface(pos: Vector3, hint: int) -> Array:
+	if free_drive:
+		var p := Vector2(pos.x, pos.z)
+		return [Vector3(pos.x, StarwayRoute.ground(p), pos.z), StarwayRoute.normal(p)]
+	var q := track.query(pos, hint)
+	return [q["c"], q["up"]]
+
+
+## Autotest driver for Free Drive: heads for the nearest star round the obstacles,
+## backs off when it gets stuck.
+var _pilot_stuck := 0.0
+var _pilot_back := 0.0
+var _pilot_from := Vector2.ZERO
+var _pilot_detour := 0.0
+var _pilot_side := 1.0
+
+var _roam_log := 0.0
+
+
+func _roam_pilot(k: Kart, dt: float) -> void:
+	var p := Vector2(k.position.x, k.position.z)
+	var best := INF
+	var goal := p
+	for m in markers:
+		if m.visible:
+			var t := Vector2(m.position.x, m.position.z)
+			if p.distance_squared_to(t) < best:
+				best = p.distance_squared_to(t)
+				goal = t
+	var want := (goal - p).normalized()
+	var h := Vector2(k.heading.x, k.heading.z).normalized()
+	# steer round obstacles in a 26 m cone ahead
+	var seen := {}
+	for dx in range(-2, 3):
+		for dz in range(-2, 3):
+			var key := Vector2i(floori(p.x / 16.0) + dx, floori(p.y / 16.0) + dz)
+			for o in _roam_cells.get(key, []):
+				if seen.has(o):
+					continue
+				seen[o] = true
+				var rel := Vector2(o.x, o.y) - p
+				var ahead := rel.dot(h)
+				if ahead <= 0.0 or ahead > 26.0:
+					continue
+				var side := rel.dot(h.orthogonal())
+				var clear: float = o.z + 3.2
+				if absf(side) < clear and rel.length() < best:
+					want += -h.orthogonal() * signf(side if absf(side) > 0.01 else 1.0) * (1.6 * (1.0 - ahead / 26.0))
+	if p.length() > StarwayRoute.RADIUS - 25.0:
+		want += -p.normalized()
+	want = want.normalized()
+	# after backing out of a pocket, swing wide to one side for a while
+	# (alternating sides) so the next try takes another way round
+	if _pilot_detour > 0.0 and _pilot_back <= 0.0:
+		_pilot_detour -= dt
+		want = (want + want.orthogonal() * _pilot_side * 1.6).normalized()
+	var steer := clampf(h.angle_to(want) * 2.4, -1.0, 1.0)
+	# stuck = barely moving, judged by distance covered (a kart pressed into a
+	# corner between two obstacles can still show a little speed)
+	if state == "race" and p.distance_to(_pilot_from) < 1.5 * dt:
+		_pilot_stuck += dt
+	else:
+		_pilot_stuck = maxf(_pilot_stuck - dt * 2.0, 0.0)
+	_pilot_from = p
+	if _pilot_stuck > 1.2:
+		_pilot_stuck = 0.0
+		_pilot_back = 1.4
+		_pilot_detour = 2.5
+		_pilot_side = -_pilot_side
+	if _pilot_back > 0.0:
+		_pilot_back -= dt
+		k.in_throttle = 0.0
+		k.in_brake = 1.0
+		k.in_steer = -steer
+	else:
+		k.in_throttle = 1.0 if absf(steer) < 0.9 or k.fspeed < 12.0 else 0.4
+		k.in_brake = 0.0
+		k.in_steer = steer
+		# a star off to the side and close: ease off, or the kart circles it for good
+		# (its turning circle at roaming speed is wider than the 4 m pick-up)
+		var off := absf(h.angle_to(goal - p))
+		if best < 40.0 * 40.0 and off > 0.45 and k.fspeed > 9.0:
+			k.in_throttle = 0.0
+			k.in_brake = 0.6
+	_roam_log += dt
+	if Game.autotest and _roam_log >= 5.0:
+		_roam_log = 0.0
+		print("[autotest] roam t=%.0f at %s, star %.0f m away at %s, %.1f m/s, steer %.2f" % [race_time, str(p.round()), sqrt(best), str(goal.round()), k.fspeed, k.in_steer])
+	k.in_drift = false
+	k.in_item = false
