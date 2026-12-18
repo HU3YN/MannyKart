@@ -1,0 +1,9 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/drivers/pit_driver.gd" id="1_driver"]
+
+[node name="PitDriver" type="Node3D"]
+script = ExtResource("1_driver")
+model_path = "res://assets/drivers/marlo/pit.glb"
+energy = 0.94
+tempo = 0.95

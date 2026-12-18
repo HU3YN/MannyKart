@@ -1,0 +1,157 @@
+extends DriverRig
+## Skin and suit meshes share the game's vertex-packed material. Each instance
+## owns its poses. No writes to the kart, even when it is outside the tree.
+@export var model_path: String
+@export var energy := 1.0
+@export var tempo := 1.0
+var jacket: Node3D
+var head: Node3D
+var eyes: Node3D
+var soft: Array[Node3D] = []
+var age := 0.0
+var phase := 0.0
+var lean := 0.0
+var thrust := 0.0
+var dizzy := 0.0
+var jolt := 0.0
+var cheer := 0.0
+var hop := 0.0
+var squash := 0.0
+var gold := 0.0
+var waist: Vector3
+
+class Arm:
+	var upper: Node3D
+	var lower: Node3D
+	var palm: Node3D
+	var grip: Marker3D
+	var side: float
+	var shoulder: Vector3
+	var rest: Basis
+
+	func _init(rig: DriverRig, suffix: String, marker: Marker3D, sign_x: float) -> void:
+		upper = rig.get_node("Wob_Upper" + suffix)
+		lower = rig.get_node("Wob_Lower" + suffix)
+		palm = rig.get_node("Wob_Palm" + suffix)
+		grip = marker
+		shoulder = upper.position
+		side = sign_x
+		rest = rig.kart_model.wheel_anchor.basis.inverse()
+
+	# Equal-length two-link IK. The outward/downward elbow pole stays on the
+	# same side of the wheel. Stretch the knit slightly at maximum reach.
+	func solve(seat_inv: Transform3D, torso: Transform3D) -> void:
+		var target := seat_inv * grip.global_transform
+		palm.transform = Transform3D(target.basis * rest, target.origin)
+		var a := torso * shoulder
+		var b := target.origin
+		var delta := b - a
+		var pole := Vector3(side, -0.62, 0.0).slide(delta.normalized()).normalized()
+		var bend := sqrt(maxf(.004, .29*.29 - delta.length_squared()*.25))
+		var elbow := (a + b)*.5 + pole*bend
+		upper.transform = segment(a, elbow)
+		lower.transform = segment(elbow, b)
+
+	func segment(a: Vector3, b: Vector3) -> Transform3D:
+		var z := a - b
+		var aim := Basis.looking_at(-z.normalized(), Vector3.UP)
+		aim.z *= z.length()/.29
+		return Transform3D(aim, a)
+
+var arms: Array[Arm] = []
+
+func _install(parent: Node3D, part: Dictionary) -> void:
+	var pivot := parent
+	if part.kind != "body":
+		pivot = Node3D.new()
+		pivot.name = part.name
+		pivot.transform = part.xf
+		parent.add_child(pivot)
+		match part.kind:
+			"head": head = pivot
+			"eye": eyes = pivot
+			"wob":
+				if part.name == "Wob_Jacket":
+					jacket = pivot
+				elif not part.name.begins_with("Wob_Upper") and not part.name.begins_with("Wob_Lower") and not part.name.begins_with("Wob_Palm"):
+					soft.append(pivot)
+	if part.mesh:
+		var shape := MeshInstance3D.new()
+		shape.mesh = part.mesh
+		shape.material_override = KartModel.shared_material()
+		if part.kind == "eye":
+			shape.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		pivot.add_child(shape)
+	for child in part.kids:
+		_install(pivot, child)
+
+func rig_attached(model: KartModel) -> void:
+	var parts := KartModel._racer_template(model_path)
+	if parts.is_empty():
+		push_error("Missing pit driver " + model_path)
+		return
+	_install(self, parts)
+	waist = jacket.position
+	phase = posmod(model.racer_name.hash(), 70) * .085
+	arms.append(Arm.new(self,"L",model.grip_l,-1.0))
+	arms.append(Arm.new(self,"R",model.grip_r,1.0))
+	_pose_arms()
+
+func _pose_arms() -> void:
+	if not is_inside_tree():
+		return
+	var inv := global_transform.affine_inverse()
+	var pose := jacket.transform.translated_local(-waist)
+	for arm in arms:
+		arm.solve(inv, pose)
+
+func driver_update(s: DriverState, dt: float) -> void:
+	var previous := state
+	super(s, dt)
+	if not jacket:
+		return
+	age += dt
+	var t := age*tempo
+	var follow := 1.0-exp(-11.0*dt)
+	var steer := s.steer_input * minf(1.0,s.speed_ratio)
+	if s.drift_active:
+		steer = s.drift_direction*(.81+.15*s.drift_tier)
+	lean = lerpf(lean,steer,follow)
+	thrust = lerpf(thrust,(1.35 if s.boost_kind==1 else 1.0) if s.boost_active else 0.,follow)
+	dizzy = lerpf(dizzy,1.0 if s.spinout_active else 0.,1.0-exp(-dt*(8. if s.recovering else 14.)))
+	if s.spinout_started:
+		dizzy = .55
+	if s.wall_impact > 0.0:
+		jolt = -s.wall_side*minf(1.0,s.wall_impact/9.)
+	if s.hopped:
+		hop = 1.
+	if s.landing_speed > 0.:
+		squash = minf(1.,s.landing_speed/4.0)
+	if previous:
+		if s.drift_tier == 3 and previous.drift_tier != 3:
+			gold = 1.
+		if s.finished and not previous.finished:
+			cheer = 1.
+		elif s.place > 0 and s.place < previous.place:
+			cheer = maxf(cheer,.38)
+	var happy := cheer*(.65+.35*cos(15.*age)) + gold*.46
+	var breath := sin(t*2.75+phase)
+	var glance := .13*sin(t*1.8+phase)*pow(maxf(0.,cos(.96*t+phase)),4.) if s.frozen else 0.
+	var bank := (lean*.20+jolt*.23+sin(20.*age)*dizzy*.31)*energy
+	var pull := thrust*.13 + happy*.16 + sin(16.*age)*dizzy*.13
+	var spring := hop*(.042-.075*hop) - squash*.046 + happy*.042
+	jacket.position = waist + Vector3(0,.005*breath+spring*.5,0)
+	jacket.rotation = Vector3(pull+spring*1.5-.038*s.speed_ratio, .18*s.slip_angle,-bank)
+	jacket.scale.y = 1.+spring+.009*breath
+	head.rotation = Vector3(.024*breath+pull*.68-.13*gold,glance-.23*lean+.32*dizzy*sin(18.*age),-.44*bank+.095*cheer*sin(13.*age))
+	var blink := absf(fposmod(t+phase*.23,3.9)-2.8)
+	eyes.scale.y = .09+.91*smoothstep(.012,.099,blink)
+	for i in soft.size():
+		var wiggle := sin(t*4.2+phase+i)*.056
+		soft[i].rotation = Vector3(wiggle-.17*thrust+spring*3.,bank*.57,-bank*.53+wiggle)
+	_pose_arms()
+	hop = move_toward(hop,0.,dt*3.9)
+	squash *= exp(-dt*11.)
+	jolt *= exp(-dt*8.)
+	gold = move_toward(gold,0.,dt*3.5)
+	cheer = move_toward(cheer,0.,dt*.71)

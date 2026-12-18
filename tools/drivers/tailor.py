@@ -1,0 +1,1319 @@
+"""Build the twelve original Grand Prix designs with jointed racing suits.
+From the project root: blender -b --python-exit-code 1 -P tools/drivers/tailor.py
+Optionally append -- Juke Vela to export a subset. Dimensions in metres after fitting.
+"""
+
+import math
+import sys
+from pathlib import Path
+from math import sin, cos, pi, tau
+
+import bpy
+from mathutils import Matrix, Vector
+
+selected_names = set(sys.argv[sys.argv.index("--") + 1 :]) if "--" in sys.argv else set()
+names = "Juke Vela Brick Riva Sorrel Pella Marlo Cedar Pip Mochi Rook Sol".split()
+colors = "fc7124 8970cc 6c36ae 348adb 159c95 e33347 ffc332 2c965d ffad13 f2689f 454acd b5312a".split()
+cream = "fff1da"
+skin = "ffc49f"
+gold = "f0c779"
+brown = "88543c"
+
+
+def mat(hex, kind="satin"):
+    key = kind + "_" + hex
+    if key in bpy.data.materials:
+        return bpy.data.materials[key]
+    m = bpy.data.materials.new(key)
+    m.use_nodes = True
+    s = m.node_tree.nodes.get("Principled BSDF")
+    rgb = [int(hex[i : i + 2], 16) / 255 for i in (0, 2, 4)]
+    linear = [((v + 0.055) / 1.055) ** 2.4 if v > 0.04045 else v / 12.92 for v in rgb]
+    # The kart shader boosts chroma in linear light. Retain the value of each
+    # swatch while tempering saturated cloth, shell and enamel in that space.
+    if max(rgb) - min(rgb) > 0.20 and hex not in {skin, "edac92", "ed9674", "ebc394", "f4c98a", "dca471"}:
+        gray = sum(v * weight for v, weight in zip(linear, (0.2126, 0.7152, 0.0722)))
+        blend = 0.31 if kind != "metal" else 0.22
+        linear = [v * (1 - blend) + gray * blend for v in linear]
+    s.inputs["Base Color"].default_value = (*linear, 1)
+    s.inputs["Metallic"].default_value = {"metal": 0.88, "paint": 0.19}.get(kind, 0)
+    s.inputs["Roughness"].default_value = {"metal": 0.23, "paint": 0.22, "rubber": 0.66}.get(kind, 0.43)
+    if kind == "satin":
+        s.inputs["Roughness"].default_value = 0.62
+        if hex in colors:
+            s.inputs["Sheen Weight"].default_value = 0.12
+    if kind == "paint":
+        s.inputs["Coat Weight"].default_value = 0.85
+    if kind == "lamp":
+        s.inputs["Emission Color"].default_value = (0.7, 0.9, 1, 1)
+        s.inputs["Emission Strength"].default_value = 2.4
+    return m
+
+
+def finish(o, label, col, kind):
+    o.name = label
+    o.data.materials.append(mat(col, kind))
+    o.parent = parent
+    for poly in o.data.polygons:
+        poly.use_smooth = True
+    return o
+
+
+def b(x, y, z, a, h, c, col, kind="satin", label="Sculpt"):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=14, location=(x, y, z))
+    o = bpy.context.object
+    o.scale = (a, h, c)
+    return finish(o, label, col, kind)
+
+
+def bevel(o, width):
+    m = o.modifiers.new("Rounded edges", "BEVEL")
+    m.width = width
+    m.segments = 3
+    o.modifiers.new("Face normals", "WEIGHTED_NORMAL")
+
+
+def rod(A, B, r, col, kind, r2=None):
+    v = Vector(B) - Vector(A)
+    bpy.ops.mesh.primitive_cone_add(
+        vertices=24,
+        radius1=r,
+        radius2=r if r2 is None else r2,
+        depth=v.length,
+        location=(Vector(A) + Vector(B)) / 2,
+    )
+    o = bpy.context.object
+    o.rotation_euler = v.to_track_quat("Z", "Y").to_euler()
+    bevel(o, min(0.018, r * 0.22))
+    return finish(o, "Turned detail", col, kind)
+
+
+def ring(pos, major, minor, rot, col, kind):
+    bpy.ops.mesh.primitive_torus_add(
+        location=pos,
+        rotation=rot,
+        major_radius=major,
+        minor_radius=minor,
+        major_segments=48,
+        minor_segments=10,
+    )
+    return finish(bpy.context.object, "Rim", col, kind)
+
+
+def empty(name):
+    o = bpy.data.objects.new(name, None)
+    bpy.context.collection.objects.link(o)
+    return o
+
+
+def contour(label, center, size, sections, power, color):
+    # Each horizontal section sets width, depth and forward shift at that height.
+    # Rounded rectangular sections make the transition from cheek to jaw visible.
+    verts = []
+    faces = []
+    steps = 32
+    for height, width, depth, offset in sections:
+        for i in range(steps):
+            t = 2 * pi * i / steps
+            x = math.copysign(abs(cos(t)) ** power, cos(t))
+            y = math.copysign(abs(sin(t)) ** power, sin(t))
+            verts.append((size[0] * width * x, size[1] * (depth * y + offset), size[2] * height))
+    faces.append(tuple(reversed(range(steps))))
+    for j in range(len(sections) - 1):
+        for i in range(steps):
+            a = j * steps + i
+            bb = j * steps + (i + 1) % steps
+            faces.append((a, bb, bb + steps, a + steps))
+    faces.append(tuple(range(len(verts) - steps, len(verts))))
+    mesh = bpy.data.meshes.new(label)
+    mesh.from_pydata(verts, [], faces)
+    mesh.update()
+    o = bpy.data.objects.new(label, mesh)
+    bpy.context.collection.objects.link(o)
+    o.location = center
+    smooth = o.modifiers.new("Continuous surface", "SUBSURF")
+    smooth.levels = 2
+    smooth.render_levels = 2
+    return finish(o, label, color, "satin")
+
+
+# Profiles are ordered from the base of the chin to the crown.
+jaw = [
+    (-1, 0.22, 0.29, 0.13),
+    (-0.91, 0.58, 0.65, 0.12),
+    (-0.68, 0.76, 0.84, 0.09),
+    (-0.30, 0.85, 0.98, 0.035),
+    (0.01, 0.98, 1, 0),
+    (0.27, 0.96, 0.98, -0.01),
+    (0.62, 0.87, 0.90, -0.06),
+    (0.89, 0.66, 0.73, -0.07),
+    (1, 0.37, 0.46, -0.08),
+]
+block = [
+    (-0.98, 0.38, 0.52, 0.02),
+    (-0.85, 0.76, 0.82, 0.02),
+    (-0.57, 0.93, 0.96, 0.01),
+    (-0.13, 0.99, 0.98, 0),
+    (0.26, 0.95, 1, 0),
+    (0.65, 0.85, 0.89, -0.02),
+    (0.91, 0.68, 0.71, -0.04),
+    (1, 0.39, 0.52, -0.04),
+]
+snout = [
+    (-0.92, 0.46, 0.48, 0.09),
+    (-0.78, 0.78, 0.79, 0.07),
+    (-0.44, 0.93, 0.97, 0.03),
+    (-0.04, 1, 1, 0),
+    (0.34, 0.96, 0.92, -0.025),
+    (0.70, 0.79, 0.78, -0.07),
+    (0.91, 0.53, 0.58, -0.10),
+    (1, 0.30, 0.36, -0.13),
+]
+
+
+def sweep(label, points, radius, color, radii):
+    curve = bpy.data.curves.new(label, "CURVE")
+    curve.dimensions = "3D"
+    curve.resolution_u = 12
+    curve.bevel_depth = radius
+    curve.bevel_resolution = 4
+    curve.use_fill_caps = True
+    line = curve.splines.new("BEZIER")
+    line.bezier_points.add(len(points) - 1)
+    for bp, position, r in zip(line.bezier_points, points, radii):
+        bp.co = Vector(position) - Vector(points[0])
+        bp.radius = r
+        bp.handle_left_type = "AUTO"
+        bp.handle_right_type = "AUTO"
+    o = bpy.data.objects.new(label, curve)
+    bpy.context.collection.objects.link(o)
+    o.parent = parent
+    o.location = points[0]
+    bpy.ops.object.select_all(action="DESELECT")
+    bpy.context.view_layer.objects.active = o
+    o.select_set(True)
+    bpy.ops.object.convert(target="MESH")
+    o.data.materials.append(mat(color))
+    return o
+
+
+def hair_lock(label, points, width, depth, col):
+    # A lock is broad at its root, then turns and narrows to a tip.
+    sections = []
+    faces = []
+    sides = 12
+    for j, (cx, cy, cz, r) in enumerate(points):
+        tangent = Vector(points[min(j + 1, len(points) - 1)][:3]) - Vector(points[max(0, j - 1)][:3])
+        sideways = Vector((0, 1, 0)).cross(tangent).normalized()
+        for k in range(sides):
+            a = k * 2 * pi / sides
+            pos = (
+                Vector((cx, cy, cz)) + sideways * width * r * cos(a) + Vector((0, 1, 0)) * depth * r * sin(a)
+            )
+            sections.append(tuple(pos))
+        if j:
+            for k in range(sides):
+                faces.append(
+                    (
+                        (j - 1) * sides + k,
+                        (j - 1) * sides + (k + 1) % sides,
+                        j * sides + (k + 1) % sides,
+                        j * sides + k,
+                    )
+                )
+    mesh = bpy.data.meshes.new(label)
+    mesh.from_pydata(sections, [], faces)
+    mesh.update()
+    o = bpy.data.objects.new(label, mesh)
+    bpy.context.collection.objects.link(o)
+    center = Vector(points[0][:3])
+    o.location = center
+    for v in mesh.vertices:
+        v.co -= center
+    sub = o.modifiers.new("Swept layers", "SUBSURF")
+    sub.levels = 2
+    sub.render_levels = 2
+    return finish(o, label, col, "satin")
+
+
+def face_point(obj, x, z):
+    # Fit a detail to the evaluated, rounded face in driver space.
+    bpy.context.view_layer.update()
+    o = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    world = o.matrix_world
+    origin = world.inverted() @ Vector((x, 2.0, z))
+    direction = (world.inverted().to_3x3() @ Vector((0, -1, 0))).normalized()
+    ok, local, normal, _ = o.ray_cast(origin, direction)
+    if not ok:
+        raise ValueError((obj.name, x, z))
+    return (world @ local).y
+
+
+def paint_cheek(obj, x, z, rx, rz, color):
+    verts = [(0, 0.003, 0)]
+    faces = []
+    cy = face_point(obj, x, z)
+    for j in range(1, 4):
+        for i in range(24):
+            t = 2 * pi * i / 24
+            dx = rx * (j / 3) * cos(t)
+            dz = rz * (j / 3) * sin(t)
+            verts.append((dx, face_point(obj, x + dx, z + dz) - cy + 0.003, dz))
+            a = 1 + (j - 1) * 24 + i
+            b = 1 + (j - 1) * 24 + (i + 1) % 24
+            if j == 1:
+                faces.append((0, b, a))
+            else:
+                faces.append((a - 24, b - 24, b, a))
+    me = bpy.data.meshes.new("Cheek tint")
+    me.from_pydata(verts, [], faces)
+    me.update()
+    o = bpy.data.objects.new("Cheek tint", me)
+    bpy.context.collection.objects.link(o)
+    o.location = (x, cy, z)
+    return finish(o, "Cheek tint", color, "satin")
+
+
+def ink(obj, label, x, z, points, r, color):
+    xyz = [(x + dx, face_point(obj, x + dx, z + dz) + 0.006, z + dz) for dx, dz in points]
+    return sweep(label, xyz, r, color, [0.22] + [1.0] * (len(points) - 2) + [0.22])
+
+
+def wink(obj, d, x, z):
+    ink(
+        obj,
+        "Iris_L" if d < 0 else "Iris_R",
+        x,
+        z,
+        [(-0.053, -0.003), (-0.031, 0.022), (0, 0.033), (0.034, 0.020), (0.052, -0.003)],
+        0.014,
+        "4a3534",
+    )
+
+
+ink_color = "372637"
+navy = "233452"
+sun = "ffbe32"
+
+
+def gem(x, y, z, r, col, points=5):
+    # Soft raised star with bevels that catch light from either side.
+    rim = []
+    for i in range(2 * points):
+        a = pi * i / points
+        radius = r * (0.56 if i % 2 else 1.0)
+        rim.append((radius * sin(a), 0, radius * cos(a)))
+    verts = [(u, v + t, w) for t in (-r * 0.16, r * 0.16) for u, v, w in rim]
+    n = len(rim)
+    faces = [tuple(reversed(range(n))), tuple(range(n, n * 2))]
+    for i in range(n):
+        j = (i + 1) % n
+        faces.append((i, j, j + n, i + n))
+    me = bpy.data.meshes.new("Facets")
+    me.from_pydata(verts, [], faces)
+    obj = bpy.data.objects.new("Jewel", me)
+    bpy.context.collection.objects.link(obj)
+    obj.location = (x, y, z)
+    finish(obj, "Jewel", col, "paint")
+    return bevel(obj, r * 0.105)
+
+
+def strand(label, pts, size, color, depth=0.68):
+    return hair_lock(
+        label, [(*p, r) for p, r in zip(pts, (0.54, 1.2, 0.90, 0.025))], size, size * depth, color
+    )
+
+
+def belt(z, r, h, col):
+    return contour(
+        "Headband",
+        (0, -0.216, z),
+        (r, 0.44, h),
+        [(-1, 0.94, 0.92, 0), (-0.94, 1, 1, 0), (0.87, 1, 1, 0), (1, 0.94, 0.94, 0)],
+        1,
+        col,
+    )
+
+
+def mechanic(suit, hair):
+    # A swept pompadour above a woven headband, finished with a side knot.
+    belt(1.945, 0.457, 0.086, suit)
+    belt(1.926, 0.461, 0.018, cream)
+    for d in (-1, 1):
+        b(0.395 * d, -0.127, 1.805, 0.052, 0.112, 0.139, hair, label="Sideburn")
+        strand(
+            "Handlebar",
+            [
+                (d * 0.006, 0.197, 1.619),
+                (d * 0.076, 0.226, 1.635),
+                (d * 0.159, 0.184, 1.591),
+                (d * 0.244, 0.141, 1.659),
+            ],
+            0.047,
+            hair,
+        )
+        strand(
+            "Band end",
+            [
+                (-0.19, -0.56, 1.95),
+                (-0.32, -0.69, 1.96 + d * 0.087),
+                (-0.405, -0.70, 1.892 + d * 0.11),
+                (-0.516, -0.65, 1.867 + d * 0.13),
+            ],
+            0.062,
+            suit,
+        )
+    b(-0.19, -0.635, 1.959, 0.087, 0.064, 0.068, suit, label="Knot")
+    b(0, -0.193, 1.996, 0.424, 0.376, 0.199, hair, label="Crown")
+    for j in range(4):
+        x = -0.236 + 0.134 * j
+        strand(
+            "Quiff",
+            [
+                (x, -0.30, 1.976),
+                (x + 0.01, -0.116, 2.182 - 0.028 * j),
+                (x + 0.044, 0.063, 2.164 - 0.025 * j),
+                (x + 0.163, 0.045, 1.992),
+            ],
+            0.175,
+            hair,
+            0.91,
+        )
+    sweep(
+        "Highlight",
+        [(-0.326, -0.064, 2.21), (-0.245, 0.035, 2.253), (-0.135, 0.1, 2.212)],
+        0.022,
+        "bb6842",
+        [0.15, 1, 0.08],
+    )
+
+
+def inventor(suit, hair):
+    # Stacked curls, copper wire frames and an asymmetrical radio earpiece.
+    for j in range(10):
+        a = tau * j / 10
+        b(
+            0.329 * sin(a),
+            -0.215 + 0.308 * cos(a),
+            1.992 + 0.046 * sin(3 * a),
+            0.15,
+            0.157,
+            0.163,
+            hair,
+            label="Curls",
+        )
+    b(0, -0.208, 2.043, 0.341, 0.339, 0.19, hair, label="Curls")
+    for d in (-1, 1):
+        lens = ring((d * 0.155, 0.179, 1.727), 0.115, 0.014, (pi / 2, 0, 0), sun, "satin")
+        lens.rotation_euler.z = -d * 0.32
+        sweep(
+            "Frame",
+            [(d * 0.264, 0.142, 1.749), (d * 0.369, 0.015, 1.758), (d * 0.395, -0.125, 1.724)],
+            0.012,
+            sun,
+            [1, 1, 1],
+        )
+        b(d * 0.404, -0.17, 1.715, 0.077, 0.124, 0.15, suit, label="Radio cup")
+        b(d * 0.463, -0.17, 1.715, 0.03, 0.081, 0.091, sun, label="Dial")
+        b(d * 0.487, -0.17, 1.715, 0.014, 0.042, 0.05, navy, label="Dial")
+    sweep("Bridge", [(-0.05, 0.205, 1.724), (0, 0.216, 1.746), (0.05, 0.205, 1.724)], 0.012, sun, [1, 1, 1])
+    sweep(
+        "Radio", [(0.44, -0.17, 1.671), (0.44, 0.009, 1.57), (0.301, 0.159, 1.548)], 0.017, navy, [1, 1, 0.86]
+    )
+    b(0.302, 0.156, 1.548, 0.052, 0.045, 0.033, navy, label="Mic")
+
+
+def court(hair, lunar):
+    for d in (-1, 1):
+        strand(
+            "Temple",
+            [
+                (d * 0.24, -0.089, 1.994),
+                (d * 0.381, -0.008, 1.889),
+                (d * 0.36, 0.024, 1.711),
+                (d * 0.32, 0.034, 1.594),
+            ],
+            0.092,
+            hair,
+        )
+        b(d * 0.431, -0.118, 1.549, 0.049, 0.044, 0.065, sun if lunar else cream, label="Pendant")
+        if lunar:
+            strand(
+                "Ribbon",
+                [
+                    (d * 0.21, -0.479, 1.97),
+                    (d * 0.266, -0.627, 1.852),
+                    (d * 0.355, -0.709, 1.517),
+                    (d * 0.25, -0.677, 1.38),
+                ],
+                0.156,
+                hair,
+                0.87,
+            )
+        else:
+            b(d * 0.374, -0.305, 1.954, 0.192, 0.204, 0.202, hair, label="Coral bun")
+            for j in range(5):
+                a = j * tau / 5
+                petal = b(
+                    d * 0.405 + 0.063 * sin(a),
+                    -0.101,
+                    1.952 + 0.063 * cos(a),
+                    0.043,
+                    0.026,
+                    0.068,
+                    cream,
+                    label="Plumeria",
+                )
+                petal.rotation_euler.y = a
+            b(d * 0.405, -0.083, 1.952, 0.042, 0.031, 0.042, sun, label="Plumeria")
+    b(0, -0.224, 1.967, 0.436, 0.385, 0.215, hair, label="Hairline")
+    for j in range(3):
+        x = -0.243 + j * 0.154
+        strand(
+            "Fringe",
+            [
+                (x - 0.009, -0.026, 2.068),
+                (x + 0.04, 0.097, 1.992),
+                (x + 0.103, 0.17, 1.936),
+                (x + 0.213, 0.155, 1.835 + j * 0.018),
+            ],
+            0.112,
+            hair,
+        )
+    if lunar:
+        # The circlet follows the fringe and carries a single floating star.
+        ring((0, -0.194, 2.076), 0.36, 0.025, (0, 0, 0), sun, "satin")
+        gem(0, 0.199, 2.137, 0.128, sun)
+        for d in (-1, 1):
+            gem(d * 0.193, 0.132, 2.092, 0.062, cream, 4)
+        b(0, -0.551, 1.993, 0.123, 0.128, 0.111, sun, label="Ribbon clasp")
+        strand(
+            "Ponytail",
+            [(0, -0.518, 1.976), (0, -0.714, 2.243), (0, -0.803, 1.908), (-0.16, -0.769, 1.611)],
+            0.219,
+            hair,
+        )
+    else:
+        # Five fluted shell lobes surround the pearl above the brow.
+        for j in range(-2, 3):
+            a = j * 0.42
+            shell = b(
+                0.088 * sin(a),
+                0.122,
+                2.025 + 0.091 * cos(a),
+                0.045,
+                0.044,
+                0.123 - abs(j) * 0.012,
+                sun,
+                label="Shell",
+            )
+            shell.rotation_euler.y = a
+        b(0, 0.167, 2.035, 0.057, 0.045, 0.055, cream, label="Pearl")
+        for j in range(9):
+            a = (j - 4) * 0.298
+            b(0.408 * sin(a), -0.369 - 0.335 * cos(a), 1.87, 0.031, 0.03, 0.033, cream, label="Pearl")
+
+
+def dragon(scales):
+    for d in (-1, 1):
+        sweep(
+            "Twisted horn",
+            [
+                (d * 0.318, -0.26, 1.955),
+                (d * 0.465, -0.301, 2.029),
+                (d * 0.49, -0.402, 2.176),
+                (d * 0.428, -0.462, 2.248),
+            ],
+            0.103,
+            sun,
+            [1, 0.94, 0.54, 0.03],
+        )
+        for j in range(2):
+            strand(
+                "Fin",
+                [
+                    (d * 0.374, -0.253, 1.786 - j * 0.13),
+                    (d * 0.466, -0.245, 1.793 - j * 0.124),
+                    (d * 0.598, -0.333, 1.841 - j * 0.178),
+                    (d * 0.631, -0.397, 1.934 - j * 0.197),
+                ],
+                0.081,
+                scales,
+            )
+    for j in range(4):
+        y = 0.023 - 0.198 * j
+        strand(
+            "Flame",
+            "Ruff",
+            [(0, y, 1.948), (0, y + 0.028, 2.11), (0, y - 0.131, 2.206), (0, y - 0.257, 2.246 - 0.039 * j)],
+            0.109,
+            "ff632d",
+            1.13,
+        )
+    for d in (-1, 1):
+        for j in range(3):
+            b(
+                d * (0.089 + 0.063 * j),
+                -0.61 + 0.019 * j,
+                1.812 + 0.055 * (j % 2),
+                0.026,
+                0.02,
+                0.033,
+                sun,
+                label="Scales",
+            )
+
+
+def frill(suit, face):
+    # A scalloped leaf fan with secondary veins visible from the chase camera.
+    for j in range(-3, 4):
+        a = j * 0.44
+        x, z = sin(a), cos(a)
+        for front in (-1, 1):
+            leaf = b(
+                x * 0.438,
+                -0.448 + front * 0.026,
+                1.679 + z * 0.392,
+                0.148 if front < 0 else 0.129,
+                0.082,
+                0.234 if front < 0 else 0.198,
+                "145b51" if front < 0 else suit,
+                label="Fern",
+            )
+            leaf.rotation_euler.y = a
+        vein = b(x * 0.472, -0.552, 1.679 + z * 0.43, 0.024, 0.011, 0.133, "e2e989", label="Leaf vein")
+        vein.rotation_euler.y = a
+    for d in (-1, 1):
+        sweep(
+            "Horn",
+            [(d * 0.221, 0.033, 1.899), (d * 0.25, 0.065, 1.969), (d * 0.279, 0.085, 2.084)],
+            0.06,
+            cream,
+            [1, 0.74, 0.035],
+        )
+        for j in range(3):
+            x = d * (0.311 + 0.047 * j)
+            paint_cheek(face, x, 1.655 + 0.043 * (j % 2), 0.016, 0.021, cream)
+    sweep("Horn", [(0, 0.275, 1.714), (0, 0.325, 1.771), (0, 0.338, 1.855)], 0.054, cream, [1, 0.65, 0.031])
+
+
+def berry(suit):
+    # Heart-shaped fruit hood, golden seeds, and three fluttering calyx leaves.
+    b(0, -0.363, 1.78, 0.508, 0.437, 0.499, suit, label="Berry hood")
+    for j in range(3):
+        for k in range(9):
+            a = (k - 4) * 0.455 + 0.18 * (j % 2)
+            z = 1.687 + j * 0.188
+            t = math.sqrt(1 - ((z - 1.78) / 0.499) ** 2)
+            seed = b(
+                0.508 * t * sin(a), -0.363 - 0.437 * t * cos(a), z, 0.022, 0.014, 0.042, sun, label="Pip"
+            )
+            seed.rotation_euler.z = a
+            seed.rotation_euler.x = (1.78 - z) * 1.8
+    for d in (-1, 1):
+        b(0.172 * d, -0.036, 2.017, 0.231, 0.169, 0.162, suit, label="Berry hood")
+        for j in [0, 1]:
+            b(
+                d * (0.111 + j * 0.13),
+                0.134 - 0.022 * j,
+                2.042 + 0.042 * j,
+                0.019,
+                0.015,
+                0.031,
+                sun,
+                label="Pip",
+            )
+    for j in (-1, 0, 1):
+        strand(
+            "Leaf",
+            [
+                (0, -0.289, 2.223),
+                (0.101 * j, -0.259, 2.307),
+                (0.226 * j, -0.206, 2.348 - 0.066 * abs(j)),
+                (0.326 * j, -0.172, 2.384 - 0.207 * abs(j)),
+            ],
+            0.081,
+            "319663",
+        )
+    b(0, -0.281, 2.246, 0.081, 0.078, 0.071, "319663", label="Leaf knot")
+
+
+def duck(suit):
+    # Two curved plates give the bill a clear smile line.
+    b(0, 0.24, 1.572, 0.183, 0.157, 0.061, "ed6c2f", label="Lower bill")
+    b(0, 0.243, 1.6, 0.2, 0.165, 0.031, ink_color, label="Smile")
+    b(0, 0.252, 1.631, 0.214, 0.17, 0.055, "ff9229", label="Bill")
+    for d in (-1, 1):
+        b(d * 0.053, 0.346, 1.673, 0.015, 0.018, 0.007, ink_color, label="Nostril")
+        for j in range(2):
+            strand(
+                "Plume",
+                [
+                    (d * 0.372, -0.209, 1.606 + j * 0.052),
+                    (d * 0.455, -0.25, 1.594 + j * 0.064),
+                    (d * 0.507, -0.325, 1.567 + j * 0.084),
+                    (d * 0.553, -0.376, 1.62 + j * 0.1),
+                ],
+                0.069,
+                suit,
+            )
+    belt(1.983, 0.452, 0.048, "238c94")
+    for d in [-1, 1]:
+        for y, r, col in [(0.151, 0.137, navy), (0.182, 0.108, "22b5bf")]:
+            b(d * 0.151, y, 1.997, r, 0.042, r * 0.84, col, label="Lens").rotation_euler.z = -d * 0.336
+        b(d * 0.15 - 0.026, 0.228, 2.021, 0.044, 0.009, 0.014, cream, label="Reflection").rotation_euler.y = (
+            -0.61
+        )
+    for j in (-1, 0, 1):
+        strand(
+            "Plume",
+            [
+                (j * 0.056, -0.181, 2.031),
+                (j * 0.081, -0.184, 2.16),
+                (j * 0.095, -0.272, 2.235 - 0.039 * abs(j)),
+                (j * 0.117, -0.386, 2.218 - 0.075 * abs(j)),
+            ],
+            0.075,
+            suit,
+        )
+
+
+def guests(key, suit, face):
+    if key == "pip":
+        b(0, -0.338, 1.718, 0.489, 0.435, 0.468, navy, label="Flight hood")
+        for j in range(2):
+            ring((0, -0.338, 1.746 + 0.157 * j), 0.464 - 0.042 * j, 0.042, (0, 0, 0), sun, "satin")
+        for d in (-1, 1):
+            sweep(
+                "Antenna",
+                [(0.103 * d, -0.26, 2.135), (0.187 * d, -0.234, 2.255), (0.269 * d, -0.191, 2.26)],
+                0.023,
+                navy,
+                [1, 0.9, 0.75],
+            )
+            b(d * 0.281, -0.191, 2.261, 0.058, 0.058, 0.062, sun, label="Beacon")
+            for j in range(2):
+                wing = b(
+                    d * (0.438 - 0.038 * j),
+                    -0.577,
+                    1.305 - j * 0.198,
+                    0.167,
+                    0.056,
+                    0.348 - 0.121 * j,
+                    "87e3eb",
+                    label="Wing",
+                )
+                wing.rotation_euler.y = d * (0.718 + j * 1.48)
+                spot = b(
+                    d * (0.438 - 0.038 * j),
+                    -0.625,
+                    1.305 - j * 0.198,
+                    0.10,
+                    0.022,
+                    0.235 - 0.106 * j,
+                    cream,
+                    label="Wing mark",
+                )
+                spot.rotation_euler.y = wing.rotation_euler.y
+        gem(0, 0.024, 2.039, 0.094, sun, 4)
+    elif key == "mochi":
+        for d in (-1, 1):
+            for j, c in enumerate((cream, "f994b7")):
+                ear = b(
+                    d * 0.214,
+                    -0.238 + j * 0.066,
+                    2.103,
+                    0.116 - j * 0.051,
+                    0.092 - j * 0.055,
+                    0.287 - j * 0.047,
+                    c,
+                    label="Ear",
+                )
+                ear.rotation_euler.y = d * 0.28
+            b(d * 0.406, -0.178, 1.719, 0.103, 0.145, 0.165, suit, label="Ear warmer")
+            b(d * 0.478, -0.178, 1.719, 0.046, 0.096, 0.11, "99def2", label="Ear warmer")
+        ring((0, -0.199, 1.699), 0.414, 0.033, (pi / 2, 0, 0), suit, "satin")
+        b(0, 0.196, 1.635, 0.033, 0.022, 0.024, "ca5576", label="Nose")
+        for d in (-1, 1):
+            b(d * 0.073, 0.11, 1.978, 0.087, 0.052, 0.06, suit, label="Bow").rotation_euler.y = -d * 0.32
+        b(0, 0.146, 1.976, 0.04, 0.038, 0.04, "99def2", label="Knot")
+    elif key == "rook":
+        for d in (-1, 1):
+            for j, c in enumerate((navy, "c18688")):
+                ear = b(
+                    d * 0.338,
+                    -0.223 + 0.064 * j,
+                    1.977,
+                    0.115 - 0.044 * j,
+                    0.089 - 0.048 * j,
+                    0.161 - 0.068 * j,
+                    c,
+                    label="Ear",
+                )
+                ear.rotation_euler.y = d * 0.49
+            paint_cheek(face, d * 0.211, 1.729, 0.146, 0.106, navy)
+            for j in range(2):
+                strand(
+                    "Ruff",
+                    [
+                        (d * 0.308, -0.108, 1.67),
+                        (d * 0.43, -0.154, 1.65 - j * 0.068),
+                        (d * 0.5, -0.198, 1.66 - j * 0.088),
+                        (d * 0.569, -0.232, 1.736 - j * 0.129),
+                    ],
+                    0.078,
+                    cream,
+                )
+        belt(1.947, 0.429, 0.052, suit)
+        gem(-0.225, 0.182, 1.955, 0.074, "75f9df", 4)
+    else:
+        b(0, -0.376, 1.758, 0.532, 0.321, 0.46, "a53724", label="Mane")
+        for j in range(-5, 6):
+            a = 0.431 * j
+            lock = b(
+                0.467 * sin(a),
+                -0.29,
+                1.724 + 0.398 * cos(a),
+                0.152,
+                0.197,
+                0.212,
+                "a53724" if j % 2 else "d35321",
+                label="Mane",
+            )
+            lock.rotation_euler.y = a
+        for d in (-1, 1):
+            b(0.389 * d, -0.117, 1.958, 0.123, 0.059, 0.127, sun, label="Ear")
+            b(0.397 * d, -0.069, 1.958, 0.07, 0.028, 0.074, "a53724", label="Ear")
+        gem(0, -0.702, 1.769, 0.133, sun)
+        for j in range(-1, 2):
+            strand(
+                "Fringe",
+                [
+                    (0.127 * j, -0.19, 2.118),
+                    (0.127 * j, -0.07, 2.114),
+                    (0.135 * j, 0.052, 2.018),
+                    (0.137 * j - 0.074, 0.088, 1.90 + 0.045 * abs(j)),
+                ],
+                0.112,
+                "a53724",
+            )
+    if key in ("rook", "sol"):
+        muzzle = contour("Muzzle", (0, 0.152, 1.582), (0.225, 0.157, 0.14), snout, 0.89, cream)
+        b(0, 0.297, 1.63, 0.072, 0.041, 0.044, ink_color, label="Nose")
+        ink(
+            muzzle,
+            "Smile",
+            0,
+            1.545,
+            [(-0.12, 0.02), (-0.057, 0.002), (0, -0.009), (0.077, 0.004), (0.129, 0.038)],
+            0.011,
+            ink_color,
+        )
+        for d in (-1, 1):
+            for j in range(3):
+                x = d * (0.09 + j * 0.028)
+                z = 1.599 - 0.021 * (j % 2)
+                b(x, face_point(muzzle, x, z), z, 0.01, 0.007, 0.011, ink_color, label="Freckle")
+
+
+def new_driver(key, suit):
+    human = key in ("juke", "sorrel", "riva", "vela")
+    royal = key in ("riva", "vela")
+    beast = key in ("brick", "cedar")
+    # Face width, height, complexion, hair and scarf colour.
+    w, h, base_color, hair, contrast = {
+        "juke": (0.431, 0.426, "f1ad78", "522c27", navy),
+        "vela": (0.402, 0.398, skin, "9982e4", "46318a"),
+        "brick": (0.497, 0.435, "484191", "ff632d", sun),
+        "riva": (0.398, 0.393, "b96b49", "f76d84", sun),
+        "sorrel": (0.392, 0.438, "d18153", navy, navy),
+        "pella": (0.397, 0.354, "ffcc96", "319663", "319663"),
+        "marlo": (0.443, 0.429, suit, navy, "238c94"),
+        "pip": (0.417, 0.389, "ffcc66", navy, navy),
+        "mochi": (0.429, 0.404, cream, "ffaabc", "99def2"),
+        "rook": (0.459, 0.411, "8995ae", navy, "75f9df"),
+        "sol": (0.455, 0.425, "ffb34c", "ae4224", sun),
+        "cedar": (0.479, 0.412, "6dc8a0", "145b51", "145b51"),
+    }[key]
+    base = 1.694
+    profile = block if key == "brick" else snout
+    if human:
+        chin = 0.62 if royal else 0.71
+        profile = [
+            (-0.9, 0.25, 0.31, 0.10),
+            (-0.817, 0.51, 0.65, 0.105),
+            (-0.627, chin + 0.07, 0.864, 0.085),
+            (-0.315, 0.953, 0.987, 0.047),
+        ] + jaw[4:]
+    face = contour(
+        "Face sculpt", (0, -0.202, base), (w, 0.398, h), profile, 0.89 if beast else 0.985, base_color
+    )
+    b(0, -0.226, 1.284, 0.211, 0.198, 0.191, base_color, label="Neck")
+    ring((0, -0.24, 1.268), 0.238, 0.073, (0, 0, 0), contrast, "satin")
+    b(0, -0.015, 1.239, 0.071, 0.055, 0.069, sun if royal else cream, label="Clasp")
+    strand(
+        "Scarf tail",
+        [(0.10, -0.42, 1.28), (0.25, -0.56, 1.17), (0.4, -0.63, 1.11), (0.47, -0.66, 1.04)],
+        0.08,
+        contrast,
+    )
+    if human:
+        b(0, -0.369, 1.745, w * 1.084, 0.351, 0.392, hair, label="Back hair")
+        r = 0.068 if key == "juke" else 0.044
+        b(0, 0.191, 1.655, r, 0.051 if key == "juke" else 0.031, r * 0.87, base_color, label="Nose")
+    for d in [-1, 1]:
+        sweep(
+            "Jacket stripe",
+            [(0.303 * d, -0.2, 1.24), (0.28 * d, -0.016, 1.18), (0.206 * d, 0.016, 1.012)],
+            0.028,
+            cream,
+            [0.7, 1, 0.5],
+        )
+        if human:
+            b(d * (w - 0.012), -0.162, 1.655, 0.073, 0.076, 0.094, base_color, label="Ear")
+        x = d * w * (0.38 if human else 0.426)
+        z = base + (0.069 if beast else 0.026)
+        y = face_point(face, x, z)
+        if key == "riva" and d < 0:
+            wink(face, d, x, z)
+        else:
+            rx = 0.043 if human else 0.052
+            if beast or key in ("rook", "sol"):
+                b(x, y, z, rx * 1.38, 0.023, 0.087, cream, label="Eye rim").rotation_euler.z = -d * 0.36
+            iris = b(
+                x,
+                y + 0.015,
+                z,
+                rx,
+                0.025,
+                0.064 if human else 0.072,
+                ink_color,
+                label="Iris_L" if d < 0 else "Iris_R",
+            )
+            iris.rotation_euler.z = -d * 0.36
+            b(x - 0.011, y + 0.036, z + 0.024, 0.012, 0.007, 0.014, cream, label="Catchlight")
+        if key not in ("pella", "riva"):
+            tilt = 0.044 if key == "brick" else -0.013
+            ink(
+                face,
+                "Brow",
+                x,
+                z + 0.105,
+                [(-0.067 * d, -tilt), (-0.024 * d, 0.006), (0.019 * d, 0.024), (0.072 * d, tilt)],
+                0.024 if key in ("juke", "brick") else 0.012,
+                ink_color,
+            )
+        if not beast and key not in ("rook", "sol"):
+            paint_cheek(face, d * w * 0.591, base - 0.062, 0.047, 0.021, "ec8266")
+    if beast:
+        muzzle = contour(
+            "Muzzle",
+            (0, 0.159, 1.583),
+            (0.332, 0.205, 0.154),
+            snout,
+            0.86,
+            "ffaf4c" if key == "brick" else "e2e989",
+        )
+        for d in (-1, 1):
+            b(
+                0.11 * d,
+                face_point(muzzle, 0.11 * d, 1.623),
+                1.623,
+                0.029,
+                0.015,
+                0.017,
+                ink_color,
+                label="Nostril",
+            )
+            if key == "brick":
+                sweep(
+                    "Fang",
+                    [(d * 0.138, 0.336, 1.555), (d * 0.146, 0.351, 1.515), (d * 0.168, 0.345, 1.471)],
+                    0.027,
+                    cream,
+                    [1, 0.76, 0.038],
+                )
+        ink(
+            muzzle,
+            "Smile",
+            0,
+            1.548,
+            [(-0.202, 0.022), (-0.102, 0.006), (0, -0.014), (0.116, 0.002), (0.205, 0.048)],
+            0.011,
+            ink_color,
+        )
+    elif key not in ("marlo", "rook", "sol"):
+        level = 1.534 if key == "juke" else 1.574
+        ink(
+            face,
+            "Smile",
+            0,
+            level,
+            [(-0.105, 0.025), (-0.054, 0.002), (0, -0.008), (0.059, 0.005), (0.109, 0.045)],
+            0.013,
+            "86585b" if key != "riva" else ink_color,
+        )
+    if royal:
+        court(hair, key == "vela")
+    elif key == "juke":
+        mechanic(suit, hair)
+    elif key == "sorrel":
+        inventor(suit, hair)
+    elif key == "brick":
+        dragon(base_color)
+    elif key == "cedar":
+        frill(suit, face)
+    elif key == "pella":
+        berry(suit)
+    elif key == "marlo":
+        duck(suit)
+    else:
+        guests(key, suit, face)
+
+
+def finish_details(key):
+    # Build the reflection from the actual ellipsoid. Both highlights follow the
+    # same blink pivot as the pupil. Leave the curved happy eyes untouched.
+    for iris in list(parent.children):
+        if not iris.name.startswith("Iris_") or iris.scale.z > 0.2:
+            continue
+        local = iris.rotation_euler.to_matrix()
+        rx, ry, rz = iris.scale
+
+        def surface(u, v):
+            y = math.sqrt(1 - u * u - v * v)
+            return iris.location + local @ Vector((rx * u, ry * (y + 0.018), rz * v))
+
+        pos = surface(0.39, -0.37)
+        light = b(*pos, rx * 0.128, ry * 0.155, rz * 0.112, "fff5de", label="Catchlight pin")
+        light.rotation_euler = iris.rotation_euler.copy()
+        # Small bounce of sky light at the bottom edge.
+        tint = "517c98" if key in ("vela", "riva", "marlo") else "985c48"
+        arc = sweep(
+            "Catchlight arc",
+            [tuple(surface(u, -0.70 + 0.47 * u * u)) for u in (-0.55, -0.30, 0, 0.28, 0.55)],
+            rx * 0.115,
+            tint,
+            [0.08, 0.82, 1, 0.75, 0.08],
+        )
+        arc.data.materials[0] = mat(tint, "eye")
+
+    for d in (-1, 1):
+        sweep(
+            "Raglan seam",
+            [
+                (d * 0.12, -0.498, 1.182),
+                (d * 0.214, -0.457, 1.162),
+                (d * 0.319, -0.343, 1.123),
+                (d * 0.365, -0.258, 1.084),
+            ],
+            0.018,
+            cream,
+            [0.3, 1, 1, 0.2],
+        )
+
+
+def sleeve(parent, profile, cloth):
+    # One continuous surface with rounded overlap at the elbow and raised racing stripes.
+    n = 14
+    verts = [(r * cos(tau * j / n), y, r * sin(tau * j / n)) for y, r, _ in profile for j in range(n)]
+    faces = []
+    for i in range(len(profile) - 1):
+        for k in range(n):
+            a, b = i * n + k, i * n + (k + 1) % n
+            faces.append((a, a + n, b + n, b))
+    mesh = bpy.data.meshes.new("Knit")
+    mesh.from_pydata(verts, [], faces)
+    for m in cloth:
+        mesh.materials.append(m)
+    for poly in mesh.polygons:
+        poly.material_index = profile[poly.index // n][2]
+        poly.use_smooth = True
+    obj = bpy.data.objects.new("Panel", mesh)
+    bpy.context.collection.objects.link(obj)
+    obj.parent = parent
+
+
+def arms(root, suit, span):
+    # Each arm has independent shoulder, elbow and grip pivots. The jacket
+    # drives the shoulder anchor. IK stretches the sleeves along local +Y.
+    r = span * 0.108
+    cloth = [mat(suit), mat(cream), mat(navy)]
+    for side, d in [("L", -1), ("R", 1)]:
+        x = span * 0.314 * d
+        shoulder = pivot("Wob_Upper" + side, (x, 0.01, 0.423), root)
+        elbow = pivot("Wob_Lower" + side, (x, 0.30, 0.423), root)
+        sleeve(
+            shoulder,
+            [
+                (-r, 0.001, 0),
+                (-r * 0.78, r * 0.78, 0),
+                (-r * 0.42, r * 1.12, 0),
+                (0, r * 1.22, 0),
+                (0.063, r * 1.18, 1),
+                (0.082, r * 1.18, 0),
+                (0.094, r * 1.17, 1),
+                (0.102, r * 1.17, 0),
+                (0.19, r * 0.99, 0),
+                (0.285, r * 0.9, 0),
+                (0.31, r * 0.65, 0),
+                (0.33, 0.001, 0),
+            ],
+            cloth,
+        )
+        sleeve(
+            elbow,
+            [
+                (-0.052, 0.001, 0),
+                (-0.038, r * 0.71, 0),
+                (-0.017, r * 0.95, 0),
+                (0, r, 0),
+                (0.065, r * 1.02, 0),
+                (0.136, r * 0.92, 2),
+                (0.165, r * 0.92, 1),
+                (0.175, r * 0.91, 0),
+                (0.218, r * 0.81, 0),
+                (0.26, 0.001, 0),
+            ],
+            cloth,
+        )
+
+        palm = pivot("Wob_Palm" + side, (0.13 * d, 0.50, 0.46), root)
+        for pos, scale in [
+            ((0, 0.012, 0), (0.089, 0.082, 0.084)),
+            ((-0.062 * d, -0.018, 0.032), (0.043, 0.052, 0.044)),
+        ]:
+            bpy.ops.mesh.primitive_uv_sphere_add(segments=14, ring_count=9)
+            glove = bpy.context.object
+            glove.parent = palm
+            glove.location = pos
+            glove.scale = scale
+            glove.data.materials.append(cloth[1])
+            for poly in glove.data.polygons:
+                poly.use_smooth = True
+
+
+for name, p in zip(names, colors):
+    if selected_names and name not in selected_names:
+        continue
+    key = name.lower()
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    parent = empty("Driver")
+    torso_color = p
+    torso = contour(
+        "Tailored torso",
+        (0, -0.26, 0.96),
+        (0.43, 0.32, 0.43),
+        [
+            (-1, 0.63, 0.70, 0),
+            (-0.78, 0.90, 0.94, 0),
+            (-0.31, 0.88, 1, 0),
+            (0.12, 0.78, 0.89, 0),
+            (0.51, 0.90, 0.91, -0.02),
+            (0.73, 0.88, 0.78, -0.06),
+            (0.98, 0.36, 0.55, -0.06),
+        ],
+        0.85,
+        torso_color,
+    )
+
+    new_driver(key, p)
+    finish_details(key)
+    for side in (-1, 1):
+        b(side * 0.17, 0.14, 0.62, 0.145, 0.35, 0.14, torso_color, label="Trouser leg")
+        b(side * 0.17, 0.535, 0.61, 0.139, 0.215, 0.118, "584337", label="Driving boot")
+    bpy.context.view_layer.update()
+    parts = list(parent.children)
+    head_parts = [o for o in parts if o.location.z > 1.34]
+    peak = max((o.matrix_world @ Vector(pt)).z for o in head_parts for pt in o.bound_box)
+    heavy = key in ("cedar", "brick", "sol")
+    small = key in ("pella", "riva", "vela", "pip", "mochi")
+    span = 0.66 if heavy else 0.535 if small else 0.59
+    body_fit = Matrix.Diagonal((span, 0.66, 0.76, 1)) @ Matrix.Translation((0, 0.22, -0.53))
+    neck = Vector((0, -0.22, 1.37))
+    attachment = Vector((0, 0.008, 0.60 if heavy else 0.574))
+    target = 1.245 if heavy else 1.19 if small else 1.20
+    scale = (target - attachment.z) / (peak - neck.z)
+    head_fit = Matrix.Translation(attachment) @ Matrix.Scale(scale, 4) @ Matrix.Translation(-neck)
+    for obj in parts:
+        bpy.context.view_layer.objects.active = obj
+        for modifier in list(obj.modifiers):
+            bpy.ops.object.modifier_apply(modifier=modifier.name)
+        world = (head_fit if obj in head_parts else body_fit) @ obj.matrix_world
+        anchor = Matrix.Translation(world.translation)
+        obj.data.transform(anchor.inverted() @ world)
+        obj.parent = None
+        obj.matrix_world = anchor
+    bpy.context.view_layer.update()
+    racer = empty("Racer")
+
+    def pivot(name, location, root):
+        obj = empty(name)
+        obj.parent = root
+        bpy.context.view_layer.update()
+        obj.matrix_world = Matrix.Translation(location)
+        return obj
+
+    def attach(obj, root):
+        bpy.context.view_layer.update()
+        world = obj.matrix_world.copy()
+        obj.parent = root
+        obj.matrix_world = world
+
+    jacket = pivot("Wob_Jacket", (0, 0, 0.12), racer)
+    head = pivot("Head", attachment, jacket)
+    groups = {racer: [], head: [], jacket: []}
+    eyes = {}
+    for side in ["L", "R"]:
+        iris = next(obj for obj in parts if obj.name.startswith("Iris_" + side))
+        center = iris.matrix_world @ (sum((Vector(pt) for pt in iris.bound_box), Vector()) / 8)
+        eye = pivot("Eye_" + side, center, head)
+        groups[eye] = [iris]
+        eyes[side] = eye
+    for obj in parts:
+        if obj.name.startswith("Iris_"):
+            continue
+        if obj.name.startswith(("Catchlight", "Eye rim")):
+            root = eyes["L" if obj.location.x < 0 else "R"]
+
+        elif obj.name.split(".")[0] in (
+            "Scarf tail",
+            "Ponytail",
+            "Leaf",
+            "Band end",
+            "Ribbon",
+            "Fin",
+            "Plume",
+            "Flame",
+            "Ruff",
+        ):
+            root = pivot(
+                "Wob_" + obj.name.replace(" ", "_").replace(".", "_"),
+                obj.matrix_world.translation,
+                head if obj in head_parts else jacket,
+            )
+            groups[root] = []
+        elif obj.name.startswith(("Driving boot", "Trouser leg")):
+            root = racer
+        else:
+            root = head if obj in head_parts else jacket
+        groups[root].append(obj)
+    arms(racer, p, span)
+    for obj in parts:
+        obj.data.calc_loop_triangles()
+
+    # Keep more samples around the eyes and mouth than on hidden clothing.
+    def priority(obj):
+        if obj.name.startswith(("Catchlight", "Iris_", "Smile", "Brow", "Eye rim")):
+            return 1.85
+        if obj.name.startswith(("Trouser", "Driving boot", "Tailored torso")):
+            return 0.56
+        return 1.0
+
+    weighted = sum(len(o.data.loop_triangles) * priority(o) for o in parts)
+    ratio = min(1.0, 17400 / weighted)
+    for obj in parts:
+        if len(obj.data.loop_triangles) > 60:
+            dec = obj.modifiers.new("Racing mesh", "DECIMATE")
+            dec.ratio = min(1.0, ratio * priority(obj))
+            bpy.context.view_layer.objects.active = obj
+            bpy.ops.object.modifier_apply(modifier=dec.name)
+    # Preserve the shader's surface semantics for the game importer.
+    for m in bpy.data.materials:
+        if m.name.startswith("satin_"):
+            color = m.name.split("_")[1]
+            prefix = (
+                "skin"
+                if color in [skin, "edac92", "ebc394", "f4c98a", "dca471"]
+                else (
+                    "eye"
+                    if color in [ink_color, "4a3534"]
+                    else (
+                        "hair"
+                        if color
+                        in [brown, "694637", "a34935", "533428", "c75232", "f5ba38", "e3ecd6", "aa4c28"]
+                        else "mouth" if color in ["86585b", "9a5551", "88624b"] else "fabric"
+                    )
+                )
+            )
+            m.name = prefix + "_" + color
+
+    for obj in head_parts:
+        if obj.name.startswith(("Face sculpt", "Muzzle")):
+            original = obj.data.materials[0]
+            label = "skin_" + original.name.rsplit("_", 1)[1]
+            if label not in bpy.data.materials:
+                surface = original.copy()
+                surface.name = label
+            obj.data.materials[0] = bpy.data.materials[label]
+    parts.extend(o for o in racer.children_recursive if o.type == "MESH")
+    # Reuse close swatches for seams, piping and trim. Keep the eyes, blush and
+    # smile independent so small facial details retain their intended contrast.
+    counts = {}
+    for obj in parts:
+        for poly in obj.data.polygons:
+            material = obj.data.materials[poly.material_index]
+            counts[material] = counts.get(material, 0) + 1
+
+    def swatch(material):
+        color = material.name.rsplit("_", 1)[-1]
+        return tuple(int(color[i : i + 2], 16) / 255 for i in (0, 2, 4))
+
+    def visual_distance(first, second):
+        a, b = swatch(first), swatch(second)
+        hue = sum(w * (x - y) ** 2 for w, x, y in zip((0.30, 0.52, 0.18), a, b))
+        return hue + (0.08 if first.name.split("_")[0] != second.name.split("_")[0] else 0)
+
+    while len(counts) > 11:
+        candidates = [
+            m
+            for m in counts
+            if not m.name.startswith(("eye_", "mouth_", "metal_"))
+            and not m.name.startswith("skin_")
+            and m.name not in {"fabric_522c27", "fabric_9982e4", "fabric_f76d84", "fabric_319663"}
+        ]
+        pairs = [
+            (visual_distance(m, other) * counts[m] ** 0.55, m.name, other.name, m, other)
+            for m in candidates
+            for other in counts
+            if other != m and not other.name.startswith(("eye_", "mouth_"))
+        ]
+        _, _, _, discard, keep = min(pairs, key=lambda pair: pair[:3])
+        for obj in parts:
+            for slot in obj.material_slots:
+                if slot.material == discard:
+                    slot.material = keep
+        counts[keep] += counts.pop(discard)
+    for root, meshes in groups.items():
+        if not meshes:
+            continue
+        for obj in meshes:
+            attach(obj, root)
+        bpy.ops.object.select_all(action="DESELECT")
+        for obj in meshes:
+            obj.select_set(True)
+        bpy.context.view_layer.objects.active = meshes[0]
+        if len(meshes) > 1:
+            bpy.ops.object.join()
+        mesh_obj = bpy.context.object
+        if root != jacket and root.name.startswith(("Eye_", "Wob_")):
+            # Store the joined mesh directly at its rig pivot.
+            bpy.context.view_layer.update()
+            mesh_obj.data.transform(root.matrix_world.inverted() @ mesh_obj.matrix_world)
+            mesh_obj.parent = root.parent
+            mesh_obj.matrix_world = root.matrix_world.copy()
+            label = root.name
+            bpy.data.objects.remove(root, do_unlink=True)
+            mesh_obj.name = label
+        else:
+            mesh_obj.name = "BodyMesh" if root == racer else "Geometry"
+    bpy.ops.object.select_all(action="DESELECT")
+    for obj in [racer, *racer.children_recursive]:
+        obj.select_set(True)
+    bpy.ops.export_scene.gltf(
+        filepath=str(Path("assets/drivers", key, "pit.glb").resolve()),
+        export_format="GLB",
+        use_selection=True,
+        export_apply=True,
+        export_texcoords=False,
+    )
