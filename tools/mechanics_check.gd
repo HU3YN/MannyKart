@@ -312,3 +312,79 @@ func _crossings() -> void:
 	_check(wet_top < dry_top * 0.95, "top speed under water %.1f m/s against %.1f m/s dry" % [wet_top, dry_top])
 	_until(kw, 10.0, _cruise, func(kk: Kart) -> bool: return kk.track_idx >= 630)
 	_check(kw.immersion == 0.0 and kw.fly.is_empty(), "the kart drives out of the pool dry")
+	# 14. ring boosts are fair: however fast a kart arrives (an item boost on the lip
+	# included) and however many rings it takes, it lands within the same narrow band
+	# and gets the same boost for the same rings
+	var top := 28.0                  # Juke: medium weight, top speed share 1.0
+	var by_rings := {}
+	var hottest := 0.0
+	for entry in ["cruise", "boosted"]:
+		for rings in [true, false]:
+			for dive in [false, true]:
+				var r := _glide_run(spans, entry == "boosted", rings, dive)
+				print("      glide %-7s rings=%d dive=%-5s  lands %.1f m/s, %.0f m in the 3 s after" % [entry, r[0], str(dive), r[1], r[2]])
+				hottest = maxf(hottest, float(r[1]))
+				var key: int = r[0]
+				if not by_rings.has(key):
+					by_rings[key] = []
+				by_rings[key].append(float(r[2]))
+	_check(hottest <= top * 1.3, "no glide lands faster than 1.3x top speed (fastest %.1f m/s, top %.1f)" % [hottest, top])
+	for key in by_rings:
+		var a: Array = by_rings[key]
+		_check(a.max() - a.min() <= 8.0, "with %d rings every glide carries the same distance after landing (%.0f to %.0f m)" % [key, a.min(), a.max()])
+	var cannon := []
+	for entry in [false, true]:
+		cannon.append(_cannon_run(entry))
+	_check(absf(float(cannon[0]) - float(cannon[1])) <= 8.0, "a cannon fires the same with or without an item boost (%.0f m against %.0f m in the 3 s after landing)" % [float(cannon[0]), float(cannon[1])])
+
+
+## One glide flown from 30 m before the lip: [rings, landing speed, metres driven in the
+## 3 s after touching down].
+func _glide_run(spans: Sections, boosted: bool, steer_rings: bool, dive: bool) -> Array:
+	var kg := _new_kart(120, 0.0)
+	kg.spans = spans
+	_drive(kg, 1.5, _cruise)
+	if boosted:
+		kg.add_boost(2.0, 1)
+	_until(kg, 4.0, _cruise, func(kk: Kart) -> bool: return not kk.fly.is_empty())
+	_until(kg, 8.0, func(kk: Kart) -> void:
+		var n := Sections.rings(kk.fly)
+		var next := -1
+		for j in n:
+			if (j + 1.0) / (n + 1.0) > kk.fly_t + 0.02:
+				next = j
+				break
+		var tgt := Sections.target(kk.fly, next) if next >= 0 and steer_rings else (0.0 if steer_rings else -Sections.target(kk.fly, maxi(next, 0)))
+		kk.in_throttle = 1.0
+		kk.in_steer = clampf((tgt - kk.fly_lat) * 0.55 - kk.fly_lat_v * 0.09, -1.0, 1.0)
+		kk.in_brake = 1.0 if dive and next < 0 else 0.0, func(kk: Kart) -> bool: return kk.fly.is_empty())
+	var land := kg.fspeed
+	var at := kg.track_idx
+	_drive(kg, 3.0, _cruise)
+	var out := [kg.fly_rings, land, float(kg.track_idx - at)]
+	kg.queue_free()
+	return out
+
+
+func _cannon_run(boosted: bool) -> float:
+	var ctrl := []
+	for i in 24:
+		var a := TAU * i / 24.0
+		ctrl.append(Vector4(cos(a) * 120.0, sin(a) * 120.0, 0.0, RING_HW))
+	var keep := td
+	td = TrackData.new()
+	td.build(ctrl)
+	var spans := Sections.new([["cannon", 60, 140, 14]], td.n)
+	var k := _new_kart(20, 0.0)
+	k.spans = spans
+	_drive(k, 1.0, _cruise)
+	if boosted:
+		k.add_boost(2.0, 1)
+	_until(k, 4.0, _cruise, func(kk: Kart) -> bool: return not kk.fly.is_empty())
+	_until(k, 8.0, _cruise, func(kk: Kart) -> bool: return kk.fly.is_empty())
+	var at := k.track_idx
+	_drive(k, 3.0, _cruise)
+	var d := float(k.track_idx - at)
+	k.queue_free()
+	td = keep
+	return d

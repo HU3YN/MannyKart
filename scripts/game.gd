@@ -2,7 +2,11 @@ extends Node
 ## Global game state, settings, input map, audio and scene switching.
 ## Autoloaded as "Game".
 
-const CHARACTERS: Array[Dictionary] = [
+const RIVALS := 7         # racers beside the player in a normal race (8 karts)
+## The eight Grand Prix racers, then Astra's four guests from scripts/drivers/marquee.gd
+## (Pip, Mochi, Rook, Sol), read from that file as Astra wrote them.
+const CHARACTERS: Array[Dictionary] = BASE_RACERS + preload("res://scripts/drivers/marquee.gd").GUESTS
+const BASE_RACERS: Array[Dictionary] = [
 	{"name": "Juke",   "body": Color("3c3f4a"), "kart": Color("ff7a1c"), "accent": Color("f6eedc"), "trait": "cap",      "weight": "medium", "tagline": "All style, all smile, all the way to first."},
 	{"name": "Vela",   "body": Color("b9b1e6"), "kart": Color("c6f23a"), "accent": Color("2e3270"), "trait": "antennae", "weight": "light",  "tagline": "Lights up the night. Leaves you in the dark."},
 	{"name": "Brick",  "body": Color("d6ab78"), "kart": Color("5b2fc0"), "accent": Color("ffc23a"), "trait": "flatcap",  "weight": "heavy",  "tagline": "Big heart. Bigger bumper."},
@@ -23,6 +27,15 @@ const SPEED_CLASSES := [
 	{"name": "Chill", "top": 23.0, "ai": 0.90},
 	{"name": "Fast",  "top": 28.0, "ai": 0.96},
 	{"name": "Wild",  "top": 33.0, "ai": 1.0},
+]
+
+## How hard the bots are, picked apart from the speed class. skill scales an AI's
+## cornering grip and how close it lines up rings; pace scales its top speed against
+## the class's. Before this split the class set both (Chill 0.90, Fast 0.96, Wild 1.0).
+const BOT_LEVELS := [
+	{"name": "Easy",   "skill": 0.84, "pace": 0.95, "info": "Rivals brake early and leave gaps."},
+	{"name": "Normal", "skill": 0.95, "pace": 1.0,  "info": "A fair fight on every lap."},
+	{"name": "Hard",   "skill": 1.0,  "pace": 1.0,  "info": "Clean lines, no mistakes."},
 ]
 
 const GRAPHICS_NAMES := ["Low", "High", "Ultra"]
@@ -76,6 +89,7 @@ const MODE_NAMES := {"gp": "Grand Prix", "single": "Single Race", "time_trial": 
 var track_index := 0
 var player_character := 0
 var speed_class := 1
+var bot_level := 1
 var laps := 3
 var graphics := 1
 var show_fps := false
@@ -94,6 +108,7 @@ var cup_points: Array = []
 var cup_prev: Array = []
 var cup_last: Array = []
 var cup_applied := false
+var cup_field: Array[int] = []   # the cup's eight racers, player included
 var menu_screen := ""    # screen the menu opens on ("" = title)
 var menu_shots_dir := ""
 var _fx_layer: CanvasLayer
@@ -178,6 +193,8 @@ func _parse_args() -> void:
 			kart_paint = -1
 		elif a.begins_with("--laps="):
 			laps = clampi(int(a.substr(7)), 1, 9)
+		elif a.begins_with("--bots="):
+			bot_level = clampi(int(a.substr(7)), 0, BOT_LEVELS.size() - 1)
 		elif a.begins_with("--class="):
 			speed_class = clampi(int(a.substr(8)), 0, 2)
 		elif a.begins_with("--track="):
@@ -267,6 +284,7 @@ func load_settings() -> void:
 		return
 	player_character = clampi(cf.get_value("game", "character", player_character), 0, CHARACTERS.size() - 1)
 	speed_class = clampi(cf.get_value("game", "speed_class", speed_class), 0, 2)
+	bot_level = clampi(cf.get_value("game", "bot_level", bot_level), 0, BOT_LEVELS.size() - 1)
 	track_index = clampi(cf.get_value("game", "track", track_index), 0, TRACK_NAMES.size() - 1)
 	laps = clampi(cf.get_value("game", "laps", laps), 1, 9)
 	graphics = clampi(cf.get_value("video", "graphics", graphics), 0, 2)
@@ -315,6 +333,7 @@ func save_settings() -> void:
 	var cf := ConfigFile.new()
 	cf.set_value("game", "character", player_character)
 	cf.set_value("game", "speed_class", speed_class)
+	cf.set_value("game", "bot_level", bot_level)
 	cf.set_value("game", "track", track_index)
 	cf.set_value("game", "laps", _laps_keep if _laps_keep > 0 else laps)
 	cf.set_value("game", "kart_chassis", kart_chassis)
@@ -708,7 +727,41 @@ func start_cup(cup := -1) -> void:
 		cup_prev.append(0)
 		cup_last.append(0)
 	cup_applied = false
+	cup_field = [player_character]
+	cup_field.append_array(pick_rivals())
 	track_index = cup_track(0)
+
+
+## Who races beside the player: nobody in Time Trial, the cup's own field in a Grand
+## Prix, otherwise seven of the other racers drawn at random.
+func race_rivals() -> Array[int]:
+	if mode == "time_trial":
+		return []
+	if mode == "gp" and cup_field.has(player_character):
+		var out: Array[int] = []
+		for ci in cup_field:
+			if ci != player_character:
+				out.append(ci)
+		return out
+	return pick_rivals()
+
+
+func pick_rivals() -> Array[int]:
+	var pool: Array[int] = []
+	for i in CHARACTERS.size():
+		if i != player_character:
+			pool.append(i)
+	pool.shuffle()
+	return pool.slice(0, RIVALS)
+
+
+## An AI driver's skill for a grid slot (back of the grid a touch sharper).
+func bot_skill(slot: int, per_slot := 0.012) -> float:
+	return clampf(float(BOT_LEVELS[bot_level]["skill"]) - 0.06 + slot * per_slot + randf_range(-0.03, 0.03), 0.6, 1.0)
+
+
+func bot_top(cls_top: float) -> float:
+	return cls_top * float(BOT_LEVELS[bot_level]["pace"])
 
 
 func char_index(char_name: String) -> int:
@@ -730,7 +783,7 @@ func cup_apply_results(rows: Array) -> void:
 	for r in rows:
 		var ci := char_index(str(r["name"]))
 		var place := int(r["place"])
-		if ci >= 0 and place >= 1 and place <= CUP_POINTS.size():
+		if ci >= 0 and place >= 1 and place <= CUP_POINTS.size() and (cup_field.is_empty() or cup_field.has(ci)):
 			cup_last[ci] = CUP_POINTS[place - 1]
 			cup_points[ci] += CUP_POINTS[place - 1]
 	cup_applied = true
@@ -739,7 +792,8 @@ func cup_apply_results(rows: Array) -> void:
 func cup_order(points: Array) -> Array:
 	var idx: Array = []
 	for i in points.size():
-		idx.append(i)
+		if cup_field.is_empty() or cup_field.has(i):
+			idx.append(i)
 	idx.sort_custom(func(a: int, b: int) -> bool:
 		if points[a] != points[b]:
 			return points[a] > points[b]
@@ -932,8 +986,30 @@ func apply_graphics(env: Environment, sun: DirectionalLight3D = null) -> void:
 	if vp:
 		vp.msaa_3d = Viewport.MSAA_DISABLED if g == 0 else (Viewport.MSAA_2X if g == 1 else Viewport.MSAA_4X)
 		vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if g == 0 else Viewport.SCREEN_SPACE_AA_DISABLED
-		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
+		if light_gpu() and g == 1:
+			# Laptops: on the OpenGL renderer 2x MSAA more than doubled the frame (723 ms
+			# against 339 ms a frame on the software test renderer, Sunset Lagoon at
+			# 1280x720). FXAA smooths the same edges for a fraction of the cost.
+			vp.msaa_3d = Viewport.MSAA_DISABLED
+			vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+		vp.scaling_3d_mode = scaling_mode()
 		vp.scaling_3d_scale = base_3d_scale()
+
+
+## True on the OpenGL (compatibility) renderer, which Godot falls back to when Vulkan
+## is missing, and on integrated graphics such as Intel Iris: the laptop path.
+func light_gpu() -> bool:
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		return true
+	return RenderingServer.get_video_adapter_type() == RenderingDevice.DEVICE_TYPE_INTEGRATED_GPU
+
+
+## FSR upscaling exists only on Forward+; elsewhere a lower 3D resolution (the Low
+## preset and the slow-frame guard) has to use plain bilinear scaling, or it is ignored.
+func scaling_mode() -> Viewport.Scaling3DMode:
+	if RenderingServer.get_current_rendering_method() == "forward_plus":
+		return Viewport.SCALING_3D_MODE_FSR
+	return Viewport.SCALING_3D_MODE_BILINEAR
 
 
 func base_3d_scale() -> float:

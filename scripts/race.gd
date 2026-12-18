@@ -310,10 +310,7 @@ func _build_environment() -> void:
 
 func _spawn_karts() -> void:
 	var cls: Dictionary = Game.SPEED_CLASSES[Game.speed_class]
-	var order: Array[int] = []
-	for i in Game.CHARACTERS.size():
-		if i != Game.player_character and Game.mode != "time_trial":
-			order.append(i)
+	var order: Array[int] = Game.race_rivals()
 	order.shuffle()
 	# player starts at the back of the grid's front half (alone on the grid in Time Trial)
 	order.insert(mini(5, order.size()), Game.player_character)
@@ -321,7 +318,7 @@ func _spawn_karts() -> void:
 		var ci := order[slot]
 		var k := Kart.new()
 		var is_p := ci == Game.player_character
-		k.setup(track, Game.player_cdata() if is_p else Game.CHARACTERS[ci], ci, is_p, cls["top"])
+		k.setup(track, Game.player_cdata() if is_p else Game.CHARACTERS[ci], ci, is_p, cls["top"] if is_p else Game.bot_top(cls["top"]))
 		k.race = self
 		k.spans = spans
 		k.name = "Kart_" + k.display_name
@@ -332,7 +329,7 @@ func _spawn_karts() -> void:
 			if Game.autotest:
 				k.controller = AIDriver.new(999, 1.0)
 		else:
-			var skill: float = clampf(cls["ai"] - 0.06 + slot * 0.012 + randf_range(-0.03, 0.03), 0.6, 1.0)
+			var skill: float = Game.bot_skill(slot)
 			k.controller = AIDriver.new(ci * 31 + 7, skill)
 		k.lap_completed.connect(_on_lap)
 		k.finished_race.connect(_on_finish)
@@ -419,7 +416,7 @@ func _frame_guard(delta: float) -> void:
 	if _slow_t > 1.5 and sc > 0.61:
 		if Time.get_ticks_msec() / 1000.0 - _guard_raised_t < 10.0:
 			_guard_lock = true
-		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
+		vp.scaling_3d_mode = Game.scaling_mode()
 		vp.scaling_3d_scale = maxf(0.6, sc - 0.1)
 		_slow_t = 0.0
 		_guard_cool = 1.0
@@ -952,7 +949,10 @@ func _on_finish(k: Kart) -> void:
 		Game.play_sfx("finish", 0.0)
 		Game.stop_music()
 		if Game.autotest:
-			print("[autotest] player finished %s in %s" % [Game.ordinal(player.place), Game.format_time(player.finish_time)])
+			if free_drive:
+				print("[autotest] player found all %d stars in %s" % [markers.size(), Game.format_time(player.finish_time)])
+			else:
+				print("[autotest] player finished %s in %s" % [Game.ordinal(player.place), Game.format_time(player.finish_time)])
 		for b in 6:
 			burst(player.position + Vector3(randf_range(-3, 3), 2.0 + randf() * 2.0, randf_range(-3, 3)), Color.from_hsv(randf(), 0.7, 1.0))
 
@@ -1244,8 +1244,9 @@ func _save_shot(shot_name: String) -> void:
 
 # ------------------------------------------------------------------ Starway modes
 
-## The elimination rally's field: every racer three times over (the second and third
-## entries run the other two kart bodies), 24 karts in six staggered rows of four.
+## The elimination rally's field: every racer twice over (the second entry runs
+## another kart body; a third copy only fills in if the roster shrinks), 24 karts in
+## six staggered rows of four.
 func _spawn_rally() -> void:
 	var cls: Dictionary = Game.SPEED_CLASSES[Game.speed_class]
 	var field: Array = []
@@ -1269,7 +1270,7 @@ func _spawn_rally() -> void:
 					bodies.append(c["id"])
 			cd["chassis"] = bodies[(copy - 1) % bodies.size()]
 		var k := Kart.new()
-		k.setup(track, cd, ci, is_p, cls["top"])
+		k.setup(track, cd, ci, is_p, cls["top"] if is_p else Game.bot_top(cls["top"]))
 		if copy > 0:
 			k.display_name = "%s %d" % [cd["name"], copy + 1]
 		k.race = self
@@ -1284,7 +1285,7 @@ func _spawn_rally() -> void:
 			if Game.autotest:
 				k.controller = AIDriver.new(999, 1.0)
 		else:
-			var skill: float = clampf(cls["ai"] - 0.06 + slot * 0.0037 + randf_range(-0.03, 0.03), 0.6, 1.0)
+			var skill: float = Game.bot_skill(slot, 0.0037)
 			k.controller = AIDriver.new(ci * 31 + 7 + copy * 101, skill)
 		k.lap_completed.connect(_on_lap)
 		k.finished_race.connect(_on_finish)
@@ -1523,6 +1524,12 @@ func _surface(pos: Vector3, hint: int) -> Array:
 ## backs off when it gets stuck.
 var _pilot_stuck := 0.0
 var _pilot_back := 0.0
+var _pilot_from := Vector2.ZERO
+var _pilot_detour := 0.0
+var _pilot_side := 1.0
+
+var _roam_log := 0.0
+
 
 func _roam_pilot(k: Kart, dt: float) -> void:
 	var p := Vector2(k.position.x, k.position.z)
@@ -1556,14 +1563,24 @@ func _roam_pilot(k: Kart, dt: float) -> void:
 	if p.length() > StarwayRoute.RADIUS - 25.0:
 		want += -p.normalized()
 	want = want.normalized()
+	# after backing out of a pocket, swing wide to one side for a while
+	# (alternating sides) so the next try takes another way round
+	if _pilot_detour > 0.0 and _pilot_back <= 0.0:
+		_pilot_detour -= dt
+		want = (want + want.orthogonal() * _pilot_side * 1.6).normalized()
 	var steer := clampf(h.angle_to(want) * 2.4, -1.0, 1.0)
-	if k.fspeed < 1.5 and state == "race":
+	# stuck = barely moving, judged by distance covered (a kart pressed into a
+	# corner between two obstacles can still show a little speed)
+	if state == "race" and p.distance_to(_pilot_from) < 1.5 * dt:
 		_pilot_stuck += dt
 	else:
 		_pilot_stuck = maxf(_pilot_stuck - dt * 2.0, 0.0)
+	_pilot_from = p
 	if _pilot_stuck > 1.2:
 		_pilot_stuck = 0.0
 		_pilot_back = 1.4
+		_pilot_detour = 2.5
+		_pilot_side = -_pilot_side
 	if _pilot_back > 0.0:
 		_pilot_back -= dt
 		k.in_throttle = 0.0
@@ -1573,5 +1590,15 @@ func _roam_pilot(k: Kart, dt: float) -> void:
 		k.in_throttle = 1.0 if absf(steer) < 0.9 or k.fspeed < 12.0 else 0.4
 		k.in_brake = 0.0
 		k.in_steer = steer
+		# a star off to the side and close: ease off, or the kart circles it for good
+		# (its turning circle at roaming speed is wider than the 4 m pick-up)
+		var off := absf(h.angle_to(goal - p))
+		if best < 40.0 * 40.0 and off > 0.45 and k.fspeed > 9.0:
+			k.in_throttle = 0.0
+			k.in_brake = 0.6
+	_roam_log += dt
+	if Game.autotest and _roam_log >= 5.0:
+		_roam_log = 0.0
+		print("[autotest] roam t=%.0f at %s, star %.0f m away at %s, %.1f m/s, steer %.2f" % [race_time, str(p.round()), sqrt(best), str(goal.round()), k.fspeed, k.in_steer])
 	k.in_drift = false
 	k.in_item = false

@@ -150,6 +150,15 @@ const AIR_LAT := {"jump": 6.5, "cannon": 7.5, "glide": 12.0}
 ## Flight speed floor as a share of the kart's own top speed: no kart is stranded by a slow
 ## approach, and a cannon always fires hard.
 const AIR_MIN := {"jump": 0.91, "cannon": 1.86, "glide": 0.91}
+## Flight speed ceiling, same share: a kart that reaches the lip on an item boost or a
+## mini-turbo flies no faster than 1.15x its top speed (a cannon always fires at exactly
+## its floor), so every kart, player or bot, gets the same crossing.
+const AIR_MAX := {"jump": 1.15, "cannon": 1.86, "glide": 1.15}
+## Touch-down speed ceiling, as a share of top speed. Above top speed the kart only
+## sheds 4 m/s each second, so an uncapped landing (a dived glide entered on a boost
+## reached 1.86x) rolled on for seconds: the "huge launch". Rings still pay out as a
+## boost of RING_BOOST seconds each, the same for everyone.
+const LAND_MAX := 1.25
 const RING_REACH := 3.9            # metres from a ring's centre that still count
 const RING_SPEED := 1.6            # m/s added in the air per ring
 const RING_BOOST := 0.24           # seconds of boost on landing per ring
@@ -650,7 +659,10 @@ func step(dt: float, race_time: float) -> void:
 		brake = 0.0
 		steer = 0.0
 
-	if spans != null:
+	# Free Drive rides the hills, not the road ribbon: the road's jumps, cannons and
+	# glides would snap a roaming kart onto their guide (or back to their lip every
+	# step, which froze it in place), so crossings are for racing only
+	if spans != null and not roam:
 		_land_guard = maxf(_land_guard - dt, 0.0)
 		if not fly.is_empty() or _crossing_check():
 			_fly_step(dt, steer, brake)
@@ -866,6 +878,8 @@ func _on_spoke(p: Vector2) -> bool:
 	return false
 
 
+var _roam_prev := Vector2.ZERO
+
 ## Obstacles and the edge of the world push the kart out and take speed like a wall.
 func _roam_bounds(dt: float) -> void:
 	var p := Vector2(position.x, position.z)
@@ -886,6 +900,14 @@ func _roam_bounds(dt: float) -> void:
 		touching = true
 	position.x = p.x
 	position.z = p.y
+	# pressed into a pocket between obstacles the kart barely moves, so its speed
+	# follows the distance it really covers; sliding along one obstacle keeps it
+	var moved := p.distance_to(_roam_prev) / maxf(dt, 0.0001)
+	if touching and _wall_touch and absf(fspeed) > moved + 1.0:
+		var f2 := move_toward(fspeed, signf(fspeed) * moved, 30.0 * dt)
+		vel += heading * (f2 - fspeed)
+		fspeed = f2
+	_roam_prev = p
 	_wall_touch = touching
 
 
@@ -952,8 +974,8 @@ func _launch(s: Array, q: Dictionary) -> void:
 	var hw: float = q["hw"]
 	fly_lat = clampf(float(q["lat"]), -hw + 0.8, hw - 0.8)
 	fly_lat_v = clampf(vel.dot(q["right"]), -AIR_LAT[kind], AIR_LAT[kind])
-	var floor_v: float = top_base * float(stats["top"]) * AIR_MIN[kind]
-	fly_speed = maxf(fspeed, floor_v)
+	var own_top: float = top_base * float(stats["top"])
+	fly_speed = clampf(fspeed, own_top * AIR_MIN[kind], own_top * AIR_MAX[kind])
 	fly_dive = 0.0
 	fly_rings = 0
 	_fly_ring_boost = 0.0
@@ -1065,10 +1087,9 @@ func _land() -> void:
 	var fwd := track.fwd[i]
 	var rgt := track.right[i]
 	heading = (fwd * maxf(spd, 1.0) + rgt * fly_lat_v * 0.35).normalized()
-	if kind == "cannon":
-		# a cannon's speed would put the kart into the next wall: it lands hot but
-		# settles back to a strong boost
-		spd = minf(spd, top_base * float(stats["top"]) * 1.3)
+	# every landing settles to the same band (a cannon's speed would otherwise put the
+	# kart into the next wall); the rings and the cannon pay out as a timed boost instead
+	spd = minf(spd, top_base * float(stats["top"]) * LAND_MAX)
 	fspeed = spd
 	vel = heading * fspeed + rgt * fly_lat_v * 0.3
 	grounded = true
