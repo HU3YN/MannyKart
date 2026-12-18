@@ -58,6 +58,7 @@ const BACKDROP_SHADER := preload("res://scripts/ui/menu_backdrop.gdshader")
 
 static var portraits: Dictionary = {}
 static var _outlines: Dictionary = {}
+static var _distances: Dictionary = {}
 static var _fonts: Dictionary = {}
 static var _settings: Dictionary = {}
 static var _boxes: Dictionary = {}
@@ -373,6 +374,10 @@ static func racer_color(c: Dictionary) -> Color:
 
 
 static func track_color(ti: int) -> Color:
+	if ti == Game.STARWAY_TRACK: return GOLD
+	if ti == Game.FREE_DRIVE_TRACK: return TEAL
+	if ti == 30: return Color("ff786d")
+	if ti == 31: return Color("78eaff")
 	return TRACK_COLS[ti % TRACK_COLS.size()]
 
 
@@ -380,8 +385,6 @@ static func track_color(ti: int) -> Color:
 
 ## The real track still for the loading screen and track cards (rendered by tools/fe_track_stills.gd).
 static func track_still(ti: int) -> Texture2D:
-	if ti == Game.FREE_DRIVE_TRACK:
-		ti = Game.STARWAY_TRACK   # Free Drive is the same world: it shares the rally's picture
 	if _stills.has(ti):
 		return _stills[ti]
 	var tex: Texture2D = null
@@ -393,6 +396,9 @@ static func track_still(ti: int) -> Texture2D:
 				break
 		if tex:
 			break
+	# Keep at most three pages of artwork resident on laptops.
+	if _stills.size() >= 12:
+		_stills.erase(_stills.keys()[0])
 	_stills[ti] = tex
 	return tex
 
@@ -416,6 +422,7 @@ static func track_outline(ti: int) -> PackedVector2Array:
 		return _outlines[ti]
 	var td := TrackData.new()
 	td.build(Game.track_def(ti)["control"])
+	_distances[ti] = td.length
 	var raw := PackedVector2Array()
 	var mn := Vector2(INF, INF)
 	var mx := Vector2(-INF, -INF)
@@ -432,6 +439,11 @@ static func track_outline(ti: int) -> PackedVector2Array:
 	out.append(out[0])
 	_outlines[ti] = out
 	return out
+
+
+static func track_km(ti: int) -> String:
+	track_outline(ti)
+	return "%.2f km" % (_distances[ti] / 1000.0)
 
 
 static func draw_minimap(ci: CanvasItem, r: Rect2, ti: int, col := PAPER, w := 2.0) -> void:

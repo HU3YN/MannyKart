@@ -43,8 +43,7 @@ func build(builder:TrackBuilder) -> void:
 		frame = Transform3D(Basis.IDENTITY,Vector3(p.x,-4,p.y))
 		var h := rng.randf_range(105.,242.)
 		if p.y < -170.:
-			_put(3,Vector3.UP*h*.33,Vector3(113,h,113),"637cad")
-			_put(3,Vector3.UP*h*.77,Vector3(51,h*.34,51),"fffaff")
+			_put(3,Vector3.UP*h*.38,Vector3(113,h*1.12,113),"637cad",Basis.IDENTITY,false,0.,true)
 		else:
 			_put(2,Vector3.DOWN*18,Vector3(134,h*.67,134),"75669c" if p.x < -226. else "59ad75")
 	for j in 55:
@@ -153,8 +152,7 @@ func _tree() -> void:
 	if frame.origin.z < -105.:
 		for j in 3:
 			var w := 5.-j
-			_put(3,Vector3.UP*(h*.46+j*3.),Vector3(w,h*.53,w),PINE)
-			_put(3,Vector3.UP*(h*.58+j*3.),Vector3(w*.84,h*.39,w*.84),"eefaff")
+			_put(3,Vector3.UP*(h*.49+j*3.),Vector3(w,h*.59,w),PINE,Basis.IDENTITY,false,0.,true)
 	elif frame.origin.x < -173.:
 		for j in 7:
 			var fan := Basis(Vector3.UP,j*TAU/7.)
@@ -204,10 +202,10 @@ func _windmill() -> void:
 	_put(3,Vector3.UP*21,Vector3(23,57,23),IVORY)
 	for k in 14:
 		var a := Basis(Vector3.UP,k*TAU/14.)
-		_put(0,a.z*17.4+Vector3.UP*14,Vector3(3.,9.,1.6),NIGHT,a)
-		_put(0,a.z*18.3+Vector3.UP*14,Vector3(1.9,7.,.43),"ffc851",a,true)
+		_put(0,a.z*18.1+Vector3.UP*14,Vector3(3.,9.,1.8),NIGHT,a)
+		_put(0,a.z*19.03+Vector3.UP*14,Vector3(1.9,7.,.43),"ffc851",a,true)
 	for j in 5:
-		var w := 21.-j*2.86
+		var w := 23.1-j*3.04
 		_put(1,Vector3.UP*(4.+9.*j),Vector3(w,1.7,w),"d85c38")
 	_put(3,Vector3.UP*53,Vector3(15,16,15),RED)
 	_put(2,Vector3.UP*62,Vector3.ONE*3.,SAFFRON)

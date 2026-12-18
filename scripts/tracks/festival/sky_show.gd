@@ -8,6 +8,8 @@ const GLASS := "214560"
 
 func build(builder: TrackBuilder) -> void:
 	b = builder
+	showcase = true
+	Forms.prepare()
 	rng.seed = b.def.seed + 970
 	if b.def.name == "Starway Rally":
 		_squadron(Vector3(109,45,188),106.,-.2)
@@ -54,7 +56,7 @@ func _squadron(center: Vector3, radius: float, start: float) -> void:
 			var t := float(k)/24.
 			var angle := lag-(9.+k*3.35)/r
 			var p := Vector3(0.,absf(d)*7.+1.2*sin(5.*t),r).rotated(Vector3.UP,angle)
-			_put(2,p,Vector3(2.75,1.25,1.25)*(1.-.76*t*t),IVORY,Basis(Vector3.UP,angle))
+			_put(2,p,Vector3(2.75,1.25,1.25)*(1.-.76*t*t),IVORY,Basis(Vector3.UP,angle),false,0.,false,Forms.CROWN)
 		_bake(orbit)
 
 func _plane(parent: Node3D, paint: String) -> void:
@@ -98,6 +100,8 @@ func _lift(a: Vector3, z: Vector3) -> void:
 			_put(0,Vector3(0,y+1.,at),Vector3(27,.55,19),GOLD,Basis.IDENTITY,true)
 		_put(0,Vector3(0,4,at),Vector3(23,2.5,16),"5069ad")
 	line.basis = Basis.looking_at(z-a)
+	var trim := ShaderMaterial.new()
+	trim.shader = preload("res://assets/tracks/soft/car.gdshader")
 	for side in [-1,1]:
 		var x: float = side*6.
 		_beam(Vector3(x,0,0),Vector3(x,0,-span),.31,NAVY)
@@ -105,20 +109,17 @@ func _lift(a: Vector3, z: Vector3) -> void:
 		for i in 4:
 			var cabin := _group(line,"Car",Vector3(6,0,0))
 			var tint: String = [CHERRY,"2787e4",GOLD,"1cbdb2"][i]
-			_beam(Vector3.ZERO,Vector3.DOWN*4.,.46,NAVY)
-			_put(0,Vector3.DOWN*4.,Vector3(9.,1.,12.),IVORY)
-			_put(0,Vector3.DOWN*7.,Vector3(8.2,5.,11.),GLASS)
-			_put(0,Vector3.DOWN*10.,Vector3(8.8,3.5,11.8),tint)
-			for front in [-1,1]:
-				for w in [-1,1]:
-					_put(0,Vector3(w*1.91,-6.55,front*5.54),Vector3(3.52,3.48,.22),"ffe19a",Basis.IDENTITY,true)
-					_put(2,Vector3(w*3.1,-9.92,front*5.93),Vector3(.48,.48,.2),IVORY,Basis.IDENTITY,true)
-			_put(0,Vector3.DOWN*8.6,Vector3(8.95,.57,12.),IVORY)
-			for d in [-1,1]:
-				for col in [-1,0,1]:
-					_put(0,Vector3(d*4.12,-6.64,col*3.54),Vector3(.23,3.51,2.99),"ffce67",Basis.IDENTITY,true)
-				_put(2,Vector3(d*4.42,-10.,0),Vector3(.17,1.07,1.07),IVORY)
-			_bake(cabin)
+			var trim_node := U.mesh_node(Forms.tram,trim)
+			trim_node.visibility_range_end = 540
+			cabin.add_child(trim_node)
+			var enamel := StandardMaterial3D.new()
+			enamel.albedo_color = Color(tint)
+			enamel.roughness = .24
+			enamel.clearcoat_enabled = true
+			enamel.clearcoat = .44
+			var coach := U.mesh_node(Forms.paint,enamel)
+			coach.visibility_range_end = 540
+			cabin.add_child(coach)
 			var travel := cabin.create_tween().set_loops()
 			travel.tween_property(cabin,"position:z",-span,34.)
 			travel.tween_property(cabin,"position:x",-6.,1.5)
@@ -159,9 +160,12 @@ func _fireworks(centers: Array) -> void:
 func _airship(at: Vector3) -> void:
 	var hull := _group(b.root,"Cloudwhale",at)
 	var blue := "498cf4"
-	var light := "83ecff"
-	_put(2,Vector3(0,-4.,0),Vector3(39,14.5,17.2),IVORY)
-	_put(2,Vector3.ZERO,Vector3(40,17.8,18.6),blue)
+	# A single continuous envelope avoids the sharp intersection at the chin.
+	var fabric := ShaderMaterial.new()
+	fabric.shader = preload("res://assets/tracks/soft/envelope.gdshader")
+	var skin := U.mesh_node(Forms.meshes[Forms.GLOBE],fabric)
+	skin.scale = Vector3(40,17.8,18.6)
+	hull.add_child(skin)
 	_put(2,Vector3(-32,3.,0),Vector3(20.,9.,9.),blue,Basis(Vector3.BACK,-.29))
 	_put(2,Vector3(-13,15,0),Vector3(7.,7.6,3.),blue,Basis(Vector3.BACK,.57))
 	for d in [-1,1]:
@@ -172,9 +176,6 @@ func _airship(at: Vector3) -> void:
 		_put(2,Vector3(-5.,-7.,d*18.),Vector3(11.,2.,6.),"3269cc",Basis(Vector3.BACK,.46))
 		for x in [-8,8]:
 			_beam(Vector3(x,-16.,d*6.),Vector3(x,-23.,d*3.),.45,GOLD)
-		for j in 4:
-			var mark := Vector3(-17.+7.*j,4.,d*(16.6+j*.39))
-			_put(0,mark,Vector3(2.2,2.2,.89),light,Basis(Vector3.BACK,PI/4.),true)
 	_put(0,Vector3.DOWN*24.,Vector3(19.,5.,8.),NAVY)
 	_put(0,Vector3.DOWN*26.6,Vector3(19.6,.68,8.7),GOLD,Basis.IDENTITY,true)
 	for j in range(-2,3):

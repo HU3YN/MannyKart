@@ -1,5 +1,8 @@
 extends RefCounted
 ## Local-space scenery grouped into spatial batches for frustum culling.
+const Forms = preload("res://scripts/tracks/festival/forms.gd")
+const SNOW_BIT := 256
+var showcase := false
 const GOLD := "ffb638"
 const IVORY := "fff2ce"
 const INK := "212043"
@@ -42,15 +45,16 @@ func build(builder: TrackBuilder) -> void:
 			_festoon(int(td.n*part),strings[b.def.name])
 	_flush()
 
-func _put(kind: int, p: Vector3, size: Vector3, color: String, basis := Basis.IDENTITY, lit := false, level := 0.) -> void:
+func _put(kind: int, p: Vector3, size: Vector3, color: String, basis := Basis.IDENTITY, lit := false, level := 0., snow := false, profile := -1) -> void:
 	var xform := frame * Transform3D(basis.scaled_local(size), p)
-	var key := Vector3i(floori(xform.origin.x / 100), floori(xform.origin.z / 100), kind + (4 if lit else 0))
+	var shape := profile if profile >= 0 else Forms.choose(kind,size,showcase,b.def.name == "Encore Avenue")
+	var key := Vector3i(floori(xform.origin.x / 100), floori(xform.origin.z / 100), shape*8 + kind + (4 if lit else 0) + (SNOW_BIT if snow else 0))
 	if not chunks.has(key):
 		chunks[key] = []
 	chunks[key].append([xform, Color(color).srgb_to_linear(), level])
 
 func _flush(parent: Node3D = null) -> void:
-	var meshes := [U.box(Vector3.ONE), U.cyl(1,1,1,32 if b.def.name == "Encore Avenue" else 12), U.sphere(1,10,5), U.cyl(0.22,1,1,8)]
+	Forms.prepare()
 	var lit := StandardMaterial3D.new()
 	lit.vertex_color_use_as_albedo = true
 	lit.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -59,9 +63,9 @@ func _flush(parent: Node3D = null) -> void:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = true
-		mm.mesh = meshes[key.z % 4]
+		mm.mesh = Forms.meshes[(key.z % SNOW_BIT) >> 3]
 		var group: Array = chunks[key]
-		var pulse: bool = b.def.name == "Encore Avenue" and key.z == 4
+		var pulse: bool = b.def.name == "Encore Avenue" and key.z % 8 == 4
 		mm.use_custom_data = pulse
 		mm.instance_count = group.size()
 		for i in group.size():
@@ -71,7 +75,9 @@ func _flush(parent: Node3D = null) -> void:
 				mm.set_instance_custom_data(i,Color(group[i][2],0,0,1))
 		var node := MultiMeshInstance3D.new()
 		node.multimesh = mm
-		node.material_override = lit if key.z >= 4 else U.vcol_mat(0.52)
+		node.material_override = lit if key.z % 8 >= 4 else U.vcol_mat(0.52)
+		if key.z >= SNOW_BIT:
+			node.material_override = Forms.snow_peak if mm.mesh == Forms.meshes[Forms.PEAK] else Forms.snow_branch
 		if pulse:
 			var lights := ShaderMaterial.new()
 			lights.shader = preload("res://assets/tracks/horizons/pulse.gdshader")

@@ -79,17 +79,22 @@ func _fan(kind: int, i: int, x: float, size: float) -> void:
 func _oval(p: Vector3, s: Vector3, hue: String, tilt := 0., taper := 0.) -> void:
 	var rot := Basis(Vector3.BACK, tilt)
 	var col := Color(hue).srgb_to_linear()
-	for j in 7:
-		var a := PI*(j/6.-.5)
-		for k in 11:
-			var t := k*TAU/10.
+	# Spend the extra loops on silhouettes, keeping tiny facial features light.
+	var large := s.x >= 1.2
+	var rings := 10 if large else 6
+	var segments := 18 if large else 10
+	var stride := segments+1
+	for j in rings+1:
+		var a := PI*(float(j)/rings-.5)
+		for k in stride:
+			var t := k*TAU/segments
 			var n := Vector3(cos(t)*cos(a), sin(a), sin(t)*cos(a))
 			var q := n * Vector3(1.-n.y*taper,1.,1.-n.y*taper)
 			n.y += taper*(1.-n.y*n.y)
 			var v := mb.add(p+rot*(q*s),rot*(n/s).normalized(),Vector2.ZERO,col)
 			if j and k:
-				if j > 1: mb.tri(v-12,v-11,v)
-				if j < 6: mb.tri(v-12,v,v-1)
+				if j > 1: mb.tri(v-stride-1,v-stride,v)
+				if j < rings: mb.tri(v-stride-1,v,v-1)
 
 func _finish() -> ArrayMesh:
 	var mesh := mb.commit()

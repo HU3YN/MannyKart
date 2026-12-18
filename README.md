@@ -1,12 +1,16 @@
 # Starlight Circuit
 
-An original arcade kart racer for Windows and macOS, made with Godot 4.7. Eight original drivers, three kart bodies with paint jobs, twenty-nine original tracks (twenty-five with jumps, cannons, glides and underwater sections), drifting with mini-turbos, boost pads, item boxes with original items, seven AI rivals.
+Race through 31 courses or hunt for stars in Starway Free Drive. Starlight Circuit is an original arcade kart racer for Windows and macOS, built with Godot 4.7. Choose from 12 drivers, three kart bodies and a range of paint jobs.
 
-Press F4 in a race to show or hide the speed meter and race strip.
+## Pick a destination
 
-Modes: Grand Prix (seven cups of four tracks, points after each race, standings and a trophy podium), Single Race (any track; left and right at the edge of the track grid turn the page), Time Trial (just you and the clock, best lap saved).
+Use the numbered tabs to jump to a cup, or move left or right at the edge of the grid. Each card shows a view from the course, its outline and the special sections along the route.
 
-Menus: title > main menu > speed class > racer > kart body and paint > track > race. Arrows / d-pad / stick to move, Enter / Space / A to pick, Esc / Backspace / B to go back. The mouse works too.
+- **Single Race** pits you against seven rivals on a regular circuit. Pick Starway Rally for a one-lap elimination race that narrows the field from 24 to 16 to eight. Choose Starway Free Drive to explore the side roads and find 12 stars.
+- **Grand Prix** awards points across a cup. The first seven cups have four races each. The Starway Cup takes you through Starway in a regular race, past the koi and underwater gates of Koi Gardens, then through the two cannons of Orbit Arcade.
+- **Time Trial** lets you chase your best lap without other karts.
+
+Choose your speed class and bot difficulty, then pick your driver and kart. Navigate with the arrow keys, D-pad, stick or mouse. Press Enter, Space or A to confirm and Esc, Backspace or B to go back. During a race, press F4 to toggle the speed meter and race strip.
 
 ## Download and play
 Playable builds are in the [`builds`](builds) folder. Click a zip, then **Download raw file**.
