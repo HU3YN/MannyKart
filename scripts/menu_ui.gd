@@ -380,6 +380,8 @@ static func track_color(ti: int) -> Color:
 
 ## The real track still for the loading screen and track cards (rendered by tools/fe_track_stills.gd).
 static func track_still(ti: int) -> Texture2D:
+	if ti == Game.FREE_DRIVE_TRACK:
+		ti = Game.STARWAY_TRACK   # Free Drive is the same world: it shares the rally's picture
 	if _stills.has(ti):
 		return _stills[ti]
 	var tex: Texture2D = null

@@ -5,6 +5,7 @@ extends Node3D
 
 const GRAVITY := 32.0
 const RADIUS := 0.95
+const StarwayRoute = preload("res://scripts/tracks/starway/route.gd")
 const SPARK_COLORS := [Color(0.3, 1.0, 0.45), Color(1.0, 0.35, 0.8), Color(1.0, 0.92, 0.55)]
 const TIER_TIMES := [0.85, 1.8, 2.9]
 const TIER_BOOST := [0.55, 1.0, 1.6]
@@ -42,6 +43,9 @@ var track_idx := 0
 var lat := 0.0
 var cur_hw := 8.0
 var offroad := false
+## Free Drive: the kart rides the Starway hills instead of the road ribbon, the inner
+## roads count as road, and buildings and trees (not barriers) stop it.
+var roam := false
 var frozen := true
 
 # race state
@@ -613,7 +617,7 @@ func stop_engine() -> void:
 func top_speed() -> float:
 	var t = top_base * stats["top"] * rubber
 	if offroad and boost_time <= 0.0:
-		t *= 0.55
+		t *= 0.82 if roam else 0.55
 	if boost_time > 0.0:
 		t *= 1.32 if boost_kind == 0 else 1.42
 	if immersion > 0.0:
@@ -660,8 +664,13 @@ func step(dt: float, race_time: float) -> void:
 	cur_hw = q["hw"]
 	var up: Vector3 = q["up"]
 	var c: Vector3 = q["c"]
-	ground_up = ground_up.slerp(up, 1.0 - exp(-12.0 * dt)).normalized()
 	offroad = absf(lat) > cur_hw + TrackData.CURB
+	if roam:
+		var p2 := Vector2(position.x, position.z)
+		c = Vector3(position.x, StarwayRoute.ground(p2), position.z)
+		up = StarwayRoute.normal(p2)
+		offroad = offroad and not _on_spoke(p2)
+	ground_up = ground_up.slerp(up, 1.0 - exp(-12.0 * dt)).normalized()
 
 	# --- ground contact
 	var h := (position - c).dot(up)
@@ -797,6 +806,11 @@ func step(dt: float, race_time: float) -> void:
 	boost_hi_time = maxf(boost_hi_time - dt, 0.0)
 	boost_kind = 1 if boost_hi_time > 0.0 else 0
 
+	if roam:
+		_roam_bounds(dt)
+		_update_progress(race_time, dt)
+		return
+
 	# --- barriers
 	q = track.query(position, track_idx)
 	var wall := float(q["hw"]) + TrackData.SHOULDER - RADIUS * 0.75
@@ -841,6 +855,64 @@ func step(dt: float, race_time: float) -> void:
 	_wall_touch = touching
 
 	_update_progress(race_time, dt)
+
+
+# ------------------------------------------------------------------ Free Drive
+
+func _on_spoke(p: Vector2) -> bool:
+	for arm in StarwayRoute.SPOKES:
+		if Geometry2D.get_closest_point_to_segment(p, Vector2.ZERO, StarwayRoute.point(arm)).distance_to(p) < 6.2:
+			return true
+	return false
+
+
+## Obstacles and the edge of the world push the kart out and take speed like a wall.
+func _roam_bounds(dt: float) -> void:
+	var p := Vector2(position.x, position.z)
+	var touching := false
+	if race and race.has_method("roam_near"):
+		for o in race.roam_near(p):
+			var rel := p - Vector2(o.x, o.y)
+			var r: float = o.z + RADIUS
+			var d := rel.length()
+			if d < r and d > 0.001:
+				p += rel / d * (r - d)
+				_glance(Vector3(rel.x / d, 0.0, rel.y / d), dt)
+				touching = true
+	if p.length() > StarwayRoute.RADIUS:
+		var n2 := -p.normalized()
+		p = -n2 * StarwayRoute.RADIUS
+		_glance(Vector3(n2.x, 0.0, n2.y), dt)
+		touching = true
+	position.x = p.x
+	position.z = p.y
+	_wall_touch = touching
+
+
+## n: the horizontal normal pointing back out at the kart.
+func _glance(n: Vector3, dt: float) -> void:
+	var vn := vel.dot(n)
+	if vn < 0.0:
+		vel -= n * vn * 1.35
+		var impact := -vn
+		if not _wall_touch:
+			fspeed *= clampf(1.0 - impact * 0.03, 0.55, 1.0)
+		vel = vel - heading * vel.dot(heading) + heading * fspeed
+		if impact > 4.0 and bump_cd <= 0.0:
+			bump_cd = 0.35
+			squash = 0.15
+			if is_player:
+				Game.play_sfx("bump", -3.0, randf_range(0.9, 1.1))
+				if race:
+					race.shake(0.25)
+		if drifting and impact > 6.0:
+			_cancel_drift(false)
+	var hn := -heading.dot(n)
+	if hn > 0.02:
+		var along := heading - n * heading.dot(n)
+		along -= ground_up * along.dot(ground_up)
+		if along.length() > 0.2:
+			heading = heading.slerp(along.normalized(), 1.0 - exp(-7.0 * dt)).normalized()
 
 
 # ------------------------------------------------------------------ crossings
@@ -1069,6 +1141,11 @@ func add_boost(t: float, kind := 0) -> void:
 
 
 func _update_progress(race_time: float, dt := 1.0 / 120.0) -> void:
+	if roam:
+		# no laps in Free Drive: the race ends when the last star is found
+		race_dist = 0.0
+		wrong_way = 0.0
+		return
 	var q := track.query(position, track_idx)
 	var p: float = q["progress"]
 	var L := track.length

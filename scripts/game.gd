@@ -36,10 +36,17 @@ const TRACK_NAMES := ["Sunset Lagoon", "Redrock Canyon", "Frostpeak Pass", "Star
 	"Brassrail Junction", "Orchard Rapids", "Nimbus Regatta", "Starforge Loop",
 	"Honeybell Vale", "Frostlight Palace", "Riviera Royale", "Sunlion Sands",
 	# track 28: Starway Rally, one lap through Honeybell, Frostlight and Riviera
-	"Starway Rally"]
+	"Starway Rally",
+	# track 29: the same world with no race, its inner roads open, twelve stars to find
+	"Starway Free Drive"]
 ## The classic tracks keep ids 0-3; Horizons proposal slot N is track 4 + N.
 const CLASSIC_TRACKS := 4
 const STARWAY_TRACK := 28
+const FREE_DRIVE_TRACK := 29
+## A Single Race on Starway is the elimination rally: 24 karts, one lap, the field cut
+## to 16 at a third of the way round and to 8 at two thirds.
+const RALLY_FIELD := 24
+const RALLY_CUTS := [16, 8]
 ## A Grand Prix is one cup of four races.
 const CUPS := [
 	{"name": "Starlight Cup", "tracks": [0, 1, 2, 3]},
@@ -49,7 +56,7 @@ const CUPS := [
 	{"name": "Skyport Cup", "tracks": [16, 17, 18, 19]},
 	{"name": "Wayfarer Cup", "tracks": [20, 21, 22, 23]},
 	{"name": "Marquee Cup", "tracks": [24, 25, 26, 27]},
-	{"name": "Starway Rally", "tracks": [28]},
+	{"name": "Starway Rally", "tracks": [28, 29]},
 ]
 
 ## Kart bodies the player can pick; the id matches a weight class and KartModel chassis.
@@ -276,6 +283,32 @@ func load_settings() -> void:
 	_apply_volumes()
 
 
+## The rally and Free Drive are one lap whatever the Laps option says: the option is
+## put aside for the race (and never saved over) and comes back when the race ends.
+var _laps_keep := 0
+
+func lock_laps(n: int) -> void:
+	if _laps_keep == 0:
+		_laps_keep = laps
+	laps = n
+
+
+func unlock_laps() -> void:
+	if _laps_keep > 0:
+		laps = _laps_keep
+		_laps_keep = 0
+
+
+## The race about to start is Starway's elimination rally.
+func is_rally() -> bool:
+	return mode == "single" and track_index == STARWAY_TRACK
+
+
+## The race about to start is Starway Free Drive.
+func is_free_drive() -> bool:
+	return track_index == FREE_DRIVE_TRACK
+
+
 func save_settings() -> void:
 	if autotest or menu_shots_dir != "":
 		return
@@ -283,7 +316,7 @@ func save_settings() -> void:
 	cf.set_value("game", "character", player_character)
 	cf.set_value("game", "speed_class", speed_class)
 	cf.set_value("game", "track", track_index)
-	cf.set_value("game", "laps", laps)
+	cf.set_value("game", "laps", _laps_keep if _laps_keep > 0 else laps)
 	cf.set_value("game", "kart_chassis", kart_chassis)
 	cf.set_value("game", "kart_paint", kart_paint)
 	cf.set_value("video", "graphics", graphics)
@@ -589,6 +622,10 @@ func race_card() -> Dictionary:
 	var m: String = MODE_NAMES.get(mode, "Single Race")
 	if mode == "gp":
 		m = "%s  ·  RACE %d OF %d" % [cup_name().to_upper(), cup_race + 1, cup_size()]
+	elif is_free_drive():
+		m = "FREE DRIVE  ·  FIND THE 12 STARS"
+	elif is_rally():
+		m = "ELIMINATION RALLY  ·  %s  ·  %d KARTS  ·  1 LAP" % [SPEED_CLASSES[speed_class]["name"].to_upper(), RALLY_FIELD]
 	else:
 		m = "%s  ·  %s  ·  %d LAP%s" % [m.to_upper(), SPEED_CLASSES[speed_class]["name"].to_upper(), laps, "" if laps == 1 else "S"]
 	return {"track": track_index, "title": TRACK_NAMES[track_index], "mode": m}
@@ -717,7 +754,15 @@ func cup_is_last_race() -> bool:
 
 
 func cup_size() -> int:
-	return (CUPS[cup_index]["tracks"] as Array).size()
+	return cup_tracks(cup_index).size()
+
+
+## A cup's races. Free Drive sits on the Starway page but is never a Grand Prix race.
+func cup_tracks(cup: int) -> Array:
+	var t: Array = (CUPS[cup]["tracks"] as Array).duplicate()
+	if mode == "gp":
+		t.erase(FREE_DRIVE_TRACK)
+	return t
 
 
 func cup_name(cup := -1) -> String:
@@ -725,7 +770,7 @@ func cup_name(cup := -1) -> String:
 
 
 func cup_track(race_no: int) -> int:
-	var t: Array = CUPS[cup_index]["tracks"]
+	var t: Array = cup_tracks(cup_index)
 	return t[clampi(race_no, 0, t.size() - 1)]
 
 
@@ -745,8 +790,8 @@ static var _theme_cache := {}
 static func track_def(ti: int) -> Dictionary:
 	if ti < CLASSIC_TRACKS:
 		return Tracks.get_track(ti)
-	if ti == STARWAY_TRACK:
-		var sw: Dictionary = load("res://scripts/tracks/starway/route.gd").course(false)
+	if ti == STARWAY_TRACK or ti == FREE_DRIVE_TRACK:
+		var sw: Dictionary = load("res://scripts/tracks/starway/route.gd").course(ti == FREE_DRIVE_TRACK)
 		sw["starway"] = true
 		return sw
 	var d: Dictionary = TracksExtra.horizons_proposal(ti - CLASSIC_TRACKS)

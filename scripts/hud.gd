@@ -12,6 +12,7 @@ const ITEM_ACCENT := {
 	"shield": Color(0.6, 0.85, 1.0), "mega": Color(1.0, 0.85, 0.3),
 }
 
+const StarwayRoute = preload("res://scripts/tracks/starway/route.gd")
 var race
 var root: Control
 var item_panel: Control
@@ -383,6 +384,8 @@ func update(dt: float) -> void:
 	_lap_v = ls2.y
 	lap_label.scale = Vector2(_lap_s, _lap_s)
 	lap_label.text = "LAP %d/%d" % [lap, Game.laps]
+	if race.free_drive:
+		lap_label.text = "STARS %d/%d" % [race.stars_found, race.markers.size()]
 	time_label.text = Game.format_time(race.race_time if race.state != "countdown" and race.state != "intro" else 0.0)
 	if p.lap_times.size() > 0:
 		var best := p.lap_times[0]
@@ -690,6 +693,10 @@ func show_results(rows: Array, player_place: int, new_record: bool) -> void:
 		over = "%s  ·  RACE %d OF %d" % [Game.cup_name().to_upper(), Game.cup_race + 1, Game.cup_size()]
 	elif tt:
 		over = "TIME TRIAL"
+	# Starway's rally and Free Drive name their own result
+	if race and not race.results_heading.is_empty():
+		over = race.results_heading[0]
+		msg = race.results_heading[1]
 	var head := MenuUI.Painter.new()
 	head.size = Vector2(1120, 150)
 	head.pivot_offset = Vector2(560, 96)
@@ -734,7 +741,7 @@ func show_results(rows: Array, player_place: int, new_record: bool) -> void:
 		for r in rows:
 			var is_p: bool = r["player"]
 			var place := int(r["place"])
-			var ci := _char_index(str(r["name"]))
+			var ci := _char_index(str(r.get("char", r["name"])))
 			var rc: Color = MenuUI.racer_color(Game.CHARACTERS[ci]) if ci >= 0 else (r["color"] as Color)
 			var pts_text := ""
 			if gp:
@@ -1197,6 +1204,14 @@ class Minimap extends Control:
 		draw_polyline(pts, Color(0.04, 0.05, 0.16, 0.8), 16.0, true)
 		draw_polyline(pts, Color(1.0, 0.95, 0.85, 0.95), 12.0, true)
 		draw_polyline(pts, Color(0.2, 0.24, 0.4, 0.95), 7.5, true)
+		if race.free_drive:
+			# Free Drive's inner roads, from the hub out to the circuit
+			var hub := to_map(Vector3.ZERO)
+			for arm in StarwayRoute.SPOKES:
+				var e: Vector2 = StarwayRoute.point(arm)
+				var tip := to_map(Vector3(e.x, 0.0, e.y))
+				draw_line(hub, tip, Color(0.04, 0.05, 0.16, 0.8), 9.0, true)
+				draw_line(hub, tip, Color(1.0, 0.85, 0.5, 0.9), 5.0, true)
 		# chequered start line across the road
 		var s := to_map(race.track.pts[0])
 		var sd := (to_map(race.track.pts[3]) - s).normalized()
@@ -1216,6 +1231,18 @@ class MinimapDots extends Control:
 		if race == null or not map._built:
 			return
 		var ink := Color(0.03, 0.03, 0.12, 0.9)
+		# Free Drive: the stars still to find
+		for m in race.markers:
+			if m.visible:
+				var sp: Vector2 = map.to_map(m.position)
+				var star := PackedVector2Array()
+				for j in 10:
+					star.append(sp + Vector2.from_angle(-PI * 0.5 + j * TAU / 10.0) * (7.0 if j % 2 == 0 else 3.0))
+				draw_colored_polygon(star, ink)
+				var inner := PackedVector2Array()
+				for j in 10:
+					inner.append(sp + Vector2.from_angle(-PI * 0.5 + j * TAU / 10.0) * (5.2 if j % 2 == 0 else 2.2))
+				draw_colored_polygon(inner, Color(1.0, 0.82, 0.3))
 		# trailing racers first so the leaders sit on top
 		var order: Array = race.karts.duplicate()
 		order.sort_custom(func(a: Kart, b: Kart) -> bool: return a.place > b.place)

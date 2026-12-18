@@ -997,7 +997,7 @@ func _screen_kart() -> void:
 func _screen_track() -> void:
 	var gp := Game.mode == "gp"
 	var page := Game.cup_of(Game.track_index)
-	var ids: Array = Game.CUPS[page]["tracks"]
+	var ids: Array = Game.cup_tracks(page)
 	stage.set_view("sky")
 	_ground("full", MenuUI.track_color(Game.track_index))
 	_header(Game.MODE_NAMES[Game.mode] + "  ·  " + Game.SPEED_CLASSES[Game.speed_class]["name"] + "  ·  %d lap%s" % [Game.laps, "" if Game.laps == 1 else "s"], "Choose a cup" if gp else "Choose a track")
@@ -1046,6 +1046,13 @@ func _screen_track() -> void:
 		clip.add_child(art)
 		arts.append(art)
 		MenuUI.add_label(c, Game.TRACK_NAMES[i], 56, Vector2(26, ch - 112), Vector2(560, 80), MenuUI.PAPER, HORIZONTAL_ALIGNMENT_LEFT, "display", true)
+		var sub := ""
+		if i == Game.FREE_DRIVE_TRACK:
+			sub = "Free Drive  ·  explore off the road, find 12 stars"
+		elif i == Game.STARWAY_TRACK and Game.mode == "single":
+			sub = "Elimination rally  ·  24 karts, top 16, then top 8"
+		if sub != "":
+			MenuUI.add_label(c, sub, 20, Vector2(28, ch - 134), Vector2(620, 30), MenuUI.GOLD, HORIZONTAL_ALIGNMENT_LEFT, "strong", true)
 		var best := Game.get_best_time(i)
 		var bt := "BEST  " + (Game.format_time(best) if best > 0.0 else "--:--.---")
 		if Game.mode == "time_trial":
@@ -1061,7 +1068,7 @@ func _screen_track() -> void:
 			(a as MenuUI.Painter).animate(0.5)
 	on_page = func(d: int) -> void:
 		var np := wrapi(page + d, 0, Game.CUPS.size())
-		var nids: Array = Game.CUPS[np]["tracks"]
+		var nids: Array = Game.cup_tracks(np)
 		# keep the row, come in from the side the player moved toward
 		var row := sel / 2
 		Game.track_index = nids[mini(row * 2 + (0 if d > 0 else 1), nids.size() - 1)]
