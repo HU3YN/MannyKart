@@ -1,0 +1,63 @@
+extends SceneTree
+## Run with godot --headless --path . -s tools/tracks/cover_check.gd
+## Exercise the real track picker, including the three-race Starway Cup.
+
+var failures := 0
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+func _check(ok: bool, what: String) -> void:
+	if not ok:
+		failures += 1
+		push_error(what)
+
+func _run() -> void:
+	var game = root.get_node("Game")
+	var ui = load("res://scripts/menu_ui.gd")
+	var covers := {}
+	var destinations := []
+	game.title_shot = true
+	game.menu_screen = "track"
+	game.mode = "single"
+	game.track_index = 0
+	change_scene_to_file("res://scenes/title.tscn")
+	await scene_changed
+	var menu = current_scene
+	for mode in ["single", "time_trial", "gp"]:
+		game.mode = mode
+		for page in game.CUPS.size():
+			var ids: Array = game.cup_tracks(page)
+			var count := 3 if mode == "gp" and game.FREE_DRIVE_TRACK in game.CUPS[page].tracks else 4
+			_check(ids.size() == count, "Wrong page size on %s %d" % [mode, page])
+			game.track_index = ids[0]
+			menu._goto("track", 1, true)
+			_check(menu.items.size() == count, "Missing cards on %s %d" % [mode, page])
+			for slot in ids.size():
+				var id: int = ids[slot]
+				menu._select(slot)
+				if mode != "gp":
+					_check(game.track_index == id, "Wrong selection on %s %d" % [mode, id])
+				if mode != "single":
+					continue
+				destinations.append(id)
+				_check(game.cup_of(id) == page, "Wrong cup for %d" % id)
+				var art = ui.track_still(id)
+				_check(art != null, "Missing cover for %d" % id)
+				if art:
+					covers[art.resource_path] = true
+				_check(ui._stills.size() <= 12, "Cover cache exceeded three pages")
+			menu._move("ui_right")
+			_check(game.cup_of(game.track_index) == (page + 1) % game.CUPS.size(), "Next page failed")
+			menu._move("ui_left")
+			_check(game.cup_of(game.track_index) == page, "Previous page failed")
+			await process_frame
+			await process_frame
+	destinations.sort()
+	_check(destinations == range(game.TRACK_NAMES.size()), "Missing or repeated destination")
+	_check(covers.size() == destinations.size(), "Repeated artwork")
+	game.start_cup(game.cup_of(game.STARWAY_TRACK))
+	_check(game.cup_tracks(game.cup_index) == [28, 30, 31], "Incorrect Starway race order")
+	_check(game.cup_field.size() == 8, "Wrong GP field size")
+	print("cover_check: %d covers, %d failure(s)" % [covers.size(), failures])
+	quit(1 if failures else 0)

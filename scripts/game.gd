@@ -51,7 +51,7 @@ const TRACK_NAMES := ["Sunset Lagoon", "Redrock Canyon", "Frostpeak Pass", "Star
 	# track 28: Starway Rally, one lap through Honeybell, Frostlight and Riviera
 	"Starway Rally",
 	# track 29: the same world with no race, its inner roads open, twelve stars to find
-	"Starway Free Drive"]
+	"Starway Free Drive", "Koi Gardens", "Orbit Arcade"]
 ## The classic tracks keep ids 0-3; Horizons proposal slot N is track 4 + N.
 const CLASSIC_TRACKS := 4
 const STARWAY_TRACK := 28
@@ -60,7 +60,7 @@ const FREE_DRIVE_TRACK := 29
 ## to 16 at a third of the way round and to 8 at two thirds.
 const RALLY_FIELD := 24
 const RALLY_CUTS := [16, 8]
-## A Grand Prix is one cup of four races.
+## Free Drive is a destination only. The Starway Cup has three races.
 const CUPS := [
 	{"name": "Starlight Cup", "tracks": [0, 1, 2, 3]},
 	{"name": "Harbor Cup", "tracks": [4, 5, 6, 7]},
@@ -69,7 +69,7 @@ const CUPS := [
 	{"name": "Skyport Cup", "tracks": [16, 17, 18, 19]},
 	{"name": "Wayfarer Cup", "tracks": [20, 21, 22, 23]},
 	{"name": "Marquee Cup", "tracks": [24, 25, 26, 27]},
-	{"name": "Starway Rally", "tracks": [28, 29]},
+	{"name": "Starway Cup", "tracks": [28, 29, 30, 31]},
 ]
 
 ## Kart bodies the player can pick; the id matches a weight class and KartModel chassis.
@@ -207,8 +207,8 @@ func _parse_args() -> void:
 		if mode == "gp":
 			var ti := track_index
 			start_cup(cup_of(ti))
-			track_index = ti
-			cup_race = maxi(0, (CUPS[cup_index]["tracks"] as Array).find(ti))
+			cup_race = maxi(0, cup_tracks(cup_index).find(ti))
+			track_index = cup_track(cup_race)
 		call_deferred("start_race")
 
 
@@ -350,7 +350,8 @@ func save_settings() -> void:
 ## Records are kept per track, speed class and lap count; Time Trial keeps its own.
 func best_time_key(track := -1) -> String:
 	var ti := track_index if track < 0 else track
-	var k := "%d_%s_%d" % [ti, SPEED_CLASSES[speed_class]["name"], laps]
+	var record_laps := 1 if ti == FREE_DRIVE_TRACK or (ti == STARWAY_TRACK and mode == "single") else laps
+	var k := "%d_%s_%d" % [ti, SPEED_CLASSES[speed_class]["name"], record_laps]
 	return ("tt_" + k) if mode == "time_trial" else k
 
 
@@ -848,6 +849,8 @@ static func track_def(ti: int) -> Dictionary:
 		var sw: Dictionary = load("res://scripts/tracks/starway/route.gd").course(ti == FREE_DRIVE_TRACK)
 		sw["starway"] = true
 		return sw
+	if ti in [30, 31]:
+		return preload("res://scripts/tracks/finale/courses.gd").course(ti - 30)
 	var d: Dictionary = TracksExtra.horizons_proposal(ti - CLASSIC_TRACKS)
 	if d.is_empty():
 		return Tracks.get_track(0)

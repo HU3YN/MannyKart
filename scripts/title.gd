@@ -11,8 +11,8 @@ const H := 1080.0
 const DIRS := ["ui_up", "ui_down", "ui_left", "ui_right"]
 ## [name, line, icon, accent]
 const MAIN_ITEMS := [
-	["Grand Prix", "Four races, one trophy. Points decide the champion.", "gp", Color("ffc23d")],
-	["Single Race", "Any track, seven rivals.", "race", Color("35c8ff")],
+	["Grand Prix", "Race for points and bring home the trophy.", "gp", Color("ffc23d")],
+	["Single Race", "Pick a course, race the rally or explore Starway.", "race", Color("35c8ff")],
 	["Time Trial", "Just you and the clock. Beat your best lap.", "clock", Color("8fe03c")],
 	["Options", "Laps, graphics, sound and screen.", "gear", Color("9b72ff")],
 	["Quit", "Leave the game.", "exit", Color("ff5468")],
@@ -90,19 +90,16 @@ func _ready() -> void:
 
 # ------------------------------------------------------------------ launch
 
-## Loads the track stills and builds the minimap outlines ahead of time, one piece
-## per frame, so opening the Track screen doesn't stall. Both are cached statics,
-## so this only costs anything once per session.
+## Warm the current cup first. Loading every cover here would stretch the
+## boot animation and evict the first page from the bounded texture cache.
 func _prefetch_tracks() -> void:
-	for i in Game.TRACK_NAMES.size():
+	for i in Game.cup_tracks(Game.cup_of(Game.track_index)):
 		MenuUI.track_still(i)
-		await get_tree().process_frame
-		if not is_inside_tree():
-			return
 		MenuUI.track_outline(i)
 		await get_tree().process_frame
 		if not is_inside_tree():
 			return
+
 
 ## Waits secs (or until a skip when skippable). Returns true if skipped.
 ## Waits secs of game time (the clock the tweens run on, so the reveal stays in step
@@ -1040,36 +1037,68 @@ func _screen_kart() -> void:
 
 # ------------------------------------------------------------------ track select
 
+func _course_line(i: int) -> String:
+	if i == Game.FREE_DRIVE_TRACK:
+		return "Free exploration   /   12 stars"
+	if i == Game.STARWAY_TRACK and Game.mode == "single":
+		return "1 lap   /   24 racers   →   16   →   8"
+	var details := PackedStringArray([MenuUI.track_km(i)])
+	var labels := {"jump":"Jump", "dive":"Dive", "glide":"Glide", "cannon":"Cannon"}
+	for span in Game.track_def(i).get("crossings", []):
+		var label: String = labels[span[0]]
+		if label not in details:
+			details.append(label)
+	if details.size() == 1:
+		details.append("Classic circuit")
+	return "   /   ".join(details)
+
+
 func _screen_track() -> void:
 	var gp := Game.mode == "gp"
 	var page := Game.cup_of(Game.track_index)
 	var ids: Array = Game.cup_tracks(page)
 	stage.set_view("sky")
 	_ground("full", MenuUI.track_color(Game.track_index))
-	_header(Game.MODE_NAMES[Game.mode] + "  ·  " + Game.SPEED_CLASSES[Game.speed_class]["name"] + "  ·  %d lap%s" % [Game.laps, "" if Game.laps == 1 else "s"], "Choose a cup" if gp else "Choose a track")
+	var context: String = Game.MODE_NAMES[Game.mode] + "  ·  " + Game.SPEED_CLASSES[Game.speed_class]["name"]
+	if gp:
+		context += "  ·  %d races" % ids.size()
+	elif Game.FREE_DRIVE_TRACK not in ids:
+		context += "  ·  %d lap%s" % [Game.laps, "" if Game.laps == 1 else "s"]
+	else:
+		context += "  ·  %d / %d" % [page + 1, Game.CUPS.size()]
+	_header(context, "Choose a cup" if gp else "Choose a track")
 	_help([["arrows", "Move"], ["Enter", "Start the cup" if gp else "Race"], ["Esc", "Back"]])
-	cols = 2
+	# The last GP page excludes Free Drive. Give its three rounds a full-height triptych.
+	var tall := ids.size() == 3
+	cols = 3 if tall else 2
 	_cup_pager(page)
-	var cw := 828.0
-	var ch := 368.0
 	var gap := 32.0
-	var x0 := (W - (cw * 2 + gap)) * 0.5
+	var cw := (1688.0 - gap * (cols - 1)) / cols
+	var ch := 748.0 if tall else 358.0
+	var x0 := (W - 1688.0) * 0.5
 	var arts: Array = []
 	for slot in ids.size():
 		var i: int = ids[slot]
 		var acc := MenuUI.track_color(i)
-		var c := _add_card(Vector2(x0 + (slot % 2) * (cw + gap), 234 + (slot / 2) * (ch + gap)), Vector2(cw, ch), "art", Callable(), true, acc)
+		var c := _add_card(Vector2(x0 + (slot % cols) * (cw + gap), 224 + (slot / cols) * (ch + gap)), Vector2(cw, ch), "art", Callable(), true, acc)
 		c.pop = 1.035
 		var clip := MenuUI.Clip.new()
 		clip.size = c.size
 		c.add_child(clip)
 		var art := MenuUI.Painter.new()
 		art.size = clip.size
+		var still := MenuUI.track_still(i)
 		art.fn = func(ci: CanvasItem, r: Rect2, _tt: float) -> void:
 			var zoom := 1.0 + 0.05 * c.sel_t
-			var still := MenuUI.track_still(i)
 			if still:
-				MenuUI.draw_cover(ci, still, r, zoom, Vector2(0.15 * c.sel_t, 0.0), Color(1, 1, 1, 1.0).darkened(0.35 * (1.0 - c.sel_t)))
+				# Keep the palace and the ringed planet in frame on portrait cards.
+				var pan := 0.15 * c.sel_t
+				if tall:
+					if i == Game.STARWAY_TRACK:
+						pan -= 0.65
+					elif i == 31:
+						pan += 0.51
+				MenuUI.draw_cover(ci, still, r, zoom, Vector2(pan, 0.0), Color.WHITE.darkened(0.17 * (1.0 - c.sel_t)))
 			else:
 				# no still rendered for this course yet: a wash of its colour behind a large course map
 				var lit := 0.55 + 0.25 * c.sel_t
@@ -1078,33 +1107,34 @@ func _screen_track() -> void:
 				var big := Rect2(r.size.x * 0.3, -r.size.y * 0.05, r.size.y * 1.05, r.size.y * 1.05)
 				MenuUI.draw_minimap(ci, big, i, Color(acc.lerp(Color.WHITE, 0.3), 0.28 + 0.2 * c.sel_t), 9.0)
 			# night rising from the bottom for the name, then a slanted band of the track's colour
-			ci.draw_polygon(PackedVector2Array([Vector2(0, r.size.y * 0.42), Vector2(r.size.x, r.size.y * 0.42), Vector2(r.size.x, r.size.y), Vector2(0, r.size.y)]),
+			ci.draw_polygon(PackedVector2Array([Vector2(0, r.size.y - 172.0), Vector2(r.size.x, r.size.y - 172.0), Vector2(r.size.x, r.size.y), Vector2(0, r.size.y)]),
 				PackedColorArray([Color(MenuUI.NIGHT, 0.0), Color(MenuUI.NIGHT, 0.0), Color(MenuUI.NIGHT, 0.9), Color(MenuUI.NIGHT, 0.9)]))
-			var by := r.size.y - 16.0
+			var by := r.size.y - 9.0
 			ci.draw_colored_polygon(PackedVector2Array([Vector2(0, by), Vector2(r.size.x * (0.45 + 0.55 * c.sel_t), by), Vector2(r.size.x * (0.45 + 0.55 * c.sel_t) - 14, r.size.y), Vector2(0, r.size.y)]), acc)
 			ci.draw_rect(Rect2(0, by, r.size.x * (0.45 + 0.55 * c.sel_t) - 4, 2), Color(1, 1, 1, 0.5))
-			# number chip and course map
-			MenuUI.pill(ci, Rect2(24, 22, 64, 36), acc, acc.darkened(0.5), 10.0)
-			MenuUI.pop_text(ci, Vector2(24, 50), "%d" % (slot + 1) if gp else "%02d" % (i + 1), 24, MenuUI.PAPER, HORIZONTAL_ALIGNMENT_CENTER, 64, "place")
-			var mr := Rect2(r.size.x - 140, 20, 116, 116)
-			ci.draw_circle(mr.get_center(), 70.0, Color(MenuUI.NIGHT, 0.55))
-			MenuUI.draw_minimap(ci, mr, i, acc.lerp(Color.WHITE, 0.35), 3.0)
+			# Course number and map sit on contrasting ink regardless of sky colour.
+			MenuUI.panel(ci, Rect2(22, 21, 75, 46), Color(MenuUI.NIGHT,.86), acc, 12., 2.)
+			MenuUI.pop_text(ci, Vector2(22, 54), "%02d" % (slot + 1 if gp else i + 1), 29, MenuUI.PAPER, HORIZONTAL_ALIGNMENT_CENTER, 75, "place")
+			var center := Vector2(r.size.x - 88, 87)
+			ci.draw_circle(center, 66., Color(MenuUI.NIGHT,.74))
+			ci.draw_arc(center,65.,0.,TAU,64,Color(acc,.85),2.,true)
+			MenuUI.draw_minimap(ci, Rect2(center-Vector2.ONE*49,Vector2.ONE*98), i, acc.lerp(Color.WHITE,.42), 3.)
 		clip.add_child(art)
 		arts.append(art)
-		MenuUI.add_label(c, Game.TRACK_NAMES[i], 56, Vector2(26, ch - 112), Vector2(560, 80), MenuUI.PAPER, HORIZONTAL_ALIGNMENT_LEFT, "display", true)
-		var sub := ""
-		if i == Game.FREE_DRIVE_TRACK:
-			sub = "Free Drive  ·  explore off the road, find 12 stars"
-		elif i == Game.STARWAY_TRACK and Game.mode == "single":
-			sub = "Elimination rally  ·  24 karts, top 16, then top 8"
-		if sub != "":
-			MenuUI.add_label(c, sub, 20, Vector2(28, ch - 134), Vector2(620, 30), MenuUI.GOLD, HORIZONTAL_ALIGNMENT_LEFT, "strong", true)
+		var title: String = Game.TRACK_NAMES[i]
+		var fs := 52
+		while fs > 32 and MenuUI.text_width(title, fs, "display") > cw - 60:
+			fs -= 2
+		MenuUI.add_label(c, title, fs, Vector2(28, ch - 127), Vector2(cw-52, 70), MenuUI.PAPER, HORIZONTAL_ALIGNMENT_LEFT, "display", true)
+		var details := _course_line(i)
+		MenuUI.add_label(c, details, 23, Vector2(30, ch - 63), Vector2(cw-55, 42), acc.lerp(Color.WHITE,.47), HORIZONTAL_ALIGNMENT_LEFT, "strong", true)
 		var best := Game.get_best_time(i)
-		var bt := "BEST  " + (Game.format_time(best) if best > 0.0 else "--:--.---")
-		if Game.mode == "time_trial":
-			var bl := Game.get_best_lap(i)
-			bt += "\nLAP  " + (Game.format_time(bl) if bl > 0.0 else "--:--.---")
-		MenuUI.add_label(c, bt, 18, Vector2(cw - 360, ch - 98), Vector2(330, 60), MenuUI.PAPER, HORIZONTAL_ALIGNMENT_RIGHT, "num", true)
+		var lap := Game.get_best_lap(i) if Game.mode == "time_trial" else 0.
+		if not gp and (best > 0. or lap > 0.):
+			var records := PackedStringArray()
+			if best > 0.: records.append("BEST  " + Game.format_time(best))
+			if lap > 0.: records.append("LAP  " + Game.format_time(lap))
+			MenuUI.add_label(c, "\n".join(records), 19, Vector2(cw-246,ch-90),Vector2(214,65),MenuUI.PAPER,HORIZONTAL_ALIGNMENT_RIGHT,"num",true)
 	sel = maxi(0, ids.find(Game.track_index))
 	on_move = func(slot: int) -> void:
 		backdrop.set_accent(MenuUI.track_color(ids[slot]))
@@ -1116,10 +1146,11 @@ func _screen_track() -> void:
 		var np := wrapi(page + d, 0, Game.CUPS.size())
 		var nids: Array = Game.cup_tracks(np)
 		# keep the row, come in from the side the player moved toward
-		var row := sel / 2
-		Game.track_index = nids[mini(row * 2 + (0 if d > 0 else 1), nids.size() - 1)]
+		var next_cols := 3 if nids.size() == 3 else 2
+		var row := mini(sel / cols, (nids.size() - 1) / next_cols)
+		Game.track_index = nids[row * next_cols + (0 if d > 0 else next_cols - 1)]
 		Game.play_sfx("menu_move", -8.0)
-		_goto("track", d)
+		_goto("track", signi(d))
 	on_back = func() -> void: _goto("kart", -1)
 	on_accept = func(slot: int, _p: Vector2) -> void:
 		Game.save_settings()
@@ -1130,22 +1161,37 @@ func _screen_track() -> void:
 		Game.start_race()
 
 
-## Cup name and page dots above the track grid, and arrows at its sides that turn the page.
+## Cup name and numbered tabs above the track grid, and arrows at its sides that turn the page.
 func _cup_pager(page: int) -> void:
 	var n := Game.CUPS.size()
 	var acc := MenuUI.track_color(int(Game.CUPS[page]["tracks"][0]))
 	var lab := Game.cup_name(page).to_upper()
 	var p := MenuUI.Painter.new()
-	p.position = Vector2(W - LEFT - 520, 150)
+	p.position = Vector2(W - LEFT - 520, 102)
 	p.size = Vector2(520, 60)
 	p.fn = func(ci: CanvasItem, r: Rect2, _tt: float) -> void:
-		MenuUI.text(ci, Vector2(0, 30), lab, 26, MenuUI.PAPER, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x, "caps")
-		var dx := 22.0
-		var x := r.size.x - (n - 1) * dx - 6.0
+		MenuUI.text(ci, Vector2(0, 30), lab, 32, MenuUI.PAPER, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x, "caps")
+		var dx := 48.0
+		var x := r.size.x - n * dx + 6.0
 		for k in n:
 			var on := k == page
-			ci.draw_circle(Vector2(x + k * dx, 50), 6.0 if on else 4.0, acc if on else Color(1, 1, 1, 0.35))
+			var tx := x + k * dx
+			var face := MenuUI.GOLD if on else Color(MenuUI.PANEL_HI,.95)
+			MenuUI.panel(ci,Rect2(tx,48,42,34),face,acc if on else MenuUI.HAIR,8.)
+			MenuUI.text(ci,Vector2(tx,73),str(k+1),21,MenuUI.NIGHT if on else MenuUI.PAPER,HORIZONTAL_ALIGNMENT_CENTER,42,"strong")
+	p.size.y = 92.
 	cur.add_child(p)
+	for k in n:
+		if k == page: continue
+		var hit := Control.new()
+		hit.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		hit.position = p.position + Vector2(p.size.x - (n-k)*48. + 6., 48)
+		hit.size = Vector2(42,34)
+		var page_step := k - page
+		hit.gui_input.connect(func(e: InputEvent) -> void:
+			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and _lock <= 0.0:
+				on_page.call(page_step))
+		cur.add_child(hit)
 	for d in [-1, 1]:
 		var b := MenuUI.Painter.new()
 		b.mouse_filter = Control.MOUSE_FILTER_STOP
