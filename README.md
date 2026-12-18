@@ -1,6 +1,8 @@
 # Starlight Circuit
 
-An original arcade kart racer for Windows and macOS, made with Godot 4.7. Eight original drivers, three kart bodies with paint jobs, twenty-eight original tracks (twenty-four with jumps, cannons, glides and underwater sections), drifting with mini-turbos, boost pads, item boxes with original items, seven AI rivals.
+An original arcade kart racer for Windows and macOS, made with Godot 4.7. Eight original drivers, three kart bodies with paint jobs, twenty-nine original tracks (twenty-five with jumps, cannons, glides and underwater sections), drifting with mini-turbos, boost pads, item boxes with original items, seven AI rivals.
+
+Press F4 in a race to show or hide the speed meter and race strip.
 
 Modes: Grand Prix (seven cups of four tracks, points after each race, standings and a trophy podium), Single Race (any track; left and right at the edge of the track grid turn the page), Time Trial (just you and the clock, best lap saved).
 
@@ -32,7 +34,7 @@ Drift tips: hold drift while turning. Sparks go green, then pink, then gold; rel
 
 Items: Zap Rocket (homes in on the racer ahead), Goo Blob (dropped puddle that spins racers out), Turbo Jelly and Mega Jelly (speed boosts), Bubble Shield (blocks one hit).
 
-Tracks: the Starlight Cup has Sunset Lagoon (tropical island), Redrock Canyon (desert), Frostpeak Pass (snowy mountains) and Starlight Causeway (night, glowing road). The Harbor, Petal, Lantern, Skyport, Wayfarer and Marquee Cups hold the twenty-four Horizons courses.
+Tracks: the Starlight Cup has Sunset Lagoon (tropical island), Redrock Canyon (desert), Frostpeak Pass (snowy mountains) and Starlight Causeway (night, glowing road). The Harbor, Petal, Lantern, Skyport, Wayfarer and Marquee Cups hold the twenty-four Horizons courses. Starway Rally is a long one-race event through Honeybell, Frostlight and Riviera, with a jump, a glide and a cannon flight.
 
 Crossings on the Horizons courses: jumps and cannons launch you over a gap (steer in the air to line up the rings for extra speed and a landing boost); glides open a glider over your kart (fly through the three rings, then hold brake to dive for speed); underwater sections slow you down and make the kart slide more.
 

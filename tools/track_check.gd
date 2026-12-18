@@ -103,10 +103,12 @@ func _check_definition(ti: int, def: Dictionary, td: TrackData) -> void:
 			bad_w += 1
 	_check(bad_w == 0, "track %d half widths within %.0f-%.0f m (%d outside)" % [ti, HW_MIN, HW_MAX, bad_w])
 	var rows: Array = def.get("item_rows", [])
-	var rows_ok := rows.size() >= 2 and rows.size() <= 5
+	# Starway is a 2.4 km tour of three districts and Astra spaced seven rows along it
+	var max_rows := 7 if def.get("starway", false) else 5
+	var rows_ok := rows.size() >= 2 and rows.size() <= max_rows
 	for f in rows:
 		rows_ok = rows_ok and float(f) > 0.0 and float(f) < 1.0
-	_check(rows_ok, "track %d has 2-5 item rows inside the lap (%s)" % [ti, str(rows)])
+	_check(rows_ok, "track %d has 2-%d item rows inside the lap (%s)" % [ti, max_rows, str(rows)])
 	var pads: Array = def.get("boost_pads", [])
 	var pads_ok := true
 	for bp in pads:
@@ -163,7 +165,7 @@ func _check_build(ti: int, def: Dictionary, td: TrackData) -> void:
 	var host := Node3D.new()
 	add_child(host)
 	var t0 := Time.get_ticks_msec()
-	var b: TrackBuilder = HorizonsBuilder.new() if def.has("crossings") else TrackBuilder.new()
+	var b: TrackBuilder = Game.track_builder(def)
 	b.build(host, td, def)
 	var st: Array = b._stats(host)
 	_check(b.start_lights.size() == 5, "track %d built with 5 start lights" % ti)

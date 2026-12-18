@@ -34,9 +34,12 @@ const TRACK_NAMES := ["Sunset Lagoon", "Redrock Canyon", "Frostpeak Pass", "Star
 	"Coral Canopy", "Sunstone Steps", "Lantern Hollow", "Encore Avenue",
 	"Skyport Express", "Fossil Falls", "Tideglass Ruins", "Kitepeak Ridge",
 	"Brassrail Junction", "Orchard Rapids", "Nimbus Regatta", "Starforge Loop",
-	"Honeybell Vale", "Frostlight Palace", "Riviera Royale", "Sunlion Sands"]
+	"Honeybell Vale", "Frostlight Palace", "Riviera Royale", "Sunlion Sands",
+	# track 28: Starway Rally, one lap through Honeybell, Frostlight and Riviera
+	"Starway Rally"]
 ## The classic tracks keep ids 0-3; Horizons proposal slot N is track 4 + N.
 const CLASSIC_TRACKS := 4
+const STARWAY_TRACK := 28
 ## A Grand Prix is one cup of four races.
 const CUPS := [
 	{"name": "Starlight Cup", "tracks": [0, 1, 2, 3]},
@@ -46,6 +49,7 @@ const CUPS := [
 	{"name": "Skyport Cup", "tracks": [16, 17, 18, 19]},
 	{"name": "Wayfarer Cup", "tracks": [20, 21, 22, 23]},
 	{"name": "Marquee Cup", "tracks": [24, 25, 26, 27]},
+	{"name": "Starway Rally", "tracks": [28]},
 ]
 
 ## Kart bodies the player can pick; the id matches a weight class and KartModel chassis.
@@ -741,10 +745,24 @@ static var _theme_cache := {}
 static func track_def(ti: int) -> Dictionary:
 	if ti < CLASSIC_TRACKS:
 		return Tracks.get_track(ti)
+	if ti == STARWAY_TRACK:
+		var sw: Dictionary = load("res://scripts/tracks/starway/route.gd").course(false)
+		sw["starway"] = true
+		return sw
 	var d: Dictionary = TracksExtra.horizons_proposal(ti - CLASSIC_TRACKS)
 	if d.is_empty():
 		return Tracks.get_track(0)
 	return d
+
+
+## The builder that makes a track's world: Starway's own, the Horizons one for courses
+## with crossings, the stock one otherwise.
+static func track_builder(d: Dictionary) -> TrackBuilder:
+	if d.get("starway", false):
+		return load("res://scripts/tracks/starway/builder.gd").new()
+	if d.has("crossings"):
+		return load("res://scripts/tracks/horizons/builder.gd").new()
+	return TrackBuilder.new()
 
 
 ## The look of track ti (sky, fog, grade) without building it.
