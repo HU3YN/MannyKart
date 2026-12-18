@@ -17,10 +17,10 @@ static func course(slot: int) -> Dictionary:
 				[170,169,30,10],[139,233,31,10],[16,239,28,11],[-104,192,20,11],
 				[-210,111,12,11],[-239,10,10,10],[-219,-120,15,10],[-136,-198,21,9],
 				[-67,-137,26,9],[-111,-42,29,9],[-119,55,26,10],[-46,110,20,10],[0,76,17,11]]
-			theme.merge({"sky_top":Color("1979ce"),"sky_mid":Color("73ceee"),"sky_horizon":Color("ffedb8"),
-				"sun_energy":1.62,"sun_color":Color("fff2c8"),"ambient":.59,"fog":Color("f1dba1"),
-				"fog_density":.0016,"g1":Color("55b557"),"g2":Color("c6df53"),"road":Color("704735"),
-				"barrier_a":Color("ff9e17"),"barrier_b":Color("69418d")},true)
+			theme.merge({"sky_top":Color("165fbf"),"sky_mid":Color("56afed"),"sky_horizon":Color("fbe6bf"),
+				"sun_rot":Vector3(-41,29,0),"clouds":.41,"sun_energy":1.37,"sun_color":Color("ffedc4"),"ambient":.68,"fog":Color("f3e4bf"),
+				"fog_density":.00073,"g1":Color("329658"),"g2":Color("a5cd4c"),"road":Color("996748"),
+				"barrier_a":Color("ff9e17"),"barrier_b":Color("276e73")},true)
 		1:
 			d.name = "Frostlight Palace"
 			# Climb the staircase of bends, drop off the ridge, sweep around the lake.
@@ -31,10 +31,10 @@ static func course(slot: int) -> Dictionary:
 				[36,146,45,10],[153,193,40,10],[247,139,35,11],[278,15,25,11],
 				[251,-102,16,11],[171,-208,13,10],[89,-178,19,10],[97,-81,25,9],[166,9,29,9],
 				[102,75,30,10],[22,82,31,10]]
-			theme.merge({"sky_top":Color("23245c"),"sky_mid":Color("535192"),"sky_horizon":Color("f5bcdb"),
-				"stars":.95,"clouds":.16,"sun_energy":1.32,"ambient":.51,"sun_color":Color("ffe1ff"),
-				"fog":Color("a19cd6"),"fog_density":.0018,"road":Color("484588"),
-				"barrier_a":Color("dafaff"),"barrier_b":Color("b95fd7")},true)
+			theme.merge({"sky_top":Color("101741"),"sky_mid":Color("475787"),"sky_horizon":Color("927ab4"),
+				"sun_energy":.99,"ambient":.63,"sun_color":Color("ffd9bb"),"sun_rot":Vector3(-39,-42,0),
+				"fog":Color("566ba5"),"fog_density":.0021,"road":Color("467393"),
+				"barrier_a":Color("dbf4ff"),"barrier_b":Color("35579c")},true)
 		2:
 			d.name = "Riviera Royale"
 			# Boardwalk drag strip, two bays, compact inner city chicane.
@@ -44,9 +44,10 @@ static func course(slot: int) -> Dictionary:
 				[49,219,20,11],[-93,219,26,11],[-215,211,29,11],[-268,129,25,9],[-209,56,18,9],
 				[-143,116,16,9],[-106,54,13,9],[-136,-22,11,10],[-223,-73,13,10],
 				[-232,-179,18,10],[-151,-215,24,10],[-76,-146,22,10],[-57,-35,18,9],[-48,77,14,9],[20,94,13,10]]
-			theme.merge({"sky_top":Color("080b2c"),"sky_mid":Color("29207c"),"sky_horizon":Color("fa5983"),
-				"stars":1.,"clouds":.09,"glow":.68,"sun_energy":1.12,"ambient":.71,"fog":Color("532e83"),
-				"fog_density":.0021,"road":Color("29213f"),"barrier_a":Color("ff5489"),"barrier_b":Color("42e8f7")},true)
+			theme.merge({"sky_top":Color("080b2c"),"sky_mid":Color("29207c"),"sky_horizon":Color("d65983"),
+				"stars":1.,"clouds":.09,"glow":.68,"sun_energy":1.24,
+				"sun_color":Color("d4dfff"),"sun_rot":Vector3(-51,-24,0),"ambient":.71,"fog":Color("67478f"),
+				"fog_density":.0034,"road":Color("29213f"),"barrier_a":Color("e44979"),"barrier_b":Color("43cbdc")},true)
 		3:
 			d.name = "Sunlion Sands"
 			# High outer rim and a fast descent split by a rocky inland corkscrew.

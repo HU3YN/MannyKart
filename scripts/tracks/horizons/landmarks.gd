@@ -217,3 +217,9 @@ func _encore() -> void:
 			for j in range(2,h,3):
 				var shade: String = [MINT,"58aaff","bb61ff","fb4591","ffca63"][mini(j/8,4)]
 				_put(0,Vector3(0,j,0),Vector3(4.6,1.8,3.2),shade,Basis.IDENTITY,true,float(j)/h)
+
+func _halo(center: Vector3, r: float, n: int, width: float, color: String, lit := true) -> void:
+	for i in n:
+		var a := TAU*i/n
+		var z := a+TAU/n
+		_beam(center+Vector3(cos(a),sin(a),0)*r,center+Vector3(cos(z),sin(z),0)*r,width,color,lit)

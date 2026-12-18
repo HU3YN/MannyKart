@@ -78,6 +78,8 @@ func _ready() -> void:
 	_build()
 	_setup_fps_overlay()
 	hud.setup(self)
+	# Sky Festival instruments: speed meter and race strip, F4 toggles them
+	preload("res://scripts/tracks/festival/telemetry.gd").new().install(hud)
 	if Game.mode == "time_trial":
 		hud.pos_label.hide()
 		hud.pos_total.hide()
@@ -123,11 +125,13 @@ func _build() -> void:
 	track = TrackData.new()
 	track.build(def["control"])
 	_build_environment()
-	if def.has("crossings"):
-		builder = load("res://scripts/tracks/horizons/builder.gd").new()
-	else:
-		builder = TrackBuilder.new()
+	builder = Game.track_builder(def)
 	builder.build(self, track, def)
+	# Sky Festival scenery (flypasts, airship, fireworks) on the courses Astra made it for
+	if def.get("starway", false) or Game.track_index == 0:
+		preload("res://scripts/tracks/festival/sky_show.gd").new().build(builder)
+	if def.get("starway", false):
+		_grade_light(track.pts[0])
 	if def.has("crossings"):
 		spans = builder.get("spans")
 	for p in (builder.item_spots if Game.mode != "time_trial" else []):
@@ -434,7 +438,18 @@ func _avg(a: PackedFloat32Array) -> float:
 	return t / maxf(a.size(), 1)
 
 
+## Starway's light blends between its three districts as the player drives.
+var _light_at := Vector3(INF, INF, INF)
+func _grade_light(at: Vector3) -> void:
+	if at.distance_squared_to(_light_at) < 6.25:
+		return
+	_light_at = at
+	preload("res://scripts/tracks/starway/light.gd").grade(env, sun, at)
+
+
 func _process(delta: float) -> void:
+	if def and def.get("starway", false) and player:
+		_grade_light(player.global_position)
 	if state == "loading":
 		return
 	if Game.perf:

@@ -4,6 +4,7 @@ extends RefCounted
 static func build(b: TrackBuilder) -> void:
 	# Colour, cycles per second, size, aspect, rising, spacing along the route.
 	var styles := {
+		"Frostlight Palace":["deefff",.104,.165,1.,false,1],
 		"Sugarpine Village":["fffaff",.097,.15,1.,false,1],
 		"Moonbell Summit":["ff9fbf",.094,.21,.52,false,2],
 		"Petalwind Downs":["ffe373",.109,.19,.57,false,3],

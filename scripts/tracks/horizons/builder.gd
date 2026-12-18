@@ -14,12 +14,39 @@ func build(parent: Node3D, track: TrackData, definition: Dictionary) -> void:
 	spans = Sections.new(definition.crossings, track.n)
 	building_sites.clear()
 	super(parent, track, definition)
+	# Standalone geometry checks and editor previews may have no environment.
+	var course: int = definition.get("marquee", -1)
+	if course in [0, 1, 2]:
+		for child in parent.get_children():
+			if child is WorldEnvironment and child.environment != null:
+				_light_course(parent, child.environment, course)
+				break
+
+func _light_course(parent: Node3D, env: Environment, course: int) -> void:
+	match course:
+		0:
+			env.adjustment_color_correction = null
+			env.adjustment_contrast = 1.04
+			env.adjustment_saturation = 1.04
+			env.tonemap_exposure = .99
+			env.fog_aerial_perspective = .33
+			env.fog_sun_scatter = .14
+			env.glow_bloom = 0.
+			env.glow_intensity = .32
+		1:
+			preload("res://scripts/tracks/platinum/frostlight/winter.gd").install(parent, env)
+		2:
+			preload("res://scripts/tracks/platinum/riviera/lighting.gd").install(parent, env)
+
 
 func _build_road() -> void:
 	# Split into chunks so frustum culling works.
 	var chunk := 120
 	var start := 0
 	var mat := _shader_mat("res://assets/tracks/horizons/road.gdshader")
+	mat.set_shader_parameter("riviera", def.get("marquee",-1) == 2)
+	mat.set_shader_parameter("vale", def.get("marquee",-1) == 0)
+	mat.set_shader_parameter("palace", def.get("marquee",-1) == 1)
 	mat.set_shader_parameter("base_color", th["road"])
 	mat.set_shader_parameter("line_color", th["line"])
 	mat.set_shader_parameter("edge_tint", _curb_color())
