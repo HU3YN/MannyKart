@@ -3,9 +3,10 @@ extends Node
 ## Autoloaded as "Game".
 
 const RIVALS := 7         # racers beside the player in a normal race (8 karts)
-## The eight Grand Prix racers, then Astra's four guests from scripts/drivers/marquee.gd
-## (Pip, Mochi, Rook, Sol), read from that file as Astra wrote them.
-const CHARACTERS: Array[Dictionary] = BASE_RACERS + preload("res://scripts/drivers/marquee.gd").GUESTS
+## Keep existing saved character IDs stable. Only the picker sorts the All Stars first.
+const GUESTS := preload("res://scripts/drivers/marquee.gd").GUESTS
+const ALL_STARS := preload("res://scripts/drivers/all_stars.gd").RACERS
+const CHARACTERS: Array[Dictionary] = BASE_RACERS + GUESTS + ALL_STARS
 const BASE_RACERS: Array[Dictionary] = [
 	{"name": "Juke",   "body": Color("3c3f4a"), "kart": Color("ff7a1c"), "accent": Color("f6eedc"), "trait": "cap",      "weight": "medium", "tagline": "All style, all smile, all the way to first."},
 	{"name": "Vela",   "body": Color("b9b1e6"), "kart": Color("c6f23a"), "accent": Color("2e3270"), "trait": "antennae", "weight": "light",  "tagline": "Lights up the night. Leaves you in the dark."},

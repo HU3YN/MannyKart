@@ -1244,18 +1244,22 @@ func _save_shot(shot_name: String) -> void:
 
 # ------------------------------------------------------------------ Starway modes
 
-## The elimination rally's field: every racer twice over (the second entry runs
-## another kart body; a third copy only fills in if the roster shrinks), 24 karts in
-## six staggered rows of four.
+## Shuffle before taking 23 opponents so all drivers can appear. Reuse a
+## driver with a different body only when a smaller roster needs a second pass.
 func _spawn_rally() -> void:
 	var cls: Dictionary = Game.SPEED_CLASSES[Game.speed_class]
 	var field: Array = []
 	for copy in 3:
-		for i in Game.CHARACTERS.size():
-			if not (copy == 0 and i == Game.player_character):
-				field.append([i, copy])
-	field = field.slice(0, Game.RALLY_FIELD - 1)
-	field.shuffle()
+		var candidates := range(Game.CHARACTERS.size())
+		if copy == 0:
+			candidates.erase(Game.player_character)
+		candidates.shuffle()
+		for i in candidates:
+			field.append([i, copy])
+			if field.size() == Game.RALLY_FIELD - 1:
+				break
+		if field.size() == Game.RALLY_FIELD - 1:
+			break
 	# the player starts in the fourth row: the first cut takes 16 of 24
 	field.insert(mini(12, field.size()), [Game.player_character, -1])
 	for slot in field.size():

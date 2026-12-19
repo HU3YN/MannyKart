@@ -312,7 +312,7 @@ func _goto(name: String, dir := 1, instant := false) -> void:
 		Game.play_music("music_menu", -6.0, 1.2)
 	call("_screen_" + name)
 	for i in items.size():
-		(items[i] as MenuUI.Card).intro(0.08 + i * 0.045)
+		(items[i] as MenuUI.Card).intro(0.08 + (i / cols if name == "racer" else i) * 0.045)
 	if not items.is_empty():
 		cursor = MenuUI.Cursor.new()
 		cursor.arrow = cols == 1
@@ -838,34 +838,42 @@ func _screen_racer() -> void:
 	_ground("side", pc, 1.0)
 	_header(Game.MODE_NAMES[Game.mode] + "  ·  " + Game.SPEED_CLASSES[Game.speed_class]["name"] + ("" if Game.mode == "time_trial" else "  ·  %s bots" % Game.BOT_LEVELS[Game.bot_level]["name"]), "Choose your racer")
 	_help([["arrows", "Move"], ["Enter", "Select"], ["Esc", "Back"]])
-	cols = 4
-	var n := Game.CHARACTERS.size()
-	var rows := ceili(n / 4.0)
-	var tw := 204.0
-	var gap := 16.0
-	var th := minf(236.0, (500.0 - (rows - 1) * gap) / rows)
-	for i in n:
+	# Display the All Stars first, followed by the four guests and the base cast.
+	# Menu slots are independent of the stable IDs used for settings and results.
+	var guests := Game.BASE_RACERS.size()
+	var stars := guests + Game.GUESTS.size()
+	var order := range(stars, Game.CHARACTERS.size()) + range(guests, stars) + range(guests)
+	cols = 7
+	var gap := 12.0
+	var tw := 124.0
+	var th := 140.0
+	var width := cols * tw + (cols - 1) * gap
+	var count := MenuUI.add_label(cur, "", 28, Vector2(LEFT + width - 192, 104), Vector2(190, 64), MenuUI.GOLD, HORIZONTAL_ALIGNMENT_RIGHT, "num", true)
+	for slot in order.size():
+		var i: int = order[slot]
 		var ch: Dictionary = Game.CHARACTERS[i]
 		var rc := MenuUI.racer_color(ch)
-		var _draw4 := func(ci: CanvasItem, r: Rect2) -> void:
+		var portrait := func(ci: CanvasItem, r: Rect2) -> void:
 			var card := ci as MenuUI.Card
-			# the racer's colour as a halo behind the portrait, brighter when picked
-			ci.draw_circle(Vector2(r.size.x * 0.5, r.size.y * 0.4), r.size.x * 0.4, Color(rc, 0.22 + 0.2 * card.sel_t))
-			ci.draw_circle(Vector2(r.size.x * 0.5, r.size.y * 0.4), r.size.x * 0.3, Color(rc.lerp(Color.WHITE, 0.3), 0.15 + 0.15 * card.sel_t))
+			var center := Vector2(r.size.x * 0.5, 59.0)
+			ci.draw_circle(center, 54, Color(rc, 0.28 + 0.28 * card.sel_t))
+			ci.draw_circle(center, 42, Color(rc.lerp(Color.WHITE, 0.35), 0.23))
 			var tex: Texture2D = MenuUI.portraits.get(i)
-			var ps := minf(r.size.x - 8.0, r.size.y - 46.0)
 			if tex:
-				ci.draw_texture_rect(tex, Rect2((r.size.x - ps) * 0.5, 0, ps, ps), false)
+				var ps := 110.0 + 6.0 * card.sel_t
+				ci.draw_texture_rect(tex, Rect2((r.size.x - ps) * 0.5, 110 - ps, ps, ps), false)
 			else:
-				MenuUI.pop_text(ci, Vector2(0, r.size.y * 0.5), str(ch.get("name", "?")).substr(0, 1), 72, rc, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
-		var c := _add_card(Vector2(LEFT + (i % 4) * (tw + gap), 236 + (i / 4) * (th + gap)), Vector2(tw, th), "panel", _draw4, true, rc)
-		c.pop = 1.07
-		MenuUI.add_label(c, str(ch.get("name", "")), 26, Vector2(0, th - 50), Vector2(tw, 44), MenuUI.PAPER, HORIZONTAL_ALIGNMENT_CENTER, "name", true)
-	# stats, left under the grid
-	var stats := _add_card(Vector2(LEFT, 760), Vector2(4 * tw + 3 * gap, 214), "panel", Callable(), false)
+				MenuUI.pop_text(ci, Vector2(0, 78), ch.name.left(1), 56, rc, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+			ci.draw_rect(Rect2(12, 109, r.size.x - 24, 2), rc)
+		var pos := Vector2(LEFT + (slot % cols) * (tw + gap), 222 + (slot / cols) * (th + gap))
+		var c := _add_card(pos, Vector2(tw, th), "panel", portrait, true, rc)
+		c.radius = 15
+		c.pop = 1.055
+		MenuUI.add_label(c, str(ch.name).get_slice(" ", 0), 21, Vector2(0, 110), Vector2(tw, 29), MenuUI.PAPER, HORIZONTAL_ALIGNMENT_CENTER, "name", true)
+	var stats := _add_card(Vector2(LEFT, 834), Vector2(width, 144), "panel", Callable(), false)
 	var bars := MenuUI.Bars.new()
-	bars.position = Vector2(34, 22)
-	bars.size = Vector2(stats.size.x - 68, 170)
+	bars.position = Vector2(30, 10)
+	bars.size = Vector2(width - 60, 124)
 	stats.add_child(bars)
 	# the name plate, big, under the kart
 	var plate := MenuUI.Painter.new()
@@ -876,24 +884,32 @@ func _screen_racer() -> void:
 	name_l.pivot_offset = Vector2(60, 70)
 	var tag_l := MenuUI.add_label(plate, "", 22, Vector2(4, 150), Vector2(740, 40), MenuUI.PAPER, HORIZONTAL_ALIGNMENT_LEFT, "strong", true)
 	_anim["info"] = [name_l, plate, bars]
-	sel = Game.player_character
-	on_move = func(i: int) -> void:
-		var cd: Dictionary = Game.CHARACTERS[i]
+	sel = order.find(Game.player_character)
+	on_move = func(slot: int) -> void:
+		count.text = "%02d   /   %02d" % [slot + 1, order.size()]
+		var cd: Dictionary = Game.CHARACTERS[order[slot]]
+		# Every selection enters facing the camera, then slowly rotates for inspection.
+		stage.spin = MenuStage.FACE_YAW - 0.32
 		var col := MenuUI.racer_color(cd)
 		stage.show_racer(cd)
 		backdrop.set_accent(col, 1.0)
-		name_l.text = str(cd.get("name", ""))
+		var full_name := str(cd.name)
+		var fs := 96
+		while fs > 36 and MenuUI.text_width(full_name, fs, "display") > 730:
+			fs -= 2
+		name_l.label_settings = MenuUI.settings(fs, MenuUI.PAPER, "display", true)
+		name_l.text = full_name
 		tag_l.text = MenuUI.racer_tagline(cd)
 		var wname := str(cd.get("weight", "medium"))
 		plate.fn = func(ci: CanvasItem, _r: Rect2, _tt: float) -> void:
 			# racer-colour slash under the name, and the weight chip
-			var nw := MenuUI.text_width(name_l.text, 104, "display")
+			var nw := MenuUI.text_width(name_l.text, fs, "display")
 			ci.draw_colored_polygon(PackedVector2Array([Vector2(-6, 112), Vector2(nw + 40, 112), Vector2(nw + 28, 128), Vector2(-18, 128)]), Color(MenuUI.DEEP, 0.7))
 			ci.draw_colored_polygon(PackedVector2Array([Vector2(-2, 106), Vector2(nw + 44, 106), Vector2(nw + 32, 122), Vector2(-14, 122)]), col)
 			ci.draw_rect(Rect2(4, 108, nw + 30, 2), Color(1, 1, 1, 0.45))
 			var s := wname.to_upper() + " WEIGHT"
 			var w := MenuUI.text_width(s, 14, "caps") + 30.0
-			var bx := Rect2(nw + 64, 98, w, 30)
+			var bx := Rect2(0, -30, w, 30)
 			MenuUI.pill(ci, bx, Color(MenuUI.DEEP, 0.85), Color(0, 0, 0, 0.6))
 			MenuUI.text(ci, Vector2(bx.position.x, bx.position.y + 20), s, 14, col.lerp(Color.WHITE, 0.4), HORIZONTAL_ALIGNMENT_CENTER, w, "caps")
 		plate.queue_redraw()
@@ -905,7 +921,8 @@ func _screen_racer() -> void:
 		tw2.tween_property(name_l, "modulate:a", 1.0, 0.15)
 		bars.set_values(Game.stat_bars(cd), col)
 	on_back = func() -> void: _goto("class", -1)
-	on_accept = func(i: int, _p: Vector2) -> void:
+	on_accept = func(slot: int, _p: Vector2) -> void:
+		var i: int = order[slot]
 		if i != Game.player_character:
 			Game.kart_chassis = ""
 			Game.kart_paint = -1
@@ -1001,7 +1018,7 @@ func _screen_kart() -> void:
 	bars.size = Vector2(pw - 68, 170)
 	stats.add_child(bars)
 	var refresh := func() -> void:
-		paint_name.text = (str(own.get("name", "")) + "'s colour") if Game.kart_paint < 0 else Game.PAINT_NAMES[Game.kart_paint]
+		paint_name.text = (str(own.name).get_slice(" ", 0) + "'s colour") if Game.kart_paint < 0 else Game.PAINT_NAMES[Game.kart_paint]
 		_kart_changed(bars)
 		body_card.queue_redraw()
 		paint_card.queue_redraw()
@@ -1361,7 +1378,7 @@ func _screen_podium() -> void:
 		tag.accent = MenuUI.PLACE_COLS[i]
 		cur.add_child(tag)
 		tag.intro(0.9 + i * 0.3)
-		MenuUI.add_label(tag, str(Game.CHARACTERS[ci].get("name", "")), 30, Vector2(10, 4), Vector2(260, 48), MenuUI.PAPER, HORIZONTAL_ALIGNMENT_CENTER, "name", true)
+		MenuUI.add_label(tag, str(Game.CHARACTERS[ci].name).get_slice(" ", 0), 30, Vector2(10, 4), Vector2(260, 48), MenuUI.PAPER, HORIZONTAL_ALIGNMENT_CENTER, "name", true)
 		MenuUI.add_label(tag, "%s  ·  %d PTS" % [Game.ordinal(i + 1).to_upper(), Game.cup_points[ci]], 15, Vector2(10, 50), Vector2(260, 28), MenuUI.PLACE_COLS[i], HORIZONTAL_ALIGNMENT_CENTER, "caps", true)
 		tags.append(tag)
 	_anim["tags"] = tags

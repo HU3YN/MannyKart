@@ -1,6 +1,12 @@
 # Starlight Circuit
 
-Race through 31 courses or hunt for stars in Starway Free Drive. Starlight Circuit is an original arcade kart racer for Windows and macOS, built with Godot 4.7. Choose from 12 drivers, three kart bodies and a range of paint jobs.
+Race through 31 courses or hunt for stars in Starway Free Drive. Starlight Circuit is an original arcade kart racer for Windows and macOS, built with Godot 4.7. Choose from 28 drivers, three kart bodies and a range of paint jobs.
+
+## Choose your racer
+
+The first 16 slots feature the All Stars. Manny, Lou, Princess, Duchess, Porto, Skids and Baron fill the first row. Banana, Shelby, Boo, Axle, Hush, Pippa and Otto follow. Vince and Stella start the third row. Pip, Mochi, Rook, Sol and the original eight complete the grid.
+
+Select a driver to see their full name, signature kart and stats. Keep their default body and paint to use the matching kart, or customize both on the next screen. Your existing driver selection carries over.
 
 ## Pick a destination
 

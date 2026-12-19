@@ -484,12 +484,22 @@ static func ui_sfx(sfx_name: String, volume_db := 0.0, pitch := 1.0) -> void:
 
 # ---------------------------------------------------------------- portraits
 
-## Renders a head-and-shoulders picture of every racer once, into textures.
+## Use the garage portraits in the picker, results and standings. Only render
+## missing portraits at startup when a new driver has no photo yet.
 static func ensure_portraits(host: Node) -> void:
-	if portraits.size() >= Game.CHARACTERS.size() or DisplayServer.get_name() == "headless":
+	if portraits.size() >= Game.CHARACTERS.size():
+		return
+	var missing: Array[int] = []
+	for i in Game.CHARACTERS.size():
+		var path := "res://assets/ui/roster/%s.webp" % KartModel.driver_key(Game.CHARACTERS[i].name)
+		if ResourceLoader.exists(path):
+			portraits[i] = load(path)
+		else:
+			missing.append(i)
+	if missing.is_empty() or DisplayServer.get_name() == "headless":
 		return
 	var vps: Array[SubViewport] = []
-	for i in Game.CHARACTERS.size():
+	for i in missing:
 		var vp := SubViewport.new()
 		vp.size = Vector2i(320, 320)
 		vp.transparent_bg = true
@@ -541,7 +551,7 @@ static func ensure_portraits(host: Node) -> void:
 	for i in vps.size():
 		var img := vps[i].get_texture().get_image()
 		if img and not img.is_empty():
-			portraits[i] = ImageTexture.create_from_image(img)
+			portraits[missing[i]] = ImageTexture.create_from_image(img)
 		vps[i].queue_free()
 
 
