@@ -73,8 +73,8 @@ const CUPS := [
 	{"name": "Starway Cup", "tracks": [28, 29, 30, 31]},
 ]
 
-## Kart bodies the player can pick; the id matches a weight class and KartModel chassis.
-const CHASSIS := [{"id": "light", "name": "Buggy"}, {"id": "medium", "name": "Classic"}, {"id": "heavy", "name": "Muscle"}]
+const Fleet := preload("res://scripts/garage/fleet.gd")
+const CHASSIS := Fleet.MODELS
 ## Small stat nudge for driving a body other than the racer's own.
 const CHASSIS_MOD := {
 	"light": {"accel": 0.05, "top": -0.01, "weight": -0.12},
@@ -82,8 +82,12 @@ const CHASSIS_MOD := {
 	"heavy": {"accel": -0.04, "top": 0.01, "weight": 0.15},
 }
 const PAINTS := [Color("e63946"), Color("ff8a2a"), Color("ffd23f"), Color("8ee04a"), Color("1fb5a8"),
-	Color("2f6bff"), Color("8e44ff"), Color("ff6fb5"), Color("f4f1ff"), Color("2b2d42")]
-const PAINT_NAMES := ["Cherry", "Tangerine", "Sunny", "Lime", "Teal", "Sky Blue", "Grape", "Bubblegum", "Snow", "Midnight"]
+	Color("2f6bff"), Color("8e44ff"), Color("ff6fb5"), Color("f4f1ff"), Color("2b2d42"),
+	Color("7d183e"), Color("ff6754"), Color("ffbf8d"), Color("ffecc5"), Color("28cc6f"),
+	Color("065347"), Color("70fadc"), Color("17d6ff"), Color("9cc6ff"), Color("162465"),
+	Color("be96ff"), Color("db3479"), Color("a3afc4"), Color("17191f")]
+const PAINT_NAMES := ["Cherry", "Tangerine", "Sunny", "Lime", "Teal", "Sky Blue", "Grape", "Bubblegum", "Snow", "Midnight",
+	"Merlot", "Coral", "Apricot", "Ivory", "Emerald", "Pine", "Mint", "Lagoon", "Glacier", "Indigo", "Lilac", "Dragonfruit", "Titanium", "Onyx"]
 const CUP_POINTS := [15, 12, 10, 8, 6, 4, 2, 1]
 const MODE_NAMES := {"gp": "Grand Prix", "single": "Single Race", "time_trial": "Time Trial"}
 
@@ -98,6 +102,10 @@ const SETTINGS_VERSION := 3  # bump to reset old heavy video settings
 var music_volume := 0.7
 var sfx_volume := 0.9
 var fullscreen := false
+var kart_trim := -1
+var kart_rim_color := -1
+var kart_rim := 0
+var kart_finish := 0
 var kart_chassis := ""   # "" = the racer's own body
 var kart_paint := -1     # index into PAINTS, -1 = the racer's own colour
 
@@ -166,6 +174,7 @@ func _ready() -> void:
 
 
 func _parse_args() -> void:
+	var vehicle := ""
 	for a in OS.get_cmdline_user_args():
 		if a == "--autotest":
 			autotest = true
@@ -190,8 +199,9 @@ func _parse_args() -> void:
 			mode = "time_trial" if m in ["tt", "time_trial"] else ("gp" if m == "gp" else "single")
 		elif a.begins_with("--char="):
 			player_character = clampi(int(a.substr(7)), 0, CHARACTERS.size() - 1)
-			kart_chassis = ""
-			kart_paint = -1
+			reset_vehicle()
+		elif a.begins_with("--vehicle=") and Fleet.index(a.substr(10)) >= 0:
+			vehicle = a.substr(10)
 		elif a.begins_with("--laps="):
 			laps = clampi(int(a.substr(7)), 1, 9)
 		elif a.begins_with("--bots="):
@@ -202,6 +212,8 @@ func _parse_args() -> void:
 			track_index = clampi(int(a.substr(8)), 0, TRACK_NAMES.size() - 1)
 		elif a.begins_with("--gfx="):
 			graphics = clampi(int(a.substr(6)), 0, 2)
+	if vehicle != "":
+		kart_chassis = vehicle
 	if title_shot or menu_shots_dir != "":
 		autotest = false
 	elif autotest:
@@ -296,8 +308,12 @@ func load_settings() -> void:
 	music_volume = cf.get_value("audio", "music", music_volume)
 	sfx_volume = cf.get_value("audio", "sfx", sfx_volume)
 	kart_chassis = str(cf.get_value("game", "kart_chassis", kart_chassis))
-	if not CHASSIS_MOD.has(kart_chassis):
+	if Fleet.index(kart_chassis) < 0:
 		kart_chassis = ""
+	kart_trim = clampi(int(cf.get_value("game", "kart_trim", -1)), -1, PAINTS.size() - 1)
+	kart_rim_color = clampi(int(cf.get_value("game", "kart_rim_color", -1)), -1, PAINTS.size() - 1)
+	kart_rim = clampi(int(cf.get_value("game", "kart_rim", 0)), 0, Fleet.RIMS.size() - 1)
+	kart_finish = clampi(int(cf.get_value("game", "kart_finish", 0)), 0, Fleet.FINISHES.size() - 1)
 	kart_paint = clampi(int(cf.get_value("game", "kart_paint", kart_paint)), -1, PAINTS.size() - 1)
 	_apply_volumes()
 
@@ -338,6 +354,10 @@ func save_settings() -> void:
 	cf.set_value("game", "track", track_index)
 	cf.set_value("game", "laps", _laps_keep if _laps_keep > 0 else laps)
 	cf.set_value("game", "kart_chassis", kart_chassis)
+	cf.set_value("game", "kart_trim", kart_trim)
+	cf.set_value("game", "kart_rim_color", kart_rim_color)
+	cf.set_value("game", "kart_rim", kart_rim)
+	cf.set_value("game", "kart_finish", kart_finish)
 	cf.set_value("game", "kart_paint", kart_paint)
 	cf.set_value("video", "graphics", graphics)
 	cf.set_value("video", "version", SETTINGS_VERSION)
@@ -681,6 +701,15 @@ func go_title(screen := "main") -> void:
 
 # ---------------------------------------------------------------- racer + kart choice
 
+func reset_vehicle() -> void:
+	kart_chassis = ""
+	kart_paint = -1
+	kart_trim = -1
+	kart_rim_color = -1
+	kart_rim = 0
+	kart_finish = 0
+
+
 ## The player's racer with their chosen kart body ("chassis") and paint ("kart").
 func player_cdata(ci := -1) -> Dictionary:
 	if ci < 0:
@@ -689,6 +718,13 @@ func player_cdata(ci := -1) -> Dictionary:
 	c["chassis"] = kart_chassis if kart_chassis != "" else c["weight"]
 	if kart_paint >= 0 and kart_paint < PAINTS.size():
 		c["kart"] = PAINTS[kart_paint]
+	if kart_trim >= 0:
+		c["trim"] = PAINTS[kart_trim]
+	if kart_rim_color >= 0:
+		c["rim_color"] = PAINTS[kart_rim_color]
+	if kart_rim > 0:
+		c["rim"] = Fleet.RIMS[kart_rim]
+	c["finish"] = kart_finish
 	return c
 
 
@@ -696,7 +732,7 @@ func player_cdata(ci := -1) -> Dictionary:
 func kart_stats(c: Dictionary) -> Dictionary:
 	var w: String = c.get("weight", "medium")
 	var s: Dictionary = WEIGHT_STATS[w].duplicate()
-	var ch: String = c.get("chassis", w)
+	var ch := Fleet.weight(c.get("chassis", w))
 	if ch != w and CHASSIS_MOD.has(ch):
 		for k in s:
 			s[k] += CHASSIS_MOD[ch][k] - CHASSIS_MOD[w][k]

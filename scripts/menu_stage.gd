@@ -13,6 +13,7 @@ const HERO_OFFSET_M := -26.0   # where the hero kart is parked, metres from the 
 const VIEWS := {
 	"title": {"pos": Vector3(3.6, 1.25, -4.4), "look": Vector3(0.0, 0.7, 0.0)},
 	"side": {"pos": Vector3(-2.35, 1.85, 7.4), "look": Vector3(-2.25, 0.85, 0.0)},
+	"garage": {"pos": Vector3(-2.6, 2.23, 8.05), "look": Vector3(-2.50, 0.59, 0.0)},
 	"sky": {"pos": Vector3(2.0, 3.6, 13.0), "look": Vector3(0.0, 2.6, -40.0)},
 	"podium": {"pos": Vector3(0.0, 3.0, 12.0), "look": Vector3(0.0, 1.35, 0.0)},
 }
@@ -20,6 +21,7 @@ const FACE_YAW := PI - 0.55   # three-quarter front view, nose towards the panel
 const TITLE_YAW := 0.18       # parked on the grid, nose down the road
 
 var camera: Camera3D
+var garage_light: OmniLight3D
 var anchor: Node3D
 var turntable: Node3D
 var steps: Node3D
@@ -85,6 +87,13 @@ func build() -> void:
 	turntable = Node3D.new()
 	anchor.add_child(turntable)
 	_build_ring()
+	# Local soft fill for inspecting dark paint under the grandstand.
+	garage_light = OmniLight3D.new()
+	garage_light.position = Vector3(-1.5, 2.85, 2.25)
+	garage_light.omni_range = 5.6
+	garage_light.light_energy = 3.8
+	garage_light.light_specular = 0.6
+	anchor.add_child(garage_light)
 	camera = Camera3D.new()
 	camera.fov = 40.0
 	camera.near = 0.08
@@ -283,9 +292,17 @@ func set_ring_color(c: Color) -> void:
 
 
 func _kart_for(c: Dictionary) -> KartModel:
-	var key := "%s|%s|%s" % [c.get("name", ""), c.get("chassis", c.get("weight", "")), (c.get("kart", Color.WHITE) as Color).to_html()]
+	# Reuse meshes when only the paint changes. Bound previews while browsing rims.
+	var key := "%s|%s|%s" % [c.name, c.get("chassis", c.weight), c.get("rim", "")]
 	if _cache.has(key):
+		_cache[key].set_livery(c)
 		return _cache[key]
+	if _cache.size() >= 36:
+		for old in _cache.keys():
+			if _cache[old] != current:
+				_cache[old].queue_free()
+				_cache.erase(old)
+				break
 	var km := KartModel.new()
 	km.build(c)
 	turntable.add_child(km)
@@ -323,6 +340,7 @@ func set_view(view: String, snap := false) -> void:
 		return
 	var was := _view
 	_view = view
+	garage_light.visible = view == "garage"
 	var podium := view == "podium"
 	steps.visible = podium
 	turntable.visible = not podium
@@ -337,7 +355,7 @@ func set_view(view: String, snap := false) -> void:
 		return
 	_tgt_pos = anchor.to_global(v["pos"])
 	_tgt_look = anchor.to_global(v["look"])
-	var dof := {"side": [9.5, 14.0], "sky": [22.0, 40.0], "podium": [16.0, 20.0]}
+	var dof := {"side": [9.5, 14.0], "garage": [9.9, 14.0], "sky": [22.0, 40.0], "podium": [16.0, 20.0]}
 	var dv: Array = dof.get(view, [12.0, 16.0])
 	if snap:
 		_snap_to(dv)
@@ -522,7 +540,7 @@ func _process(dt: float) -> void:
 		spin = lerp_angle(spin, TITLE_YAW, k)
 	elif spin_mode == "spin":
 		spin = wrapf(spin + dt * 0.3, -PI, PI)
-	else:
+	elif spin_mode == "face":
 		spin = lerp_angle(spin, FACE_YAW + sin(_t * 0.45) * 0.16, k)
 	# a new racer turns in from the side, easing out (no bounce)
 	var p := _present * _present * _present
@@ -530,7 +548,7 @@ func _process(dt: float) -> void:
 	if ring:
 		ring.position = turntable.transform * _ring_off + Vector3(0, 0.035, 0)
 	_rev = maxf(_rev - dt * 1.4, 0.0)
-	var ring_on := _view in ["side"]
+	var ring_on := _view in ["side", "garage"]
 	var ra := move_toward(_ring_a, 1.0 if ring_on else 0.0, dt * 2.0)
 	if ra != _ring_a:
 		_ring_a = ra

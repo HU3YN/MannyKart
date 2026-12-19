@@ -68,6 +68,7 @@ var m_gloss: Look
 
 # animation state
 var _t := 0.0
+var _bike := false
 var _wr: Array[float] = [0.3, 0.3, 0.35, 0.35]
 var _head_base := Vector3.ZERO
 var _head_rot0 := Vector3.ZERO
@@ -1193,7 +1194,7 @@ func _wheel_glb(r: float, w: float, tread: String, outer: float) -> Mesh:
 	var rim: String = _d["rim"]
 	if not has_glb(KART_DIR + "rim_%s.glb" % rim):
 		rim = "plain"
-	var key := "W%.3f_%.3f_%s_%s_%d" % [r, w, tread, rim, int(outer)]
+	var key := ("bike" if _bike else "") + "W%.3f_%.3f_%s_%s_%d" % [r, w, tread, rim, int(outer)]
 	if _part_cache.has(key):
 		return _part_cache[key]
 	var g := Group.new()
@@ -1203,6 +1204,8 @@ func _wheel_glb(r: float, w: float, tread: String, outer: float) -> Mesh:
 		if sc != null:
 			var from := g.v.size()
 			_bake_tree(sc, xf, g)
+			if _bike and nm.begins_with("rim_"):
+				_bake_tree(sc, Transform3D(Basis.from_scale(Vector3(-1, 1, 1)), Vector3.ZERO) * xf, g)
 			if nm.begins_with("tyre_"):
 				_tag_tyre(g, from)
 			sc.free()
@@ -1225,8 +1228,9 @@ func _static_glb(nm: String) -> Mesh:
 
 
 func _make_kmat(kart_col: Color, accent: Color, second: Color, rim_col: Color, frame: Color) -> void:
-	_kmat = ShaderMaterial.new()
-	_kmat.shader = shared_material().shader
+	if not _kmat:
+		_kmat = ShaderMaterial.new()
+		_kmat.shader = shared_material().shader
 	var cols := PackedColorArray([Color.WHITE, kart_col, kart_col.darkened(0.25), second, accent, rim_col, frame, Color.WHITE])
 	var v4: Array[Vector4] = []
 	for c in cols:
@@ -1234,9 +1238,24 @@ func _make_kmat(kart_col: Color, accent: Color, second: Color, rim_col: Color, f
 	_kmat.set_shader_parameter("slot_cols", v4)
 
 
+func set_livery(c: Dictionary) -> void:
+	var paint: Color = c.kart
+	_make_kmat(paint, c.get("trim", c.accent), c.get("trim", _d.second),
+			c.get("rim_color", _d.rim_col), _d.get("frame", paint.darkened(0.3)))
+	_kmat.set_shader_parameter("paint_finish", c.get("finish", 0))
+
+
 func _build_kart_glb(weight: String) -> void:
-	_layout(weight)
-	var body := _kart_body(weight)
+	var body: Dictionary
+	if weight in ["light", "medium", "heavy"]:
+		_layout(weight)
+		body = _kart_body(weight)
+	else:
+		body = load("res://scripts/garage/coachwork.gd").new().build(weight)
+		_seat = body.seat
+		_sw_pos = _seat + Vector3(0, 0.44, -0.52)
+		_wheel_defs = body.wheels
+		_bike = body.bike
 	_mi(body["mesh"], body_root)
 	for xf: Transform3D in body["exhaust"]:
 		var ex := Node3D.new()
@@ -1261,9 +1280,9 @@ func _build_kart_glb(weight: String) -> void:
 	# steering wheel
 	var pivot := Node3D.new()
 	pivot.position = _sw_pos
-	pivot.rotation = Vector3(SW_TILT, 0, 0)
+	pivot.rotation = Vector3.ZERO if _bike else Vector3(SW_TILT, 0, 0)
 	body_root.add_child(pivot)
-	steering_wheel = _mi(_static_glb("steering_wheel"), pivot)
+	steering_wheel = _mi(body.bars if _bike else _static_glb("steering_wheel"), pivot)
 	# wheels
 	var species: String = _d["species"]
 	var tread := "block"
@@ -1271,9 +1290,11 @@ func _build_kart_glb(weight: String) -> void:
 		tread = "rib"
 	elif species in ["brute", "mech"]:
 		tread = "knobby"
+	tread = body.get("tread", tread)
+	var wheel_parent: Node3D = body_root if _bike else self
 	var steers: Array[Node3D] = []
 	var wheels: Array[Node3D] = []
-	for i in 4:
+	for i in ([0, 2] if _bike else [0, 1, 2, 3]):
 		var pos: Vector3 = _wheel_defs[i][0]
 		_wr[i] = _wheel_defs[i][1]
 		var outer := 1.0 if i % 2 == 0 else -1.0
@@ -1281,21 +1302,21 @@ func _build_kart_glb(weight: String) -> void:
 		if i < 2:
 			var st := Node3D.new()
 			st.position = pos
-			add_child(st)
+			wheel_parent.add_child(st)
 			steers.append(st)
 			wheels.append(_mi(mesh, st))
 		else:
-			wheels.append(_mi(mesh, self, Transform3D(Basis.IDENTITY, pos)))
+			wheels.append(_mi(mesh, wheel_parent, Transform3D(Basis.IDENTITY, pos)))
 			var p := Node3D.new()
 			p.position = pos + Vector3(0, -_wr[i] + 0.03, 0.12)
 			add_child(p)
 			rear_wheel_points.append(p)
 	wheel_fl = wheels[0]
-	wheel_fr = wheels[1]
-	wheel_rl = wheels[2]
-	wheel_rr = wheels[3]
+	wheel_fr = null if _bike else wheels[1]
+	wheel_rl = wheels[1 if _bike else 2]
+	wheel_rr = null if _bike else wheels[3]
 	steer_fl = steers[0]
-	steer_fr = steers[1]
+	steer_fr = null if _bike else steers[1]
 
 
 ## Seat, steering wheel and wheel layout per chassis (kept from the procedural karts).
@@ -1459,6 +1480,8 @@ func build(c: Dictionary) -> void:
 	var accent: Color = c["accent"]
 	var weight: String = c.get("chassis", c.get("weight", "medium"))
 	_d = design(c.get("name", ""))
+	if c.has("rim"):
+		_d.rim = c.rim
 	var second: Color = _d["second"]
 	var rim_col: Color = _d["rim_col"]
 	m_paint = lacquer(kart_col, 0.28)
@@ -1481,11 +1504,11 @@ func build(c: Dictionary) -> void:
 	m_mouth = L(Color(0.22, 0.06, 0.1), 0.6)
 	m_spark = LE(Color.WHITE, 1.6)
 
-	_make_kmat(kart_col, accent, second, rim_col, _d.get("frame", kart_col.darkened(0.3)))
+	set_livery(c)
 
 	body_root = Node3D.new()
 	add_child(body_root)
-	if _kart_glb_ready(weight):
+	if weight not in ["light", "medium", "heavy"] or _kart_glb_ready(weight):
 		_build_kart_glb(weight)
 	else:
 		var b := Batch.new()
@@ -1527,7 +1550,7 @@ func _add_anchors() -> void:
 	wheel_anchor = Marker3D.new()
 	wheel_anchor.name = "SteeringWheelAnchor"
 	wheel_anchor.position = _sw_pos
-	wheel_anchor.rotation = Vector3(SW_TILT, 0, 0)
+	wheel_anchor.rotation = Vector3.ZERO if _bike else Vector3(SW_TILT, 0, 0)
 	body_root.add_child(wheel_anchor)
 	grip_l = Marker3D.new()
 	grip_l.name = "HandGrip_L"
@@ -2933,6 +2956,8 @@ func animate(dt: float, speed: float, steer: float, wheel_radius := 0.33) -> voi
 	var wheels := [wheel_fl, wheel_fr, wheel_rl, wheel_rr]
 	for i in 4:
 		var w: Node3D = wheels[i]
+		if not w:
+			continue
 		w.rotation.x = -wheel_spin * wheel_radius / _wr[i]
 	if dt > 0.0:
 		_watch_kart(dt)
@@ -2940,8 +2965,10 @@ func animate(dt: float, speed: float, steer: float, wheel_radius := 0.33) -> voi
 	var s := lerpf(-steer * 0.45, _drift_side * 0.26 - steer * 0.16, _drift)
 	var k_fast := 1.0 - exp(-12.0 * dt)
 	steer_fl.rotation.y = lerp_angle(steer_fl.rotation.y, s, k_fast)
-	steer_fr.rotation.y = steer_fl.rotation.y
-	steering_wheel.rotation.y = lerp_angle(steering_wheel.rotation.y, -steer * 0.95 + _drift_side * _drift * 0.12, k_fast)
+	if steer_fr:
+		steer_fr.rotation.y = steer_fl.rotation.y
+	var wheel_turn := s if _bike else -steer * 0.95 + _drift_side * _drift * 0.12
+	steering_wheel.rotation.y = lerp_angle(steering_wheel.rotation.y, wheel_turn, k_fast)
 	if dt <= 0.0:
 		_rig_showroom(dt, speed, steer)
 		return
@@ -2950,6 +2977,9 @@ func animate(dt: float, speed: float, steer: float, wheel_radius := 0.33) -> voi
 	var sf := clampf(absf(speed) / 20.0, 0.0, 1.0)
 	# the body follows the wheels a beat later and leans harder into drifts
 	var k_slow := 1.0 - exp(-float(st.get("rate", 5.0)) * dt)
+	if _bike:
+		# Bank around the contact patch, leaving the collision body road-aligned.
+		body_root.rotation.z = lerpf(body_root.rotation.z, -steer * sf * 0.32, k_fast)
 	var lean_to := steer * (0.45 + 0.55 * sf) + _drift_side * _drift * 0.55
 	_lean = lerpf(_lean, clampf(lean_to, -1.3, 1.3), k_slow)
 	# springy bits react to steering and acceleration
