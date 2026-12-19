@@ -127,9 +127,14 @@ lookup; it is `null` on the classic four, which is why they are untouched.
 
 ## 7. Racers and fields
 
-- `Game.CHARACTERS` = `BASE_RACERS` (the eight) + Astra's four guests read straight
-  from `scripts/drivers/marquee.gd` `GUESTS` (Pip, Mochi, Rook, Sol). Driver models
-  load from `assets/drivers/<name in lower case>/driver.tscn`.
+- Saved driver IDs 0–7 belong to the original eight. IDs 8–11 are Pip, Mochi,
+  Rook and Sol. Their animated rigs load from `assets/drivers/<driver_key>/driver.tscn`.
+- The owner requested the 16 drivers from the All Stars screenshot for this release.
+  IDs 12–27 come from `scripts/drivers/all_stars.gd` and use the seated models
+  in `assets/models/racers/`. The picker shows these first, then the four guests
+  and the original eight. Keep saved IDs independent of the display order.
+- Portraits in `assets/ui/roster/` use the lower-case driver key with underscores.
+  The menu renders a fallback for a driver with no portrait.
 - A race is still 8 karts: the player plus `Game.race_rivals()`, 7 drawn at random.
   A Grand Prix keeps one field for the whole cup (`Game.cup_field`); standings and
   points only count that field.
@@ -140,7 +145,7 @@ Astra built the Starway course (`scripts/tracks/starway/`, track 28) and asked f
 both modes. Track 29 is the same world as Free Drive (`Game.FREE_DRIVE_TRACK`).
 
 - **Elimination rally** (Single Race on track 28, `Game.is_rally()`): 24 karts,
-  every racer twice (the second copy runs another kart body), six staggered rows.
+  the player and 23 distinct opponents drawn from the roster in six staggered rows.
   One lap. At one third of the lap the first 16 through survive; at two thirds the
   first 8. Everyone else retires with a place by how far round they got
   (`race.gd::_rally_cut`, `_retire`). If the player is out, the camera keeps
@@ -193,6 +198,7 @@ Run from the project folder (`godot` = Godot 4.7.2):
 | Handling regressions | `godot --headless --path . res://tools/handling_check.tscn` |
 | Classic tracks unchanged (compare hashes) | `godot --headless --path . res://tools/drive_replay_check.tscn` |
 | Every course drivable by AI | `godot --headless --path . res://tools/track_check.tscn -- --laps=1` |
+| All 28 selections, portraits and race grids | `godot --headless --path . -s tools/drivers/garage_check.gd` |
 | Astra's driver fit | `godot --headless --path . -s tools/drivers/fit_check.gd` |
 | A full race | `godot --headless --path . -- --autotest --track=N --mode=single [--char=N] [--bots=N]` |
 | Frame timing | `xvfb-run -a godot --path . --resolution 1280x720 -s tools/perf_probe.gd -- --track=N --race-only` |

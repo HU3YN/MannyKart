@@ -783,6 +783,9 @@ func show_results(rows: Array, player_place: int, new_record: bool) -> void:
 				else:
 					MenuUI.text(c, pc + Vector2(-pr, pr * 0.42), nm.substr(0, 1), int(pr * 1.15), MenuUI.DEEP, HORIZONTAL_ALIGNMENT_CENTER, pr * 2.0, "place")
 				var fs := int(minf(36.0, rh * 0.58))
+				var available := 268.0 if is_p else 340.0
+				while fs > 16 and MenuUI.text_width(nm, fs, "strong") > available:
+					fs -= 1
 				var base_y := cy + fs * 0.36
 				MenuUI.text(c, Vector2(166, base_y), nm, fs, ink, HORIZONTAL_ALIGNMENT_LEFT, -1, "strong")
 				if is_p:
