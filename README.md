@@ -1,12 +1,18 @@
 # Starlight Circuit
 
-Race through 31 courses or hunt for stars in Starway Free Drive. Starlight Circuit is an original arcade kart racer for Windows and macOS, built with Godot 4.7. Choose from 28 drivers, three kart bodies and a range of paint jobs.
+Race through 31 courses or hunt for stars in Starway Free Drive. Starlight Circuit is an original arcade kart racer for Windows and macOS, built with Godot 4.7. Pair any of the 28 drivers with one of 15 vehicles.
 
 ## Choose your racer
 
 The first 16 slots feature the All Stars. Manny, Lou, Princess, Duchess, Porto, Skids and Baron fill the first row. Banana, Shelby, Boo, Axle, Hush, Pippa and Otto follow. Vince and Stella start the third row. Pip, Mochi, Rook, Sol and the original eight complete the grid.
 
-Select a driver to see their full name, signature kart and stats. Keep their default body and paint to use the matching kart, or customize both on the next screen. Your existing driver selection carries over.
+Select a driver to see their full name, signature kart and stats. Changing drivers starts you off with the new driver's signature setup.
+
+## Build your ride
+
+In the garage, compare the three original karts with the Pocket Pop microcar, Mistral roadster, Comet GP, Nightfall supercar, Stingray speedster, Switchback rally car, Sandstorm desert racer, Big Stomp monster truck and Long Haul semi. Try the Vortex sport bike, Wildcat dirt bike or Outlaw chopper to lean through corners. The colours under each vehicle name show its handling class. Drag over the preview, press Q or E, or use the right stick to rotate it.
+
+Select a vehicle to open the paint shop. Click one of the eight paint sets, press R or tap the left face button on a controller to cycle through them. Adjust body, trim and rim colours separately. Each row has 24 colours and a star that restores the signature colour. Choose a gloss, satin, metallic or pearl finish and a wheel design. Click a swatch or use left and right to change a choice. Press Enter or A to advance through the rows. Select **Choose course** to save your setup. Esc or B returns to the garage.
 
 ## Pick a destination
 

@@ -312,7 +312,7 @@ func _goto(name: String, dir := 1, instant := false) -> void:
 		Game.play_music("music_menu", -6.0, 1.2)
 	call("_screen_" + name)
 	for i in items.size():
-		(items[i] as MenuUI.Card).intro(0.08 + (i / cols if name == "racer" else i) * 0.045)
+		(items[i] as MenuUI.Card).intro(0.08 + (i / cols if name in ["racer", "kart"] else i) * 0.045)
 	if not items.is_empty():
 		cursor = MenuUI.Cursor.new()
 		cursor.arrow = cols == 1
@@ -446,6 +446,14 @@ func _back() -> void:
 
 
 func _input(e: InputEvent) -> void:
+	if screen in ["kart", "paint"] and e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT:
+		if Rect2(1060, 165, 860, 570).has_point(e.position - frame.position):
+			stage.spin += e.relative.x * 0.009
+	if screen == "paint" and _lock <= 0.0 and not Game.is_transitioning():
+		var cycle: bool = e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_R
+		if cycle or (e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_X):
+			_anim.cycle_set.call()
+			get_viewport().set_input_as_handled()
 	# right-click anywhere goes back (cards would otherwise swallow the click)
 	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_RIGHT and not Game.is_transitioning() and not _booting:
 		_back()
@@ -493,6 +501,14 @@ func _process(dt: float) -> void:
 	t += dt
 	_screen_t += dt
 	_poll_input(dt)
+	if screen in ["kart", "paint"] and not Game.is_transitioning():
+		var turn := float(Input.is_physical_key_pressed(KEY_E)) - float(Input.is_physical_key_pressed(KEY_Q))
+		for device in Input.get_connected_joypads():
+			var axis := Input.get_joy_axis(device, JOY_AXIS_RIGHT_X)
+			if absf(axis) > 0.2:
+				turn = axis
+				break
+		stage.spin += turn * dt * 2.4
 	var vs := get_viewport().get_visible_rect().size
 	var fp := ((vs - Vector2(W, H)) * 0.5).round()
 	if frame.position != fp:
@@ -924,132 +940,220 @@ func _screen_racer() -> void:
 	on_accept = func(slot: int, _p: Vector2) -> void:
 		var i: int = order[slot]
 		if i != Game.player_character:
-			Game.kart_chassis = ""
-			Game.kart_paint = -1
+			Game.reset_vehicle()
 		Game.player_character = i
 		Game.save_settings()
 		Game.play_sfx("rev", -8.0)
 		_goto("kart")
 
 
-# ------------------------------------------------------------------ kart select
+# ------------------------------------------------------------------ garage
 
-func _chassis_index() -> int:
-	var ch := Game.kart_chassis if Game.kart_chassis != "" else str(Game.CHARACTERS[Game.player_character].get("weight", "medium"))
-	for i in Game.CHASSIS.size():
-		if Game.CHASSIS[i]["id"] == ch:
-			return i
-	return 1
+# Display colours in hue order while keeping saved paint IDs stable.
+const SWATCHES := [-1, 10, 0, 11, 1, 12, 2, 13, 3, 14, 15, 4, 16, 17, 18, 5, 19, 6, 20, 7, 21, 8, 22, 9, 23]
+const SHOP_ROWS := ["Body", "Trim", "Rim colour", "Finish", "Wheel design"]
 
 
-func _kart_changed(bars: MenuUI.Bars) -> void:
+func _showroom(title: String) -> Callable:
 	var cd := Game.player_cdata()
-	stage.show_racer(cd)
-	var col := MenuUI.racer_color(cd)
-	stage.set_ring_color(col)
-	backdrop.set_accent(col, 1.0)
-	bars.set_values(Game.stat_bars(cd), col)
+	stage.set_view("garage")
+	stage.spin_mode = "inspect"
+	_ground("side", MenuUI.racer_color(cd), 1.0)
+	_header(str(cd.name) + "   /   Garage", title, MenuUI.GOLD)
+	var panel := _add_card(Vector2(1090, 735), Vector2(718, 230), "panel", Callable(), false)
+	var model := MenuUI.add_label(panel, "", 42, Vector2(30, 10), Vector2(650, 60), MenuUI.PAPER, HORIZONTAL_ALIGNMENT_LEFT, "display", true)
+	var category := MenuUI.add_label(panel, "", 18, Vector2(300, 15), Vector2(386, 52), MenuUI.GOLD, HORIZONTAL_ALIGNMENT_RIGHT, "caps")
+	var bars := MenuUI.Bars.new()
+	bars.size = Vector2(656, 139)
+	bars.position = Vector2(30, 75)
+	panel.add_child(bars)
+	return func() -> void:
+		var data := Game.player_cdata()
+		var ride: Dictionary = Game.CHASSIS[Game.Fleet.index(data.chassis)]
+		model.text = ride.name
+		category.text = ("%s   /   %s" % [ride.type, ride.weight]).to_upper()
+		stage.show_racer(data, screen == "kart")
+		var col := MenuUI.racer_color(data)
+		backdrop.set_accent(col, 1.0)
+		bars.set_values(Game.stat_bars(data), col)
 
 
 func _screen_kart() -> void:
-	stage.set_view("side")
-	stage.show_racer(Game.player_cdata())
-	_ground("side", MenuUI.racer_color(Game.player_cdata()), 1.0)
-	var own: Dictionary = Game.CHARACTERS[Game.player_character]
-	_header(str(own.get("name", "")) + "'s ride", "Build your kart", MenuUI.ORANGE)
-	_help([["arrows", "Change"], ["Enter", "Next"], ["Esc", "Back"]])
-	var bars := MenuUI.Bars.new()
-	var pw := 864.0
-	# body row
-	var _draw5 := func(ci: CanvasItem, r: Rect2) -> void:
-		var card := ci as MenuUI.Card
-		var cur_i := _chassis_index()
-		var paint: Color = Game.player_cdata()["kart"]
-		for k in 3:
-			var rr := Rect2(28 + k * 272, 62, 256, 146)
-			var on := k == cur_i
-			if on:
-				ci.draw_style_box(MenuUI.box(Color(1, 1, 1, 0.1 + 0.08 * card.sel_t), 12, Color(MenuUI.GOLD, 0.5 + 0.5 * card.sel_t), 3, Color(MenuUI.GOLD, 0.25 * card.sel_t), 10), rr)
-			else:
-				ci.draw_style_box(MenuUI.box(Color(0, 0, 0.05, 0.3), 12, Color(1, 1, 1, 0.12), 1), rr)
-			MenuUI.chassis_icon(ci, Game.CHASSIS[k]["id"], rr.position + Vector2(128, 62), 60.0 if on else 50.0, paint if on else paint.darkened(0.5))
-			MenuUI.text(ci, rr.position + Vector2(0, 132), Game.CHASSIS[k]["name"], 21, MenuUI.PAPER if on else MenuUI.MUTED, HORIZONTAL_ALIGNMENT_CENTER, rr.size.x, "name")
-			if Game.CHASSIS[k]["id"] == own.get("weight", ""):
-				MenuUI.star(ci, rr.position + Vector2(22, 22), 9.0, MenuUI.GOLD)
-				MenuUI.text(ci, rr.position + Vector2(36, 28), "STOCK", 13, MenuUI.GOLD, HORIZONTAL_ALIGNMENT_LEFT, -1, "caps")
-		var a := 0.35 + 0.65 * card.sel_t
-		MenuUI.chevron(ci, Vector2(r.size.x - 84, 34), 8.0, -1.0, Color(MenuUI.PAPER, a), 4.0)
-		MenuUI.chevron(ci, Vector2(r.size.x - 50, 34), 8.0, 1.0, Color(MenuUI.PAPER, a), 4.0)
-	var body_card := _add_card(Vector2(LEFT, 236), Vector2(pw, 228), "panel", _draw5, true, MenuUI.ORANGE)
-	body_card.pop = 1.025
-	MenuUI.add_label(body_card, "Body", 28, Vector2(30, 8), Vector2(300, 46), MenuUI.PAPER, HORIZONTAL_ALIGNMENT_LEFT, "display", true)
-	# paint row
-	var _draw6 := func(ci: CanvasItem, r: Rect2) -> void:
-		var card := ci as MenuUI.Card
-		var cur_p := Game.kart_paint + 1
-		for k in Game.PAINTS.size() + 1:
-			var col: Color = own.get("kart", MenuUI.PAPER) if k == 0 else Game.PAINTS[k - 1]
-			var p := Vector2(60 + k * 72, 98)
-			var on := k == cur_p
-			if on:
-				ci.draw_circle(p, 31.0, Color(MenuUI.GOLD, 0.25 * card.sel_t))
-				ci.draw_arc(p, 28.0, 0.0, TAU, 48, Color(MenuUI.GOLD, 0.55 + 0.45 * card.sel_t), 3.0, true)
-			ci.draw_circle(p + Vector2(0, 3), 22.0 if on else 18.0, Color(MenuUI.DEEP, 0.6))
-			ci.draw_circle(p, 22.0 if on else 18.0, col)
-			ci.draw_arc(p, (22.0 if on else 18.0) - 3.0, PI * 1.1, PI * 1.85, 12, Color(1, 1, 1, 0.5), 2.5, true)
-			if k == 0:
-				MenuUI.star(ci, p, 8.0, MenuUI.INK if col.get_luminance() > 0.55 else MenuUI.PAPER)
-		var a := 0.35 + 0.65 * card.sel_t
-		MenuUI.chevron(ci, Vector2(r.size.x - 84, 32), 8.0, -1.0, Color(MenuUI.PAPER, a), 4.0)
-		MenuUI.chevron(ci, Vector2(r.size.x - 50, 32), 8.0, 1.0, Color(MenuUI.PAPER, a), 4.0)
-	var paint_card := _add_card(Vector2(LEFT, 482), Vector2(pw, 150), "panel", _draw6, true, MenuUI.MAGENTA)
-	paint_card.pop = 1.025
-	MenuUI.add_label(paint_card, "Paint", 28, Vector2(30, 6), Vector2(300, 46), MenuUI.PAPER, HORIZONTAL_ALIGNMENT_LEFT, "display", true)
-	var paint_name := MenuUI.add_label(paint_card, "", 20, Vector2(300, 10), Vector2(440, 40), MenuUI.PAPER2, HORIZONTAL_ALIGNMENT_RIGHT, "strong", true)
-	# ready
-	var _draw7 := func(ci: CanvasItem, r: Rect2) -> void:
-		MenuUI.icon(ci, "race", Vector2(r.size.x * 0.5 - 150, r.size.y * 0.5), 18.0, MenuUI.DEEP)
-		MenuUI.chevron(ci, Vector2(r.size.x * 0.5 + 150, r.size.y * 0.5), 9.0, 1.0, MenuUI.DEEP, 4.0)
-	var go := _add_card(Vector2(LEFT, 650), Vector2(pw, 84), "primary", _draw7, true, MenuUI.GOLD)
-	go.pop = 1.04
-	MenuUI.add_label(go, "Start the cup" if Game.mode == "gp" else "Ready!", 34, Vector2.ZERO, go.size, MenuUI.DEEP, HORIZONTAL_ALIGNMENT_CENTER, "display")
-	var stats := _add_card(Vector2(LEFT, 760), Vector2(pw, 214), "panel", Callable(), false)
-	bars.position = Vector2(34, 22)
-	bars.size = Vector2(pw - 68, 170)
-	stats.add_child(bars)
-	var refresh := func() -> void:
-		paint_name.text = (str(own.name).get_slice(" ", 0) + "'s colour") if Game.kart_paint < 0 else Game.PAINT_NAMES[Game.kart_paint]
-		_kart_changed(bars)
-		body_card.queue_redraw()
-		paint_card.queue_redraw()
-	refresh.call()
-	on_side = func(d: int) -> void:
-		if sel == 0:
-			Game.kart_chassis = Game.CHASSIS[wrapi(_chassis_index() + d, 0, 3)]["id"]
-		elif sel == 1:
-			Game.kart_paint = wrapi(Game.kart_paint + 1 + d, 0, Game.PAINTS.size() + 1) - 1
-		else:
-			return
-		Game.play_sfx("ui_toggle", -5.0, 1.0 + 0.04 * d)
-		(items[sel] as MenuUI.Card).punch(0.03)
+	var refresh := _showroom("Choose your ride")
+	stage.spin = PI - 1.02
+	_help([["arrows", "Browse"], ["Q / E", "Rotate"], ["Enter", "Paint shop"], ["Esc", "Back"]])
+	cols = 5
+	sel = Game.Fleet.index(Game.player_cdata().chassis)
+	for i in Game.CHASSIS.size():
+		var ride: Dictionary = Game.CHASSIS[i]
+		var photo: Texture2D = load("res://assets/ui/vehicles/%s.webp" % ride.id)
+		var tint: Color = {"light":MenuUI.TEAL, "medium":MenuUI.CYAN, "heavy":MenuUI.ORANGE}[ride.weight]
+		var draw := func(ci: CanvasItem, r: Rect2) -> void:
+			var w := r.size.x
+			MenuUI.pill(ci, Rect2(18, 113, w - 36, 7), Color(MenuUI.BLACK, 0.42), Color.TRANSPARENT)
+			ci.draw_texture_rect(photo, Rect2(3, 12, w - 6, 102), false)
+			MenuUI.text(ci, Vector2(0, 152), ride.name, 23, MenuUI.PAPER, HORIZONTAL_ALIGNMENT_CENTER, w, "name")
+			MenuUI.text(ci, Vector2(0, 179), str(ride.type).to_upper(), 14, tint, HORIZONTAL_ALIGNMENT_CENTER, w, "caps")
+		var card := _add_card(Vector2(LEFT + (i % cols) * 190, 230 + (i / cols) * 215), Vector2(174, 197), "panel", draw)
+		card.plate.param("flood", 0.19)
+		card.pop = 1.035
+	var hint := func(ci: CanvasItem, r: Rect2) -> void:
+		MenuUI.text(ci, Vector2(28, 52), "WEIGHT", 17, MenuUI.PAPER2, HORIZONTAL_ALIGNMENT_LEFT, -1, "caps")
+		for i in 3:
+			var x := 160.0 + i * 148
+			ci.draw_circle(Vector2(x, 45), 8, [MenuUI.TEAL, MenuUI.CYAN, MenuUI.ORANGE][i])
+			MenuUI.text(ci, Vector2(x + 17, 53), ["Light", "Medium", "Heavy"][i], 22, MenuUI.PAPER, HORIZONTAL_ALIGNMENT_LEFT, -1, "strong")
+		MenuUI.text(ci, Vector2(0, 53), "Drag to rotate", 21, MenuUI.PAPER2, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 28)
+	_add_card(Vector2(LEFT, 878), Vector2(934, 87), "ghost", hint, false)
+	on_move = func(i: int) -> void:
+		Game.kart_chassis = Game.CHASSIS[i].id
 		refresh.call()
 	on_back = func() -> void:
 		Game.save_settings()
 		_goto("racer", -1)
-	on_accept = func(i: int, p: Vector2) -> void:
-		if i == 0 and p.x >= 0.0:
-			var k := clampi(int((p.x - 28.0) / 272.0), 0, 2)
-			Game.kart_chassis = Game.CHASSIS[k]["id"]
-			refresh.call()
-		elif i == 1 and p.x >= 0.0:
-			Game.kart_paint = clampi(int(round((p.x - 60.0) / 72.0)), 0, Game.PAINTS.size()) - 1
-			refresh.call()
-		elif i < 2:
-			_select(i + 1)
+	on_accept = func(_i: int, _p: Vector2) -> void:
+		_goto("paint")
+
+
+func _shop_index(row: int) -> int:
+	match row:
+		0: return SWATCHES.find(Game.kart_paint)
+		1: return SWATCHES.find(Game.kart_trim)
+		2: return SWATCHES.find(Game.kart_rim_color)
+		3: return Game.kart_finish
+	return Game.kart_rim
+
+
+func _shop_options(row: int) -> Array:
+	if row < 3:
+		return SWATCHES
+	return Game.Fleet.FINISHES if row == 3 else Game.Fleet.RIM_NAMES
+
+
+func _draw_shop_row(ci: CanvasItem, r: Rect2, row: int, stock: Array) -> void:
+	var index := _shop_index(row)
+	var options := _shop_options(row)
+	var step := (r.size.x - 34.0) / options.size()
+	MenuUI.text(ci, Vector2(26, 42), SHOP_ROWS[row], 29, MenuUI.PAPER, HORIZONTAL_ALIGNMENT_LEFT, -1, "name")
+	if row < 3:
+		var label: String = "Signature" if index == 0 else Game.PAINT_NAMES[SWATCHES[index]]
+		MenuUI.text(ci, Vector2(0, 41), label, 22, MenuUI.GOLD, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 26, "strong")
+	for j in options.size():
+		var x := 17.0 + step * (j + 0.5)
+		var active := j == index
+		if row < 3:
+			var col: Color = stock[row] if j == 0 else Game.PAINTS[SWATCHES[j]]
+			var p := Vector2(x, 84)
+			ci.draw_circle(p, 15, MenuUI.MUTED, true, -1, true)
+			ci.draw_circle(p, 14, col, true, -1, true)
+			if active:
+				ci.draw_circle(p, 17, MenuUI.PAPER, false, 3.0, true)
+			if j == 0:
+				MenuUI.star(ci, p, 10, MenuUI.INK if col.get_luminance() > 0.45 else MenuUI.PAPER)
 		else:
+			var rect := Rect2(x - step * 0.5 + 4, 59, step - 8, 46)
+			MenuUI.panel(ci, rect, MenuUI.GOLD if active else MenuUI.INK, MenuUI.HAIR, 10)
+			MenuUI.text(ci, Vector2(rect.position.x, 90), options[j], 22 if row == 3 else 20, MenuUI.INK if active else MenuUI.PAPER, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, "strong")
+
+
+# IDs index the saved palette, in body / trim / rim order.
+const PAINT_SETS := [
+	["Signature", -1, -1, -1], ["Afterburn", 0, 23, 2], ["Tidal", 4, 8, 19],
+	["Sundae", 7, 13, 20], ["Eclipse", 23, 6, 17], ["Daybreak", 2, 19, 8],
+	["Icecap", 18, 11, 2], ["Orchard", 15, 13, 22],
+]
+
+
+func _paint_set_index() -> int:
+	for i in PAINT_SETS.size():
+		var scheme: Array = PAINT_SETS[i]
+		if scheme[1] == Game.kart_paint and scheme[2] == Game.kart_trim and scheme[3] == Game.kart_rim_color:
+			return i
+	return -1
+
+
+func _paint_sets(stock: Array, refresh: Callable) -> MenuUI.Card:
+	var draw := func(ci: CanvasItem, _rect: Rect2) -> void:
+		var current := _paint_set_index()
+		var label: String = PAINT_SETS[current][0] if current >= 0 else "Custom"
+		MenuUI.text(ci, Vector2(23, 35), "PAINT SET", 15, MenuUI.GOLD, HORIZONTAL_ALIGNMENT_LEFT, -1, "caps")
+		MenuUI.text(ci, Vector2(23, 69), label, 25, MenuUI.PAPER, HORIZONTAL_ALIGNMENT_LEFT, -1, "name")
+		for j in PAINT_SETS.size():
+			var center := Vector2(210 + j * 65, 49)
+			var edge := MenuUI.GOLD if j == current else MenuUI.MUTED
+			ci.draw_circle(center, 26, edge, false, 3.0 if j == current else 1.0, true)
+			ci.draw_circle(center, 24, MenuUI.INK, true, -1, true)
+			for k in 3:
+				var col: Color = stock[k] if j == 0 else Game.PAINTS[PAINT_SETS[j][k + 1]]
+				ci.draw_arc(center, 12, TAU * k / 3 - PI * 0.5, TAU * (k + 1) / 3 - PI * 0.5, 20, col, 21, true)
+			if j == 0:
+				MenuUI.star(ci, center, 12, MenuUI.PAPER)
+	var strip := _add_card(Vector2(1090, 64), Vector2(718, 98), "panel", draw, false)
+	strip.mouse_filter = Control.MOUSE_FILTER_STOP
+	strip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	var apply_set := func(i: int) -> void:
+		var scheme: Array = PAINT_SETS[i]
+		Game.kart_paint = scheme[1]
+		Game.kart_trim = scheme[2]
+		Game.kart_rim_color = scheme[3]
+		for row in 3:
+			items[row].queue_redraw()
+		strip.queue_redraw()
+		refresh.call()
+		Game.play_sfx("ui_toggle", -5.0)
+	_anim["cycle_set"] = func() -> void:
+		apply_set.call((_paint_set_index() + 1) % PAINT_SETS.size())
+	strip.clicked.connect(func(p: Vector2) -> void:
+		if screen == "paint" and _lock <= 0.0 and not Game.is_transitioning():
+			if p.x < 178:
+				_anim.cycle_set.call()
+			else:
+				apply_set.call(clampi(int((p.x - 178) / 65), 0, PAINT_SETS.size() - 1)))
+	return strip
+
+
+func _screen_paint() -> void:
+	var refresh := _showroom("Paint shop")
+	_help([["arrows", "Customize"], ["R", "Paint set"], ["Q / E", "Rotate"], ["Enter", "Next"], ["Esc", "Garage"]])
+	var own: Dictionary = Game.CHARACTERS[Game.player_character]
+	var design := KartModel.design(own.name)
+	var stock := [own.kart, design.second, design.rim_col]
+	var strip := _paint_sets(stock, refresh)
+	for row in SHOP_ROWS.size():
+		var card := _add_card(Vector2(LEFT, 226 + row * 133), Vector2(934, 118), "panel", _draw_shop_row.bind(row, stock))
+		card.plate.param("flood", 0.08)
+		card.pop = 1.012
+	var confirm := func(ci: CanvasItem, r: Rect2) -> void:
+		MenuUI.text(ci, Vector2(0, 51), "Choose course   ›", 32, MenuUI.INK, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, "display")
+	_add_card(Vector2(LEFT, 893), Vector2(934, 72), "primary", confirm).pop = 1.012
+	refresh.call()
+	var choose := func(row: int, index: int) -> void:
+		match row:
+			0: Game.kart_paint = SWATCHES[index]
+			1: Game.kart_trim = SWATCHES[index]
+			2: Game.kart_rim_color = SWATCHES[index]
+			3: Game.kart_finish = index
+			4: Game.kart_rim = index
+		items[row].queue_redraw()
+		strip.queue_redraw()
+		refresh.call()
+	on_side = func(d: int) -> void:
+		if sel < SHOP_ROWS.size():
+			choose.call(sel, wrapi(_shop_index(sel) + d, 0, _shop_options(sel).size()))
+			Game.play_sfx("ui_toggle", -5.0, 1.0 + 0.04 * d)
+	on_back = func() -> void:
+		Game.save_settings()
+		_goto("kart", -1)
+	on_accept = func(row: int, p: Vector2) -> void:
+		if row == SHOP_ROWS.size():
 			Game.save_settings()
 			Game.play_sfx("rev", -6.0, 1.1)
 			_goto("track")
+		elif p.x < 0:
+			_select(row + 1)
+		elif p.y >= 54:
+			var n := _shop_options(row).size()
+			choose.call(row, clampi(int((p.x - 17) * n / (items[row].size.x - 34)), 0, n - 1))
 
 
 # ------------------------------------------------------------------ track select
@@ -1168,7 +1272,7 @@ func _screen_track() -> void:
 		Game.track_index = nids[row * next_cols + (0 if d > 0 else next_cols - 1)]
 		Game.play_sfx("menu_move", -8.0)
 		_goto("track", signi(d))
-	on_back = func() -> void: _goto("kart", -1)
+	on_back = func() -> void: _goto("paint", -1)
 	on_accept = func(slot: int, _p: Vector2) -> void:
 		Game.save_settings()
 		if gp:
@@ -1537,7 +1641,7 @@ func _fake_cup_race(finish: Array) -> void:
 
 func _snap_and_settle(secs: float) -> void:
 	await get_tree().process_frame
-	var v: Dictionary = {"title": "title", "main": "side", "options": "side", "class": "sky", "racer": "side", "kart": "side", "track": "sky", "standings": "sky", "podium": "podium"}
+	var v: Dictionary = {"title": "title", "main": "side", "options": "side", "class": "sky", "racer": "side", "kart": "garage", "paint": "garage", "track": "sky", "standings": "sky", "podium": "podium"}
 	stage.set_view(v.get(screen, "side"), true)
 	# both clocks: on a slow software renderer the engine caps each frame's step, so
 	# game time (what the tweens run on) can lag far behind the wall clock

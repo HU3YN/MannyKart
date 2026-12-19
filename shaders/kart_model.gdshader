@@ -23,6 +23,7 @@ shader_type spatial;
 // fades out by screen footprint, so far surfaces stay calm and never shimmer.
 
 uniform vec4 slot_cols[8];
+uniform int paint_finish = 0;
 // colour richness (applied in linear light, greys and whites unchanged)
 uniform float saturation : hint_range(0.0, 2.0) = 1.16;
 uniform float slot_saturation : hint_range(0.0, 2.0) = 1.38;
@@ -236,6 +237,18 @@ void fragment() {
 	if (k == K_PAINT) {
 		rough_env = 0.46;
 		spec_env = mix(0.1, paint_sky, up);
+		if (si > 0 && paint_finish == 1) {
+			rough_env = 0.78;
+			spec_env *= 0.33;
+		} else if (si > 0 && paint_finish == 2) {
+			rough_env = 0.25;
+			METALLIC = 0.58;
+			spec_env = 0.62;
+		} else if (si > 0 && paint_finish == 3) {
+			float edge = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0);
+			ALBEDO = mix(lin, vec3(0.38, 0.7, 1.0), edge * 0.64);
+			rough_env = 0.3;
+		}
 	} else if (k == K_PLASTIC || k == K_GEN) {
 		rough_env = max(v_m.x + 0.1, 0.56);
 		spec_env = mix(0.12, 0.28, up);
@@ -341,6 +354,8 @@ void light() {
 			r = clamp(r, 0.26, 0.45);
 			f0s = 0.05;
 			gain = paint_gloss;
+			if (v_slot > 0.5 && paint_finish == 1) { r = 0.68; gain *= 0.4; }
+			if (v_slot > 0.5 && paint_finish >= 2) { r = 0.23; gain *= 1.24; }
 		} else if (k == K_PLASTIC || k == K_GEN) {
 			r = max(r, 0.42);
 			f0s = 0.035;

@@ -1,0 +1,343 @@
+extends RefCounted
+## Road axes match KartModel. Build each shell once, then recolour at the shader.
+## The cockpit and grip spacing are shared with the seated GLB drivers.
+const K = preload("res://scripts/kart_model.gd")
+static var cache := {}
+var batch := K.Batch.new()
+var body := {"plate": [], "exhaust": []}
+var paint := K.L(Color.WHITE, .32, 2., 0., .06, 0., K.K_PAINT)
+var shade := K.L(Color.WHITE, .32, 4., 0., .06, 0., K.K_PAINT)
+var trim := K.L(Color.WHITE, .32, 6., 0., .06, 0., K.K_PAINT)
+var alloy := K.metal(Color("d6e1ee"), .24)
+var gold := K.metal(Color("ffc365"), .23)
+var dark := K.plastic(Color("202438"))
+var black := K.plastic(Color("0c1020"))
+var leather := K.fabric(Color("343044"))
+var glass := K.L(Color("163658"), .17, .3, .68)
+var beam := K.LE(Color("e0f9ff"), 1.5)
+var tail := K.LE(Color("ff2440"), 1.25)
+var amber := K.LE(Color("ffae2e"), .94)
+
+func build(id: String) -> Dictionary:
+	if cache.has(id):
+		return cache[id]
+	body.bike = id in ["sport", "cruise", "cross"]
+	match id:
+		"pip":
+			_layout(.44, .55, .68, .64, .235, .26, .24, "rib")
+			_micro()
+		"mistral":
+			_layout(.53, .665, 1.02, .87, .322, .365, .24, "rib")
+			_roadster()
+		"comet", "jet", "arrow":
+			_speed(id)
+		"dune", "rally":
+			_rally(id == "dune")
+		"rig", "titan":
+			_truck(id == "rig")
+		"sport", "cruise", "cross":
+			_motorcycle(id)
+	# Lower cushion, contrasting piping and recessed seat back.
+	var y: float = body.seat.y
+	var w := .44 if body.bike else .71
+	_box(0,y-.056,.3,w,.12,.54,leather,.055)
+	if not body.bike:
+		_box(0,y+.14,.585,w,.51,.135,dark,.064,-.13)
+		_box(0,y+.36,.625,w-.04,.12,.14,trim,.054)
+	body.mesh = K._finish_mesh(batch.g)
+	cache[id] = body
+	return body
+
+func _layout(seat: float, axle: float, front: float, rear: float, rf: float, rr: float, width: float, tread: String) -> void:
+	body.seat = Vector3(0,seat,.3)
+	body.tread = tread
+	body.wheels = []
+	for side in [-1,1]:
+		body.wheels.append([Vector3(side*axle,rf,-front),rf,width])
+	for side in [-1,1]:
+		body.wheels.append([Vector3(side*axle,rr,rear),rr,width*1.16])
+	if not body.bike:
+		for j in [0,2]:
+			var pos: Vector3 = body.wheels[j][0]
+			_rod(pos,Vector3(axle,pos.y,pos.z),.053,dark)
+
+func _box(x: float,y: float,z: float,w: float,h: float,l: float,mat: K.Look,r := .032,pitch := 0.,taper := Vector2.ONE) -> void:
+	batch.add(K.rbox(Vector3(w,h,l),r,taper),mat,K.T(Vector3(x,y,z),Vector3(pitch,0,0)))
+
+func _oval(x: float,y: float,z: float,w: float,h: float,l: float,mat: K.Look,pitch := 0.) -> void:
+	batch.add(K.sph(1.,28,14),mat,K.T(Vector3(x,y,z),Vector3(pitch,0,0),Vector3(w,h,l)*.5))
+
+func _rod(a: Vector3,b: Vector3,r: float,mat: K.Look) -> void:
+	batch.add(K.cyl(r,r,a.distance_to(b),16),mat,K.TA((a+b)*.5,b-a))
+
+func _pipe(x: float,y: float,z: float,r: float) -> void:
+	var tip := Vector3(x,y,z)
+	_rod(tip-Vector3.BACK*.38,tip,r,alloy)
+	_rod(tip,tip+Vector3.BACK*.009,r*.78,black)
+	body.exhaust.append(K.T(tip))
+
+func _lamp(x: float,y: float,z: float,r: float,mat: K.Look) -> void:
+	var p := Vector3(x,y,z)
+	_rod(p+Vector3.BACK*.09,p,r,alloy)
+	_oval(x,y,z,r*1.72,r*1.72,r*.72,mat)
+
+func _wing(y: float,z: float,w: float) -> void:
+	for d in [-1,1]:
+		_box(d*.34,y-.2,z,.052,.44,.115,dark,.018,-.29)
+		_box(d*w*.5,y+.015,z,.055,.2,.36,trim,.021,.15)
+	_box(0,y,z,w,.095,.34,paint,.045,.16)
+	_box(0,y+.019,z+.158,w,.048,.047,trim,.02)
+
+func _micro() -> void:
+	# A short city bubble with a wraparound chrome belt and a split windshield.
+	_box(0,.31,0,.92,.32,1.85,shade,.15)
+	_box(0,.39,0,.95,.066,1.91,alloy)
+	_box(0,.495,-.02,.955,.24,1.91,paint,.118)
+	_oval(0,.565,-.59,.92,.35,.82,paint)
+	_oval(0,.61,-.39,.78,.43,.32,glass)
+	_oval(0,.69,-.73,.28,.065,.4,trim,.19)
+	_box(0,.415,-.967,.426,.144,.058,black,.028)
+	_box(0,.264,-.957,.92,.08,.125,alloy)
+	for d in [-1,1]:
+		_lamp(d*.323,.544,-.949,.105,beam)
+		_box(d*.43,.584,.215,.093,.13,.67,trim,.044)
+		_box(d*.315,.49,.933,.17,.13,.066,tail)
+		_oval(d*.55,.665,-.22,.175,.105,.12,trim)
+	_oval(0,.58,.76,.89,.24,.43,paint)
+	_box(0,.595,.932,.39,.052,.053,trim)
+	_pipe(0,.23,1.01,.069)
+
+func _roadster() -> void:
+	# Long ribbed bonnet, exposed lamps, leather cockpit and polished running boards.
+	_box(0,.33,.06,.9,.18,2.42,dark,.08)
+	_box(0,.5,-.06,.94,.31,2.4,paint,.15,0,Vector2(.7,1))
+	_box(0,.64,-.81,.77,.45,1.11,paint,.19,0,Vector2(.8,1))
+	_box(0,.62,-1.36,.53,.49,.095,alloy,.046)
+	_box(0,.62,-1.408,.436,.416,.04,black,.02)
+	for i in range(-5,6):
+		_box(i*.036,.62,-1.435,.014,.366,.018,alloy,.006)
+	_rod(Vector3(0,.871,-1.14),Vector3(0,.871,-.38),.014,gold)
+	for d in [-1,1]:
+		_lamp(d*.416,.724,-1.181,.12,beam)
+		_box(d*.515,.287,.04,.29,.07,1.07,alloy)
+		_box(d*.441,.55,.05,.091,.16,1.14,trim,.04)
+		for j in 5:
+			_box(d*(.316+j*.009),.678,-1.06+j*.11,.036,.186,.052,dark,.016,.2)
+		for j in [0,2]:
+			var wheel: Array = body.wheels[j]
+			var p: Vector3 = wheel[0]
+			p.x = d*absf(p.x)
+			_arch(p,wheel[1]+.056,.36,paint)
+		_box(d*.33,.57,1.14,.14,.085,.048,tail)
+		_pipe(d*.275,.28,1.28,.06)
+	_oval(0,.59,.829,1.0,.37,.73,paint)
+	_box(0,.71,1.03,.44,.056,.2,trim,.024,.38)
+
+func _arch(center: Vector3,r: float,w: float,mat: K.Look) -> void:
+	var prof := PackedVector2Array()
+	for j in 20:
+		var a := TAU*j/20.
+		prof.append(Vector2(r+.036*cos(a),w*.5*sin(a)))
+	batch.add(K.lathe(prof,28,-1.22,1.22,true),mat,K.T(center,Vector3(0,0,PI*.5)))
+
+func _speed(id: String) -> void:
+	var formula := id == "comet"
+	var jet := id == "jet"
+	_layout(.446 if jet else .49,.62 if jet else .722,1.068 if formula else .934,.862,.282,.345,.302,"rib")
+	_box(0,.236,.015,.86,.11,2.5,dark,.046,0,Vector2(.54,1))
+	if formula:
+		_box(0,.41,-.76,.77,.32,1.56,paint,.136,-.12,Vector2(.34,.43))
+		_box(0,.504,-.835,.172,.04,1.39,trim,.016,-.156,Vector2(.53,1))
+		_box(0,.194,-1.455,1.75,.091,.29,trim,.044,.17)
+		for d in [-1,1]:
+			_box(d*.84,.235,-1.458,.068,.213,.342,paint)
+			_box(d*.546,.273,-1.398,.57,.057,.139,paint,.025,.27)
+			_box(d*.53,.414,.055,.35,.317,.89,paint,.082)
+			_box(d*.53,.435,-.391,.249,.19,.03,black,.014)
+			_box(d*.53,.554,.09,.28,.05,.75,trim)
+			_rod(Vector3(d*.35,.25,-.6),Vector3(d*.68,.31,-1.04),.023,alloy)
+		_wing(.897,1.12,1.53)
+	elif jet:
+		_oval(0,.404,-.5,.895,.493,1.91,paint,-.064)
+		_oval(0,.602,-.655,.58,.246,.83,glass,-.11)
+		for d in [-1,1]:
+			_oval(d*.558,.441,-.338,.43,.24,2.252,trim,-.049)
+			_oval(d*.558,.51,-.29,.396,.178,2.17,paint,-.049)
+			_oval(d*.468,.596,.836,.209,.38,1.044,paint,-.39)
+			_oval(d*.47,.717,.989,.15,.204,.79,trim,-.41)
+			_oval(d*.558,.47,-1.315,.213,.088,.32,beam)
+			_rod(Vector3(d*.36,.485,.66),Vector3(d*.36,.485,1.26),.19,alloy)
+			_oval(d*.36,.485,1.26,.32,.32,.08,tail)
+	else:
+		_box(0,.357,-.744,1.69,.286,1.361,paint,.109,-.11,Vector2(.91,.64))
+		_box(0,.244,-.836,1.753,.075,1.32,black)
+		_box(0,.449,.633,1.734,.37,1.18,paint,.153)
+		_oval(0,.544,-.596,1.194,.281,1.419,paint,-.16)
+		_oval(0,.61,-.457,.982,.413,.72,glass,-.19)
+		_box(0,.36,-1.417,.881,.147,.102,black)
+		for d in [-1,1]:
+			_box(d*.626,.431,-1.388,.327,.065,.103,beam)
+			_box(d*.665,.423,.1,.29,.357,.885,shade,.075)
+			_box(d*.796,.465,.113,.061,.145,.48,black,.03,-.18)
+			_box(d*.732,.274,.08,.222,.068,.967,trim)
+			_box(d*.174,.563,-.977,.093,.042,.84,trim,.018,-.222)
+		_wing(.787,1.14,1.621)
+	_box(0,.451,.827,.95,.367,.85,paint,.116)
+	_box(0,.467,1.247,.864,.18,.074,dark)
+	_box(0,.5,1.289,.749,.047,.04,tail)
+	for d in [-1,1]:
+		_pipe(d*.242,.324,1.332,.085)
+
+func _rally(dune: bool) -> void:
+	_layout(.61 if dune else .51,.743,.9,.834,.374 if dune else .31,.402 if dune else .32,.342,"knobby" if dune else "block")
+	if dune:
+		_box(0,.434,0,.89,.238,2.3,dark,.097)
+		_box(0,.565,-.699,1.055,.311,1.14,paint,.122,-.15,Vector2(.67,.61))
+		_box(0,.604,-1.08,.355,.047,.319,trim,.022,-.201)
+		_box(0,.53,.79,1.03,.385,.735,paint,.11)
+		for d in [-1,1]:
+			_rod(Vector3(d*.413,.474,-.614),Vector3(d*.446,1.194,.69),.046,trim)
+			_rod(Vector3(d*.446,1.194,.69),Vector3(d*.39,.539,1.13),.046,trim)
+			_rod(Vector3(d*.434,.51,.381),Vector3(d*.434,1.163,.69),.04,alloy)
+			_rod(Vector3(d*.474,.49,.49),Vector3(d*.466,.493,-.621),.07,trim)
+			_lamp(d*.305,.669,-1.141,.094,beam)
+			for z in [-.876,.774]:
+				_rod(Vector3(d*.65,.388,z),Vector3(d*.351,.752,z),.054,alloy)
+				_rod(Vector3(d*.614,.421,z),Vector3(d*.428,.654,z),.066,amber)
+		_rod(Vector3(-.465,1.194,.69),Vector3(.465,1.194,.69),.05,trim)
+		for i in 4:
+			_lamp((i-1.5)*.22,1.292,.627,.094,beam)
+		_box(0,.431,-1.26,1.18,.139,.102,alloy)
+	else:
+		_box(0,.4,0,1.399,.396,2.474,paint,.155)
+		_box(0,.543,-.761,1.446,.259,1.052,paint,.098,-.095)
+		_box(0,.619,.793,1.483,.216,.87,paint,.102)
+		_box(0,.575,-1.272,1.328,.195,.085,black)
+		_box(0,.337,-1.274,.889,.105,.081,dark)
+		_box(0,.694,-.809,.356,.095,.386,shade,.029,-.091)
+		_box(0,.71,-1.003,.303,.048,.032,black)
+		for d in [-1,1]:
+			for x in [.268,.528]:
+				_lamp(d*x,.562,-1.335,.096,beam if x > .3 else amber)
+			_box(d*.683,.541,0,.123,.132,.946,trim)
+			_box(d*.72,.278,0,.158,.09,.94,dark)
+			for z in [-.91,.83]:
+				_arch(Vector3(d*.746,.31,z),.38,.39,shade)
+		_wing(.957,1.034,1.398)
+	for d in [-1,1]:
+		_pipe(d*.29,.317,1.329,.094)
+		_box(d*.366,.559,1.201,.276,.116,.095,tail)
+
+func _truck(rig: bool) -> void:
+	_layout(.786 if rig else .754,.821 if rig else .91,1.027,.958,.405 if rig else .521,.463 if rig else .561,.415 if rig else .513,"block" if rig else "knobby")
+	_box(0,.442,.018,1.15,.258,2.64,dark,.064)
+	_box(0,.696,.007,1.24,.439,2.563,paint,.109)
+	_box(0,.848,-.894,1.29,.401,.998,paint,.119)
+	_box(0,.829,-1.405,1.18,.416,.124,alloy if rig else dark,.062)
+	_box(0,.831,-1.477,.702,.345,.047,black)
+	_box(0,.514,-1.423,1.491,.167,.249,alloy)
+	_box(0,.79,.915,1.302,.34,.732,paint,.077)
+	_box(0,.754,1.297,1.258,.109,.063,trim)
+	for d in [-1,1]:
+		_box(d*.451,.84,-1.475,.183,.12,.076,beam)
+		_box(d*.487,.718,-1.476,.127,.049,.078,amber)
+		_box(d*.614,.737,.066,.115,.114,1.08,trim)
+		_box(d*.693,.448,.029,.254,.081,.894,alloy)
+		_box(d*.526,.886,1.304,.186,.136,.074,tail)
+		_pipe(d*.415,.488,1.432,.114)
+		if rig:
+			_rod(Vector3(d*.623,.546,.682),Vector3(d*.623,1.57,.682),.094,alloy)
+			_rod(Vector3(d*.623,1.57,.682),Vector3(d*.623,1.591,.682),.071,black)
+			_rod(Vector3(d*.623,.67,.682),Vector3(d*.623,1.164,.682),.119,dark)
+			_box(d*.662,.978,-.417,.096,.096,.832,trim)
+			_rod(Vector3(d*.696,.569,-.374),Vector3(d*.696,.569,.448),.112,alloy)
+		else:
+			_box(d*.314,1.03,-.921,.158,.054,.776,trim)
+			for z in [-1.01,.967]:
+				_rod(Vector3(d*.446,.97,z),Vector3(d*.82,.465,z),.077,trim)
+			_rod(Vector3(d*.51,.928,.984),Vector3(d*.51,1.284,.681),.056,dark)
+	if rig:
+		for j in range(-5,6):
+			_box(j*.058,.831,-1.508,.027,.324,.026,alloy)
+		for j in range(-2,3):
+			_box(j*.188,1.056,-.603,.097,.053,.084,amber)
+	else:
+		for j in range(-2,3):
+			_box(0,.831+j*.061,-1.507,.679,.026,.028,alloy)
+		_box(0,1.274,.681,1.21,.128,.142,dark)
+		_box(0,1.289,.603,1.114,.074,.071,beam)
+		_box(0,1.054,-.801,.449,.174,.494,shade,.063)
+		_box(0,1.095,-1.027,.365,.078,.07,black)
+
+func _motorcycle(id: String) -> void:
+	var cruiser := id == "cruise"
+	var cross := id == "cross"
+	var front := 1.36 if cruiser else 1.034
+	var rf := .416 if cross or cruiser else .353
+	var rr := .424 if cruiser else .374
+	var seat := .722 if cross else .595
+	_layout(seat,0,front,.911,rf,rr,.204 if cross else .261,"knobby" if cross else "rib")
+	# Fork tubes, swing arm, separate rear shocks and foot rests.
+	for d in [-1,1]:
+		var x: float = .157*d
+		var axle := Vector3(x,rf,-front)
+		var top := Vector3(x,seat+.38,-.463)
+		_rod(axle,top,.037,alloy)
+		_rod(axle.lerp(top,.16),axle.lerp(top,.59),.053,gold)
+		_rod(Vector3(x,rr,.911),Vector3(x,.346,.195),.06,dark)
+		_rod(Vector3(x,rr,.911),Vector3(x,seat+.18,.548),.038,alloy)
+		_rod(Vector3(x,.34,.26),Vector3(x,seat+.26,-.352),.055,trim)
+		_box(d*.231,.289,-.228,.159,.057,.527,dark)
+		_pipe(d*.226,.547,1.232,.078)
+		_rod(Vector3(d*.226,.547,.89),Vector3(d*.23,.276,.163),.068,alloy)
+		_rod(top,Vector3(0,seat+.42,-.24),.032,dark)
+	# Handlebars turn with the front fork. Keep the grips at the rig's hand anchors.
+	var shell := batch
+	batch = K.Batch.new()
+	_rod(Vector3(-.251,0,0),Vector3(.251,0,0),.022,alloy)
+	_box(0,0,-.018,.118,.087,.102,dark,.022)
+	_box(0,.041,-.014,.089,.018,.058,glass,.008)
+	for d in [-1,1]:
+		_rod(Vector3(d*.091,0,0),Vector3(d*.237,0,0),.034,black)
+		_rod(Vector3(d*.226,0,0),Vector3(d*.245,0,0),.036,trim)
+		_rod(Vector3(d*.076,0,0),Vector3(d*.113,0,-.078),.012,alloy)
+		_rod(Vector3(d*.113,0,-.078),Vector3(d*.236,0,-.06),.011,alloy)
+	body.bars = K._finish_mesh(batch.g)
+	batch = shell
+	_box(0,.39,.026,.424,.351,.585,dark,.082)
+	_rod(Vector3(-.248,.383,.065),Vector3(.248,.383,.065),.152,alloy)
+	_oval(0,seat+.06,-.327,.497,.392,.683,paint)
+	_box(0,seat-.107,.349,.418,.17,.944,shade,.071)
+	_arch(Vector3(0,rf,-front),rf+.041,.302,paint)
+	_arch(Vector3(0,rr,.911),rr+.038,.362,shade)
+	if cruiser:
+		_lamp(0,1.073,-.764,.188,beam)
+		_oval(0,.632,-.317,.571,.414,.744,paint)
+		for j in 5:
+			_box(0,.39+j*.047,-.128,.52,.022,.272,alloy,.01)
+		for d in [-1,1]:
+			_lamp(d*.248,1.012,-.654,.071,amber)
+			_box(d*.292,.635,.855,.219,.351,.55,paint,.082)
+			_box(d*.292,.708,.855,.239,.054,.581,alloy,.025)
+			_box(d*.292,.592,1.134,.146,.075,.067,tail)
+			_rod(Vector3(d*.174,.655,.656),Vector3(d*.174,1.04,.694),.022,alloy)
+		_box(0,.968,.695,.378,.171,.107,leather,.045)
+	elif cross:
+		_box(0,.912,-.932,.31,.081,.949,trim,.04,.042)
+		_box(0,1.029,-.648,.43,.339,.157,paint,.069,.284)
+		_box(0,1.024,-.738,.317,.126,.068,beam,.031,.284)
+		_box(0,.866,.89,.302,.093,.723,trim,.046,-.194)
+		_box(0,.863,1.193,.21,.063,.073,tail)
+		for d in [-1,1]:
+			_box(d*.209,.676,-.237,.126,.343,.596,paint,.061,-.344)
+			_box(d*.245,1.143,-.313,.217,.119,.168,trim,.059)
+	else:
+		_oval(0,.835,-.667,.616,.546,.786,paint,-.28)
+		_oval(0,1.013,-.627,.425,.392,.442,glass,-.4)
+		_box(0,.748,.882,.459,.199,.756,paint,.088,-.259,Vector2(1.19,1))
+		_box(0,.828,1.232,.361,.074,.054,tail)
+		for d in [-1,1]:
+			_box(d*.231,.466,-.326,.152,.519,.588,paint,.072,.247)
+			_box(d*.304,.454,-.352,.038,.118,.534,trim,.019,.269)
+			_oval(d*.136,.866,-.976,.204,.076,.116,beam)
+			_box(d*.306,.768,-.737,.226,.045,.264,trim)
