@@ -1,0 +1,15 @@
+{
+  "type": "graph", "label":"Twill", "name":"Twill", "node_position":{"x":0,"y":0}, "parameters":{},
+  "nodes": [
+    {"type":"pattern", "name":"weave", "node_position":{"x":-460,"y":0},
+      "parameters":{"x_wave":1,"x_scale":12,"y_wave":1,"y_scale":24,"mix":3}},
+    {"type":"perlin","name":"thread","node_position":{"x":-460,"y":200},
+      "parameters":{"scale_x":64,"scale_y":4,"iterations":4,"persistence":0.6}},
+    {"type":"material","name":"Material","node_position":{"x":0,"y":0},
+      "parameters":{"albedo_color":{"type":"Color","r":1,"g":1,"b":1,"a":1},"roughness":1,"metallic":0,"size":8}}
+  ],
+  "connections":[
+    {"from":"weave","from_port":0,"to":"Material","to_port":0},
+    {"from":"thread","from_port":0,"to":"Material","to_port":2}
+  ]
+}

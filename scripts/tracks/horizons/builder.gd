@@ -44,6 +44,7 @@ func _build_road() -> void:
 	var chunk := 120
 	var start := 0
 	var mat := _shader_mat("res://assets/tracks/horizons/road.gdshader")
+	mat.set_shader_parameter("polished", Game.graphics == 2 and not Game.light_gpu())
 	mat.set_shader_parameter("riviera", def.get("marquee",-1) == 2)
 	mat.set_shader_parameter("vale", def.get("marquee",-1) == 0)
 	mat.set_shader_parameter("palace", def.get("marquee",-1) == 1)
@@ -580,6 +581,11 @@ func _build_lamps() -> void:
 	while i < td.n:
 		if spans.in_gap(i,15):
 			i += 40
+			continue
+		# The illuminated arch replaces the lamp pair at the line.
+		if i == 0 or td.n - i < 12:
+			i += 40
+			k += 1
 			continue
 		for side in [-1.0, 1.0]:
 			var p := td.point_at(i, side * (td.hw[i] + TrackData.SHOULDER + 1.8))

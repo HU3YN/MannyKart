@@ -38,7 +38,7 @@ void fragment() {
 	float g2 = nz(pp * 8.3 + vec2(0.77, 0.45));
 	float m1 = nz(pp * 0.35 + vec2(0.5, 0.9));
 
-	vec3 paint = COLOR.rgb;
+	vec3 paint = OUTPUT_IS_SRGB ? sqrt(COLOR.rgb) : COLOR.rgb;
 	// paint is never perfectly flat: soft mottling and brush-roll streaks
 	paint *= 0.95 + 0.08 * m1 + (g1 - 0.5) * 0.05 * near;
 	float h = kind == 0 ? UV.x : UV.y;

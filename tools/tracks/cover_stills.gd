@@ -61,7 +61,7 @@ func _run() -> void:
 # Distance on road, camera height, look-ahead, vertical aim and field of view.
 func _shot(id: int, course: Dictionary) -> Array:
 	match id:
-		0: return [46, 6, 35, 0, 62]
+		0: return [-24, 4, 35, 1, 62]
 		28: return [1000, 26, 40, 5, 66]
 		30: return [40, 5, 40, 3, 61]
 		31: return [1070, 6, 48, 3, 60]
