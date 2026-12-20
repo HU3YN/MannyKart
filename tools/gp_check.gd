@@ -1,12 +1,11 @@
 extends SceneTree
-## Plays a whole Grand Prix through the real menus with simulated keys:
-## race 1 is actually driven (the player's kart on AI, sped up, 1 lap),
-## races 2-4 load for real but get made-up results, then standings,
-## the trophy podium and back to the main menu.
-## godot --headless --path . -s res://tools/gp_check.gd
+## Enter a Grand Prix through the menus, race every round with an AI driver,
+## then verify standings, awards and the return to the main menu.
+## godot --headless --path . --fixed-fps 60 -s tools/gp_check.gd -- [--starway]
 
 var g
 var _saved := ""
+var _created_settings := false
 
 
 func _init() -> void:
@@ -53,40 +52,48 @@ func _run() -> void:
 	var f := FileAccess.open("user://settings.cfg", FileAccess.READ)
 	if f:
 		_saved = f.get_as_text()
+		f.close()
+	elif FileAccess.file_exists("user://settings.cfg"):
+		push_error("Could not back up settings")
+		quit(1)
+		return
+	else:
+		_created_settings = true
 	g.laps = 1
 	g.menu_screen = "main"
+	g.mode = "gp"
+	g.track_index = g.STARWAY_TRACK if "--starway" in OS.get_cmdline_user_args() else 0
+	var courses: Array = g.cup_tracks(g.cup_of(g.track_index))
 	change_scene_to_file("res://scenes/title.tscn")
 	var menu = await _wait_scene("screen")
 	menu._select(0)
-	await _tap(KEY_ENTER)   # Grand Prix
-	await _tap(KEY_ENTER)   # class
-	await _tap(KEY_ENTER)   # racer
-	print("[gp] at %s, mode=%s" % [current_scene.screen, g.mode])
-	await _tap(KEY_DOWN)
-	await _tap(KEY_DOWN)
-	await _tap(KEY_ENTER)   # START THE CUP
-	for race_no in 4:
+	for screen in ["class", "class", "racer", "kart", "paint"]:
+		await _tap(KEY_ENTER)
+		if menu.screen != screen:
+			push_error("Expected %s, found %s" % [screen, menu.screen])
+			quit(1)
+			return
+	await _tap(KEY_UP)
+	await _tap(KEY_ENTER)
+	await _tap(KEY_ENTER)
+	for race_no in courses.size():
 		var race = await _wait_scene("karts")
-		print("[gp] race %d loaded: %s (cup_race=%d, track_index=%d, karts=%d)" % [race_no + 1, race.def["name"], g.cup_race, g.track_index, race.karts.size()])
-		if race_no == 0:
+		if race.get("karts") != null and race.karts.size() == 8 and g.track_index == courses[race_no]:
+			print("[gp] race %d loaded: %s (cup_race=%d, track_index=%d, karts=%d)" % [race_no + 1, race.def["name"], g.cup_race, g.track_index, race.karts.size()])
 			race.player.controller = load("res://scripts/ai_driver.gd").new(999, 1.0)
 			Engine.time_scale = 6.0
-			while not race.results_shown:
+			while not race.results_shown and race.race_time < 480.:
 				await process_frame
 			Engine.time_scale = 1.0
-			print("[gp] race 1 driven: player finished %s" % g.ordinal(race.player.place))
+			if not race.results_shown:
+				push_error("Timed out racing " + race.def.name)
+				quit(1)
+				return
+			print("[gp] race driven: player finished %s" % g.ordinal(race.player.place))
 		else:
-			var names: Array = []
-			for c in g.CHARACTERS:
-				names.append(c["name"])
-			names.shuffle()
-			var rows: Array = []
-			for i in names.size():
-				rows.append({"place": i + 1, "name": names[i], "time": 60.0 + i, "player": names[i] == g.CHARACTERS[g.player_character]["name"], "done": true, "color": Color.WHITE})
-			race.state = "done"
-			race.results_shown = true
-			race.hud.show_results(rows, 1, false)
-			print("[gp] race %d faked: winner %s" % [race_no + 1, names[0]])
+			print("[gp] FAILURE")
+			quit(1)
+			return
 		await create_timer(0.6).timeout
 		var fo = root.gui_get_focus_owner()
 		print("[gp] results focus: %s" % (fo.text if fo is Button else str(fo)))
@@ -103,12 +110,20 @@ func _run() -> void:
 	var total := 0
 	for v in g.cup_points:
 		total += v
-	print("[gp] points handed out: %d (expect 4 x 58 = 232)" % total)
+	var expected: int = courses.size() * g.CUP_POINTS.reduce(func(a, b): return a + b, 0)
+	print("[gp] points handed out: %d (expect %d)" % [total, expected])
+	var passed: bool = total == expected and pod.screen == "podium" and pod.stage.step_karts.size() == 3
 	await _tap(KEY_ENTER)
 	await create_timer(0.5).timeout
 	print("[gp] after podium: screen=%s mode=%s" % [current_scene.screen, g.mode])
-	var f2 := FileAccess.open("user://settings.cfg", FileAccess.WRITE)
-	if f2 and _saved != "":
-		f2.store_string(_saved)
 	print("[gp] done")
-	quit()
+	quit(0 if passed and current_scene.screen == "main" else 1)
+
+
+func _finalize() -> void:
+	if _saved != "":
+		var file := FileAccess.open("user://settings.cfg", FileAccess.WRITE)
+		if file:
+			file.store_string(_saved)
+	elif _created_settings and FileAccess.file_exists("user://settings.cfg"):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://settings.cfg"))
