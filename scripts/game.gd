@@ -315,6 +315,7 @@ func load_settings() -> void:
 	kart_rim = clampi(int(cf.get_value("game", "kart_rim", 0)), 0, Fleet.RIMS.size() - 1)
 	kart_finish = clampi(int(cf.get_value("game", "kart_finish", 0)), 0, Fleet.FINISHES.size() - 1)
 	kart_paint = clampi(int(cf.get_value("game", "kart_paint", kart_paint)), -1, PAINTS.size() - 1)
+	_load_favorites(cf)
 	_apply_volumes()
 
 
@@ -359,6 +360,8 @@ func save_settings() -> void:
 	cf.set_value("game", "kart_rim", kart_rim)
 	cf.set_value("game", "kart_finish", kart_finish)
 	cf.set_value("game", "kart_paint", kart_paint)
+	for id in favorites:
+		cf.set_value("favorites", id, favorites[id])
 	cf.set_value("video", "graphics", graphics)
 	cf.set_value("video", "version", SETTINGS_VERSION)
 	cf.set_value("video", "show_fps", show_fps)
@@ -701,13 +704,52 @@ func go_title(screen := "main") -> void:
 
 # ---------------------------------------------------------------- racer + kart choice
 
+## A favourite stores the palette indices, finish and rim design, independently
+## of the driver. Signature colours (-1) resolve against the current driver.
+const SIGNATURE := [-1, -1, -1, 0, 0]
+var favorites := {}
+
+
+func _load_favorites(cf: ConfigFile) -> void:
+	favorites.clear()
+	var limits := [PAINTS.size(), PAINTS.size(), PAINTS.size(), Fleet.FINISHES.size(), Fleet.RIMS.size()]
+	for ride in CHASSIS:
+		var look = cf.get_value("favorites", ride.id, [])
+		if not look is Array or look.size() != SIGNATURE.size():
+			continue
+		var valid := true
+		for i in look.size():
+			if not look[i] is int or look[i] < SIGNATURE[i] or look[i] >= limits[i]:
+				valid = false
+				break
+		if valid:
+			favorites[ride.id] = look
+
+
+func current_look() -> Array:
+	return [kart_paint, kart_trim, kart_rim_color, kart_finish, kart_rim]
+
+
+func apply_look(look: Array) -> void:
+	kart_paint = look[0]
+	kart_trim = look[1]
+	kart_rim_color = look[2]
+	kart_finish = look[3]
+	kart_rim = look[4]
+
+
+func toggle_favorite() -> void:
+	var id: String = player_cdata().chassis
+	if favorites.get(id, []) == current_look():
+		favorites.erase(id)
+	else:
+		favorites[id] = current_look()
+	save_settings()
+
+
 func reset_vehicle() -> void:
 	kart_chassis = ""
-	kart_paint = -1
-	kart_trim = -1
-	kart_rim_color = -1
-	kart_rim = 0
-	kart_finish = 0
+	apply_look(SIGNATURE)
 
 
 ## The player's racer with their chosen kart body ("chassis") and paint ("kart").

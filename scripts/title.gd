@@ -446,14 +446,28 @@ func _back() -> void:
 
 
 func _input(e: InputEvent) -> void:
-	if screen in ["kart", "paint"] and e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT:
-		if Rect2(1060, 165, 860, 570).has_point(e.position - frame.position):
-			stage.spin += e.relative.x * 0.009
-	if screen == "paint" and _lock <= 0.0 and not Game.is_transitioning():
-		var cycle: bool = e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_R
-		if cycle or (e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_X):
-			_anim.cycle_set.call()
+	if screen in ["kart", "paint"] and _lock <= 0.0 and not Game.is_transitioning():
+		if e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT:
+			if Rect2(1060, 165, 860, 570).has_point(e.position - frame.position):
+				if screen == "kart" and _anim.angle_id >= 0:
+					_choose_view(-1)
+				stage.spin += e.relative.x * 0.009
+		var key := -1
+		var button := -1
+		if e is InputEventKey and e.pressed and not e.echo:
+			key = e.physical_keycode
+		if e is InputEventJoypadButton and e.pressed:
+			button = e.button_index
+		if screen == "kart" and (key == KEY_C or button == JOY_BUTTON_X):
+			_choose_view((_anim.angle_id + 1) % VIEW_ANGLES.size())
 			get_viewport().set_input_as_handled()
+		elif screen == "paint":
+			if key == KEY_R or button == JOY_BUTTON_X:
+				_anim.cycle_set.call()
+				get_viewport().set_input_as_handled()
+			elif key in [KEY_F, KEY_L] or button in [JOY_BUTTON_Y, JOY_BUTTON_RIGHT_SHOULDER]:
+				_anim.favorite_action.call(key == KEY_F or button == JOY_BUTTON_Y)
+				get_viewport().set_input_as_handled()
 	# right-click anywhere goes back (cards would otherwise swallow the click)
 	if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_RIGHT and not Game.is_transitioning() and not _booting:
 		_back()
@@ -508,6 +522,11 @@ func _process(dt: float) -> void:
 			if absf(axis) > 0.2:
 				turn = axis
 				break
+		if screen == "kart" and _anim.angle_id >= 0:
+			if turn != 0.0:
+				_choose_view(-1)
+			else:
+				stage.spin = lerp_angle(stage.spin, VIEW_ANGLES[_anim.angle_id], 1.0 - exp(-9.0 * dt))
 		stage.spin += turn * dt * 2.4
 	var vs := get_viewport().get_visible_rect().size
 	var fp := ((vs - Vector2(W, H)) * 0.5).round()
@@ -954,6 +973,76 @@ const SWATCHES := [-1, 10, 0, 11, 1, 12, 2, 13, 3, 14, 15, 4, 16, 17, 18, 5, 19,
 const SHOP_ROWS := ["Body", "Trim", "Rim colour", "Finish", "Wheel design"]
 
 
+# Secondary controls don't participate in the main grid's directional focus.
+func _garage_control(pos: Vector2, size_px: Vector2, draw: Callable, action: Callable) -> MenuUI.Card:
+	var card := _add_card(pos, size_px, "panel", draw, false)
+	card.mouse_filter = Control.MOUSE_FILTER_STOP
+	card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	card.clicked.connect(func(p: Vector2) -> void:
+		if _lock <= 0.0 and not Game.is_transitioning():
+			action.call(p))
+	return card
+
+
+const VIEW_ANGLES := [PI - 1.02, PI * .5 - .31, -.31]
+
+
+func _view_buttons() -> void:
+	var draw := func(ci: CanvasItem, _r: Rect2) -> void:
+		MenuUI.text(ci, Vector2(25, 57), "VIEW", 18, MenuUI.GOLD, HORIZONTAL_ALIGNMENT_LEFT, -1, "caps")
+		for j in 3:
+			var rect := Rect2(121 + j * 193, 20, 181, 58)
+			var on: bool = _anim.get("angle_id", -1) == j
+			MenuUI.panel(ci, rect, MenuUI.GOLD if on else MenuUI.INK, MenuUI.HAIR, 12)
+			MenuUI.text(ci, rect.position + Vector2(0, 37), ["Front", "Side", "Rear"][j], 24, MenuUI.INK if on else MenuUI.PAPER, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, "strong")
+	_anim.angle_id = 0
+	_anim.view_buttons = _garage_control(Vector2(1090, 64), Vector2(718, 98), draw, func(p: Vector2) -> void:
+		if p.x >= 115:
+			_choose_view(clampi(int((p.x - 115) / 193), 0, 2))
+		else:
+			_choose_view((_anim.angle_id + 1) % 3))
+
+
+func _choose_view(index: int) -> void:
+	_anim.angle_id = index
+	_anim.view_buttons.queue_redraw()
+	if index >= 0:
+		Game.play_sfx("ui_toggle", -5.0)
+
+
+func _favorite_controls(refresh: Callable, strip: MenuUI.Card) -> void:
+	var id: String = Game.player_cdata().chassis
+	var draw := func(ci: CanvasItem, _r: Rect2) -> void:
+		var stored: bool = Game.favorites.has(id)
+		var matches: bool = stored and Game.favorites[id] == Game.current_look()
+		var save_label := "Remove favorite" if matches else ("Update favorite" if stored else "Save favorite")
+		var load_label := "Load favorite" if stored and not matches else "Reset to stock"
+		var caption := "Saved for this ride" if matches else ("Unsaved changes" if stored else "Save this setup for any driver")
+		MenuUI.star(ci, Vector2(25, 26), 13, MenuUI.GOLD if stored else MenuUI.MUTED)
+		MenuUI.text(ci, Vector2(50, 34), caption, 21, MenuUI.PAPER2, HORIZONTAL_ALIGNMENT_LEFT, -1, "strong")
+		for j in 2:
+			var rect := Rect2(7 + j * 323, 56, 310, 62)
+			var active := j == 0 and not matches
+			MenuUI.panel(ci, rect, MenuUI.GOLD if active else MenuUI.INK, MenuUI.HAIR, 12)
+			MenuUI.panel(ci, Rect2(rect.position + Vector2(14, 13), Vector2(38, 36)), MenuUI.PAPER, MenuUI.HAIR, 7)
+			MenuUI.text(ci, rect.position + Vector2(14, 39), "F" if j == 0 else "L", 20, MenuUI.INK, HORIZONTAL_ALIGNMENT_CENTER, 38, "caps")
+			MenuUI.text(ci, rect.position + Vector2(54, 40), save_label if j == 0 else load_label, 23, MenuUI.INK if active else MenuUI.PAPER, HORIZONTAL_ALIGNMENT_CENTER, 250, "strong")
+	_anim.favorite_action = func(save: bool) -> void:
+		if save:
+			Game.toggle_favorite()
+		else:
+			var saved: Array = Game.favorites.get(id, Game.SIGNATURE)
+			Game.apply_look(Game.SIGNATURE if saved == Game.current_look() else saved)
+			for row in SHOP_ROWS.size():
+				items[row].queue_redraw()
+			strip.queue_redraw()
+		refresh.call()
+		Game.play_sfx("ui_toggle", -4.0)
+	_anim.favorite_panel = _garage_control(Vector2(1125, 811), Vector2(648, 132), draw, func(p: Vector2) -> void:
+		if p.y >= 53:
+			_anim.favorite_action.call(p.x < 324))
+
+
 func _showroom(title: String) -> Callable:
 	var cd := Game.player_cdata()
 	stage.set_view("garage")
@@ -967,6 +1056,7 @@ func _showroom(title: String) -> Callable:
 	bars.size = Vector2(656, 139)
 	bars.position = Vector2(30, 75)
 	panel.add_child(bars)
+	bars.visible = screen == "kart"
 	return func() -> void:
 		var data := Game.player_cdata()
 		var ride: Dictionary = Game.CHASSIS[Game.Fleet.index(data.chassis)]
@@ -975,23 +1065,39 @@ func _showroom(title: String) -> Callable:
 		stage.show_racer(data, screen == "kart")
 		var col := MenuUI.racer_color(data)
 		backdrop.set_accent(col, 1.0)
-		bars.set_values(Game.stat_bars(data), col)
+		if bars.visible:
+			bars.set_values(Game.stat_bars(data), col)
+		else:
+			_anim.favorite_panel.queue_redraw()
 
 
 func _screen_kart() -> void:
 	var refresh := _showroom("Choose your ride")
-	stage.spin = PI - 1.02
-	_help([["arrows", "Browse"], ["Q / E", "Rotate"], ["Enter", "Paint shop"], ["Esc", "Back"]])
+	stage.spin = VIEW_ANGLES[0]
+	_view_buttons()
+	_help([["arrows", "Browse"], ["C", "View"], ["Q / E", "Rotate"], ["Enter", "Paint shop"], ["Esc", "Back"]])
 	cols = 5
 	sel = Game.Fleet.index(Game.player_cdata().chassis)
 	for i in Game.CHASSIS.size():
 		var ride: Dictionary = Game.CHASSIS[i]
 		var photo: Texture2D = load("res://assets/ui/vehicles/%s.webp" % ride.id)
+		var favorite: Array = Game.favorites.get(ride.id, [])
 		var tint: Color = {"light":MenuUI.TEAL, "medium":MenuUI.CYAN, "heavy":MenuUI.ORANGE}[ride.weight]
 		var draw := func(ci: CanvasItem, r: Rect2) -> void:
 			var w := r.size.x
 			MenuUI.pill(ci, Rect2(18, 113, w - 36, 7), Color(MenuUI.BLACK, 0.42), Color.TRANSPARENT)
 			ci.draw_texture_rect(photo, Rect2(3, 12, w - 6, 102), false)
+			if not favorite.is_empty():
+				ci.draw_circle(Vector2(21, 21), 17, MenuUI.INK, true, -1, true)
+				MenuUI.star(ci, Vector2(21, 21), 13, MenuUI.GOLD)
+				for channel in 3:
+					var idx: int = favorite[channel]
+					var p := Vector2(w * .5 + (channel - 1) * 18, 116)
+					ci.draw_circle(p, 9, MenuUI.BLACK, true, -1, true)
+					if idx >= 0:
+						ci.draw_circle(p, 7, Game.PAINTS[idx], true, -1, true)
+					else:
+						MenuUI.star(ci, p, 6, MenuUI.PAPER)
 			MenuUI.text(ci, Vector2(0, 152), ride.name, 23, MenuUI.PAPER, HORIZONTAL_ALIGNMENT_CENTER, w, "name")
 			MenuUI.text(ci, Vector2(0, 179), str(ride.type).to_upper(), 14, tint, HORIZONTAL_ALIGNMENT_CENTER, w, "caps")
 		var card := _add_card(Vector2(LEFT + (i % cols) * 190, 230 + (i / cols) * 215), Vector2(174, 197), "panel", draw)
@@ -1005,8 +1111,16 @@ func _screen_kart() -> void:
 			MenuUI.text(ci, Vector2(x + 17, 53), ["Light", "Medium", "Heavy"][i], 22, MenuUI.PAPER, HORIZONTAL_ALIGNMENT_LEFT, -1, "strong")
 		MenuUI.text(ci, Vector2(0, 53), "Drag to rotate", 21, MenuUI.PAPER2, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 28)
 	_add_card(Vector2(LEFT, 878), Vector2(934, 87), "ghost", hint, false)
+	# A starred look is local to its vehicle. Keep the previous unsaved
+	# combination for unstarred models when browsing across a favorite.
+	var draft := Game.current_look()
+	if Game.favorites.get(Game.kart_chassis, []) == draft:
+		draft = Game.SIGNATURE
 	on_move = func(i: int) -> void:
-		Game.kart_chassis = Game.CHASSIS[i].id
+		var id: String = Game.CHASSIS[i].id
+		if id != Game.kart_chassis:
+			Game.kart_chassis = id
+			Game.apply_look(Game.favorites.get(id, draft))
 		refresh.call()
 	on_back = func() -> void:
 		Game.save_settings()
@@ -1119,6 +1233,7 @@ func _screen_paint() -> void:
 	var design := KartModel.design(own.name)
 	var stock := [own.kart, design.second, design.rim_col]
 	var strip := _paint_sets(stock, refresh)
+	_favorite_controls(refresh, strip)
 	for row in SHOP_ROWS.size():
 		var card := _add_card(Vector2(LEFT, 226 + row * 133), Vector2(934, 118), "panel", _draw_shop_row.bind(row, stock))
 		card.plate.param("flood", 0.08)

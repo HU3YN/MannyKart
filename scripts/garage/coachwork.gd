@@ -16,6 +16,7 @@ var leather := K.fabric(Color("343044"))
 var glass := K.L(Color("163658"), .17, .3, .68)
 var beam := K.LE(Color("e0f9ff"), 1.5)
 var tail := K.LE(Color("ff2440"), 1.25)
+var enamel := K.plastic(Color("fff4d9"))
 var amber := K.LE(Color("ffae2e"), .94)
 
 func build(id: String) -> Dictionary:
@@ -37,6 +38,7 @@ func build(id: String) -> Dictionary:
 			_truck(id == "rig")
 		"sport", "cruise", "cross":
 			_motorcycle(id)
+	_tail_detail(id)
 	# Lower cushion, contrasting piping and recessed seat back.
 	var y: float = body.seat.y
 	var w := .44 if body.bike else .71
@@ -341,3 +343,98 @@ func _motorcycle(id: String) -> void:
 			_box(d*.304,.454,-.352,.038,.118,.534,trim,.019,.269)
 			_oval(d*.136,.866,-.976,.204,.076,.116,beam)
 			_box(d*.306,.768,-.737,.226,.045,.264,trim)
+
+
+# The chrome surround belongs to the shared shell. The driver number is
+# added by KartModel at the marker so changing drivers keeps the correct plate.
+func _plate(y: float, z: float, w := .31) -> void:
+	var h := w * .52
+	_box(0,y,z,w+.041,h+.039,.064,black,.025)
+	_box(0,y,z+.029,w,h,.024,enamel,.011)
+	body.plate.append(K.T(Vector3(0,y,z+.037),Vector3.ZERO,Vector3(w,h,1)))
+
+
+func _rear_lens(x: float, y: float, z: float, r: float, lens: K.Look) -> void:
+	_rod(Vector3(x,y,z-.055),Vector3(x,y,z),r,black)
+	_rod(Vector3(x,y,z),Vector3(x,y,z+.012),r*.85,alloy)
+	_oval(x,y,z+.014,r*1.43,r*1.43,r*.62,lens)
+
+
+func _tail_detail(id: String) -> void:
+	match id:
+		"pip":
+			_plate(.448,.992,.247)
+			_box(0,.323,.974,.892,.068,.092,alloy)
+			for d in [-1,1]:
+				_rear_lens(d*.318,.484,1.0,.093,tail)
+				_box(d*.307,.659,.883,.082,.026,.149,trim,.49)
+		"mistral":
+			_plate(.491,1.197,.268)
+			_box(0,.329,1.237,1.039,.073,.084,alloy)
+			for d in [-1,1]:
+				_rear_lens(d*.345,.543,1.19,.082,tail)
+				_box(d*.384,.359,1.268,.054,.156,.074,dark)
+		"comet", "arrow", "jet":
+			_plate(.426,1.323,.268)
+			_box(0,.215,1.241,.968,.06,.254,dark,.023)
+			for j in [-2,-1,0,1,2]:
+				_box(.212*j,.226,1.267,.029,.112,.249,black,.012,-.143)
+			for d in [-1,1]:
+				if id == "arrow":
+					_box(d*.59,.476,1.222,.421,.148,.071,black)
+					for i in 3:
+						_box(d*(.474+i*.106),.466,1.264,.049,.106,.034,tail,.016)
+				elif id == "comet":
+					_rod(Vector3(d*.36,.35,1.07),Vector3(d*.699,.334,.838),.033,alloy)
+					_box(d*.727,.921,1.291,.057,.112,.04,tail,.018)
+				else:
+					_oval(d*.36,.485,1.302,.198,.198,.038,shade)
+		"rally", "dune":
+			_plate(.508,1.264)
+			_box(0,.336,1.207,1.152,.079,.098,alloy)
+			for d in [-1,1]:
+				if id == "dune":
+					_rod(Vector3(d*.502,.383,1.211),Vector3(d*.42,.822,1.038),.043,dark)
+					_rear_lens(d*.358,.556,1.254,.108,tail)
+				else:
+					_box(d*.435,.538,1.258,.451,.145,.071,black)
+					_box(d*.401,.553,1.301,.322,.078,.038,tail,.016)
+					_box(d*.604,.555,1.302,.074,.078,.038,amber,.014)
+					_box(d*.733,.252,1.187,.27,.279,.047,dark,.02,-.156)
+		"titan":
+			# Exposed braces, marker lamps on the roll bar and a skid plate.
+			_box(0,.637,1.329,1.193,.196,.097,black)
+			_plate(.633,1.398,.353)
+			for d in [-1,1]:
+				_rod(Vector3(d*.298,.38,1.336),Vector3(d*.588,.81,1.337),.045,alloy)
+				_rod(Vector3(d*.619,.795,1.289),Vector3(d*.501,1.28,.721),.041,trim)
+				_rear_lens(d*.509,.871,1.366,.104,tail)
+				_box(d*.427,1.287,.76,.214,.059,.049,amber,.017)
+			for j in range(-2,3):
+				_box(j*.133,.974,1.078,.078,.044,.419,dark,.021)
+		"rig":
+			# Ribbed chrome tool chest, mud flaps and double trailer lamps.
+			_box(0,1.045,.928,1.038,.205,.424,alloy,.048)
+			_box(0,1.057,1.141,.855,.132,.047,dark,.02)
+			for j in [-1,0,1]:
+				_box(0,1.055+j*.04,1.171,.79,.019,.034,alloy,.009)
+			_box(0,.766,1.327,1.361,.279,.11,alloy)
+			_plate(.767,1.39,.34)
+			for d in [-1,1]:
+				_box(d*.83,.372,1.422,.436,.535,.045,dark,.022,-.088)
+				_box(d*.83,.173,1.469,.386,.055,.028,trim,.012)
+				_rear_lens(d*.36,.766,1.401,.096,tail)
+				_rear_lens(d*.567,.766,1.401,.096,amber)
+		"sport", "cross", "cruise":
+			var y := .831 if id == "cruise" else (.766 if id == "sport" else .799)
+			_box(0,y,1.209,.144,.094,.269,black)
+			_plate(y,1.338,.244)
+			for d in [-1,1]:
+				_rod(Vector3(d*.074,y,1.258),Vector3(d*.227,y+.052,1.252),.018,alloy)
+				_rear_lens(d*.229,y+.052,1.272,.052,amber)
+			if id == "cruise":
+				_rear_lens(0,.963,1.18,.086,tail)
+			elif id == "sport":
+				_box(0,.891,1.256,.342,.055,.043,tail,.021)
+			else:
+				_box(0,.919,1.157,.202,.074,.124,tail)
