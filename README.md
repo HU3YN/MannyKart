@@ -6,13 +6,22 @@ Race through 31 courses or hunt for stars in Starway Free Drive. Starlight Circu
 
 The first 16 slots feature the All Stars. Manny, Lou, Princess, Duchess, Porto, Skids and Baron fill the first row. Banana, Shelby, Boo, Axle, Hush, Pippa and Otto follow. Vince and Stella start the third row. Pip, Mochi, Rook, Sol and the original eight complete the grid.
 
-Select a driver to see their full name, signature kart and stats. Changing drivers starts you off with the new driver's signature setup.
+Select a driver to see their full name, signature kart and stats. Changing drivers brings up their default vehicle with its saved favorite or the driver's signature setup.
 
 ## Build your ride
 
-In the garage, compare the three original karts with the Pocket Pop microcar, Mistral roadster, Comet GP, Nightfall supercar, Stingray speedster, Switchback rally car, Sandstorm desert racer, Big Stomp monster truck and Long Haul semi. Try the Vortex sport bike, Wildcat dirt bike or Outlaw chopper to lean through corners. The colours under each vehicle name show its handling class. Drag over the preview, press Q or E, or use the right stick to rotate it.
+In the garage, compare the three original karts with the Pocket Pop microcar, Mistral roadster, Comet GP, Nightfall supercar, Stingray speedster, Switchback rally car, Sandstorm desert racer, Big Stomp monster truck and Long Haul semi. Try the Vortex sport bike, Wildcat dirt bike or Outlaw chopper to lean through corners. The colours under each vehicle name show its handling class. Drag over the preview, press Q or E, or use the right stick to rotate it. Click **Front**, **Side** or **Rear** to inspect the model, or cycle through the views with C or the left face button.
 
 Select a vehicle to open the paint shop. Click one of the eight paint sets, press R or tap the left face button on a controller to cycle through them. Adjust body, trim and rim colours separately. Each row has 24 colours and a star that restores the signature colour. Choose a gloss, satin, metallic or pearl finish and a wheel design. Click a swatch or use left and right to change a choice. Press Enter or A to advance through the rows. Select **Choose course** to save your setup. Esc or B returns to the garage.
+
+**Save favorite** stores one look per vehicle, including its wheels and finish. Starred vehicles load that look automatically when you select them. Signature colours follow the driver.
+
+| Paint shop | Keyboard | Xbox controller |
+| --- | --- | --- |
+| Save, update or remove this favorite | F | Y |
+| Load the saved look, or reset an already loaded look to stock | L | RB |
+
+Resetting to stock keeps your favorite. Load it again with L or RB. Removing the favorite leaves your current paint in place.
 
 ## Pick a destination
 
