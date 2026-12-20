@@ -6,6 +6,7 @@ extends SceneTree
 var g
 var menu
 var _saved := ""
+var _created_settings := false
 
 
 func _init() -> void:
@@ -76,7 +77,16 @@ func _run() -> void:
 	var f := FileAccess.open("user://settings.cfg", FileAccess.READ)
 	if f:
 		_saved = f.get_as_text()
+		f.close()
+	elif FileAccess.file_exists("user://settings.cfg"):
+		push_error("Could not back up settings")
+		quit(1)
+		return
+	else:
+		_created_settings = true
 	g.player_character = 0
+	g.track_index = 0
+	g.favorites.clear()
 	g.kart_chassis = ""
 	g.kart_paint = -1
 	g.laps = 1
@@ -131,6 +141,7 @@ func _run() -> void:
 	await _tap(KEY_LEFT)
 	await _tap(KEY_ENTER)
 	_p("Left + Enter on class (class=%d)" % g.speed_class)
+	await _tap(KEY_ENTER)  # confirm bot difficulty
 	await _tap(KEY_RIGHT)
 	await _tap(KEY_DOWN)
 	_p("Right + Down on racer grid")
@@ -145,24 +156,32 @@ func _run() -> void:
 	await _tap(KEY_ENTER)
 	_p("Enter on racer again")
 	await _tap(KEY_RIGHT)
-	print("[menu] Right on body: chassis=%s" % g.kart_chassis)
-	await _tap(KEY_DOWN)
-	await _tap(KEY_RIGHT)
-	await _tap(KEY_RIGHT)
-	print("[menu] Down + Right x2 on paint: paint=%d" % g.kart_paint)
-	await _tap(KEY_DOWN)
+	var chassis: String = g.kart_chassis
 	await _tap(KEY_ENTER)
-	_p("Down + Enter on READY")
+	_p("Enter on vehicle")
+	await _tap(KEY_RIGHT)
+	await _tap(KEY_RIGHT)
+	var paint: int = g.kart_paint
+	await _tap(KEY_V)
+	_p("Open Studio")
+	var studio_ok: bool = menu.screen == "studio"
+	await _tap(KEY_ESCAPE)
+	studio_ok = studio_ok and menu.screen == "paint" and menu.sel == 0
+	await _tap(KEY_UP)  # wrap from body colour to Choose course
+	await _tap(KEY_ENTER)
+	_p("Enter on Choose course")
 	await _tap(KEY_DOWN)
 	_p("Down on track grid")
 	await _tap(KEY_ESCAPE)
 	_p("Esc from track")
+	menu._select(menu.items.size() - 1)
 	await _tap(KEY_ENTER)
-	await _tap(KEY_ENTER)
-	await _tap(KEY_ENTER)
-	_p("Enter x3 through kart rows")
 	await _tap(KEY_RIGHT)
 	_p("Right on track")
+	var course: int = g.track_index
+	if menu.screen != "track" or not studio_ok or paint < 0 or chassis.is_empty():
+		_finish(false)
+		return
 	_key(KEY_ENTER, true)
 	await create_timer(0.06).timeout
 	_key(KEY_ENTER, false)
@@ -171,14 +190,30 @@ func _run() -> void:
 		await process_frame
 		if current_scene and current_scene.get("karts") != null and current_scene.state != "loading" and not g.is_transitioning():
 			break
+	if not current_scene or current_scene.get("player") == null:
+		_finish(false)
+		return
 	var race = current_scene
 	var p = race.player
 	print("[race] scene=%s state=%s karts=%d track=%s" % [race.name, race.state, race.karts.size(), race.def["name"]])
 	print("[race] player=%s chassis=%s paint=%s stats=%s" % [p.display_name, p.char_data.get("chassis"), (p.char_data["kart"] as Color).to_html(false), p.stats])
-	var expect: Color = g.PAINTS[g.kart_paint] if g.kart_paint >= 0 else g.CHARACTERS[g.player_character]["kart"]
-	print("[race] paint matches choice: %s   body built: %s" % [p.char_data["kart"] == expect, p.model._wheel_defs.size() == 4])
-	var f2 := FileAccess.open("user://settings.cfg", FileAccess.WRITE)
-	if f2 and _saved != "":
-		f2.store_string(_saved)
+	var ok: bool = p.char_data.kart == g.PAINTS[paint] and p.char_data.chassis == chassis
+	ok = ok and g.track_index == course and race.karts.size() == 8
+	print("[race] vehicle, paint, course and field match: ", ok)
+	_finish(ok)
+
+
+func _finish(ok: bool) -> void:
+	if not ok:
+		push_error("Single race menu flow failed")
 	print("[menu] done")
-	quit()
+	quit(0 if ok else 1)
+
+
+func _finalize() -> void:
+	if _saved != "":
+		var file := FileAccess.open("user://settings.cfg", FileAccess.WRITE)
+		if file:
+			file.store_string(_saved)
+	elif _created_settings and FileAccess.file_exists("user://settings.cfg"):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://settings.cfg"))
