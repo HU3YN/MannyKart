@@ -23,6 +23,22 @@ Select a vehicle to open the paint shop. Click one of the eight paint sets, pres
 
 Resetting to stock keeps your favorite. Load it again with L or RB. Removing the favorite leaves your current paint in place.
 
+## Photograph your build
+
+Open **Studio** from the garage or the paint shop with V or a right stick click. Inspect your driver under Gallery, Sunset or Midnight lighting. The studio returns you to your previous selection with your paint intact.
+
+| Action | Keyboard and mouse | Xbox controller |
+| --- | --- | --- |
+| Orbit | Drag horizontally or press Left and Right | Left stick horizontally |
+| Raise or lower camera | Drag vertically | Right stick vertically |
+| Zoom | Mouse wheel or Up and Down | Left stick vertically |
+| Toggle automatic spin | Enter or Space | A |
+| Cycle lighting | L | X |
+| Save a clean PNG | P or **Save photo** | Y |
+| Return | Esc or right-click | B |
+
+Select **Open folder** after saving to see the PNG at the game's current render resolution. The album lives in the game's user data folder, under `photos`. On Windows, paste `%APPDATA%\Godot\app_userdata\Starlight Circuit\photos` into File Explorer.
+
 ## Pick a destination
 
 Use the numbered tabs to jump to a cup, or move left or right at the edge of the grid. Each card shows a view from the course, its outline and the special sections along the route.

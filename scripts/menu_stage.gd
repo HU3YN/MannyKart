@@ -14,6 +14,7 @@ const VIEWS := {
 	"title": {"pos": Vector3(3.6, 1.25, -4.4), "look": Vector3(0.0, 0.7, 0.0)},
 	"side": {"pos": Vector3(-2.35, 1.85, 7.4), "look": Vector3(-2.25, 0.85, 0.0)},
 	"garage": {"pos": Vector3(-2.6, 2.23, 8.05), "look": Vector3(-2.50, 0.59, 0.0)},
+	"studio": {"pos": Vector3(0, 1.61, 5.36), "look": Vector3(0, .79, 0)},
 	"sky": {"pos": Vector3(2.0, 3.6, 13.0), "look": Vector3(0.0, 2.6, -40.0)},
 	"podium": {"pos": Vector3(0.0, 3.0, 12.0), "look": Vector3(0.0, 1.35, 0.0)},
 }
@@ -21,7 +22,13 @@ const FACE_YAW := PI - 0.55   # three-quarter front view, nose towards the panel
 const TITLE_YAW := 0.18       # parked on the grid, nose down the road
 
 var camera: Camera3D
-var garage_light: OmniLight3D
+const Studio := preload("res://scripts/garage/studio.gd")
+var studio: Studio
+var course: Node3D
+var outdoor_fill: DirectionalLight3D
+var zoom := 0.0
+var camera_lift := 0.0
+var _last_paint := Color.WHITE
 var anchor: Node3D
 var turntable: Node3D
 var steps: Node3D
@@ -83,17 +90,11 @@ func build() -> void:
 	_build_environment(def["theme"])
 	var tb := TrackBuilder.new()
 	tb.build(self, track, def)
+	course = tb.root
 	_build_steps()
 	turntable = Node3D.new()
 	anchor.add_child(turntable)
 	_build_ring()
-	# Local soft fill for inspecting dark paint under the grandstand.
-	garage_light = OmniLight3D.new()
-	garage_light.position = Vector3(-1.5, 2.85, 2.25)
-	garage_light.omni_range = 5.6
-	garage_light.light_energy = 3.8
-	garage_light.light_specular = 0.6
-	anchor.add_child(garage_light)
 	camera = Camera3D.new()
 	camera.fov = 40.0
 	camera.near = 0.08
@@ -158,6 +159,7 @@ func _build_environment(th: Dictionary) -> void:
 	var d := anchor.global_transform.basis * d_local
 	sun.global_transform = Transform3D(Basis.looking_at(d, Vector3.UP), Vector3.ZERO)
 	var fill := DirectionalLight3D.new()
+	outdoor_fill = fill
 	fill.light_color = Color(0.62, 0.72, 1.0)
 	fill.light_energy = 0.22
 	fill.light_specular = 0.0
@@ -314,6 +316,9 @@ func _kart_for(c: Dictionary) -> KartModel:
 ## Put a racer (character dict, optionally with chassis/kart keys) on the set.
 func show_racer(c: Dictionary, pop := true) -> void:
 	var km := _kart_for(c)
+	_last_paint = c.kart
+	if studio and studio.visible:
+		studio.display(km, c.kart)
 	set_ring_color(MenuUI.racer_color(c))
 	_centre_ring(km)
 	if km == current:
@@ -340,7 +345,20 @@ func set_view(view: String, snap := false) -> void:
 		return
 	var was := _view
 	_view = view
-	garage_light.visible = view == "garage"
+	var indoor := view in ["garage", "studio"]
+	if indoor and studio == null:
+		studio = Studio.new()
+		anchor.add_child(studio)
+		studio.build()
+	if studio:
+		studio.visible = indoor
+		if indoor and current:
+			studio.display(current, _last_paint)
+	camera.environment = studio.environment if indoor else null
+	course.visible = not indoor
+	sun.visible = not indoor
+	outdoor_fill.visible = not indoor
+	ring.visible = not indoor
 	var podium := view == "podium"
 	steps.visible = podium
 	turntable.visible = not podium
@@ -357,7 +375,7 @@ func set_view(view: String, snap := false) -> void:
 	_tgt_look = anchor.to_global(v["look"])
 	var dof := {"side": [9.5, 14.0], "garage": [9.9, 14.0], "sky": [22.0, 40.0], "podium": [16.0, 20.0]}
 	var dv: Array = dof.get(view, [12.0, 16.0])
-	if snap:
+	if snap or (indoor and was not in ["studio", "garage"]):
 		_snap_to(dv)
 	elif was == "title" or _cam_pos.distance_to(_tgt_pos) > 14.0:
 		_cut(_snap_to.bind(dv))
@@ -502,9 +520,11 @@ func _title_camera(dt: float) -> void:
 func _apply_cam() -> void:
 	# a slow hand-held drift on top of the framing, so the set never feels frozen
 	var sway := Vector3(sin(_t * 0.31) * 0.05, sin(_t * 0.47 + 1.0) * 0.03, sin(_t * 0.23 + 2.0) * 0.04)
+	if _view == "studio":
+		sway = Vector3.UP * camera_lift
 	camera.global_position = _cam_pos + sway
-	camera.look_at(_cam_look + sway * 0.3, Vector3.UP)
-	camera.fov = _fov
+	camera.look_at(_cam_look if _view == "studio" else _cam_look + sway * 0.3, Vector3.UP)
+	camera.fov = _fov - (zoom if _view == "studio" else 0.)
 	var ca := camera.attributes as CameraAttributesPractical
 	if ca:
 		ca.dof_blur_far_distance = _dof_far
@@ -548,7 +568,9 @@ func _process(dt: float) -> void:
 	if ring:
 		ring.position = turntable.transform * _ring_off + Vector3(0, 0.035, 0)
 	_rev = maxf(_rev - dt * 1.4, 0.0)
-	var ring_on := _view in ["side", "garage"]
+	if studio and studio.visible:
+		studio.deck.set_shader_parameter("spin", turntable.rotation.y)
+	var ring_on := _view == "side"
 	var ra := move_toward(_ring_a, 1.0 if ring_on else 0.0, dt * 2.0)
 	if ra != _ring_a:
 		_ring_a = ra

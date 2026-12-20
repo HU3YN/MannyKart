@@ -60,6 +60,10 @@ var _anim: Dictionary = {}
 var cursor: MenuUI.Cursor
 var _booting := false
 var _wm_handoff := false
+const PhotoMode := preload("res://scripts/garage/photo_mode.gd")
+var _photo: PhotoMode
+var _studio_return := "kart"
+var _studio_row := 0
 
 
 func _ready() -> void:
@@ -446,6 +450,13 @@ func _back() -> void:
 
 
 func _input(e: InputEvent) -> void:
+	if screen == "studio" and _lock <= 0.0 and not Game.is_transitioning():
+		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_RIGHT and e.pressed:
+			_back()
+		else:
+			var pos: Vector2 = e.position - frame.position if e is InputEventMouse else Vector2.ZERO
+			_photo.handle(e, pos)
+		return
 	if screen in ["kart", "paint"] and _lock <= 0.0 and not Game.is_transitioning():
 		if e is InputEventMouseMotion and e.button_mask & MOUSE_BUTTON_MASK_LEFT:
 			if Rect2(1060, 165, 860, 570).has_point(e.position - frame.position):
@@ -458,7 +469,10 @@ func _input(e: InputEvent) -> void:
 			key = e.physical_keycode
 		if e is InputEventJoypadButton and e.pressed:
 			button = e.button_index
-		if screen == "kart" and (key == KEY_C or button == JOY_BUTTON_X):
+		if key == KEY_V or button == JOY_BUTTON_RIGHT_STICK:
+			_open_studio()
+			get_viewport().set_input_as_handled()
+		elif screen == "kart" and (key == KEY_C or button == JOY_BUTTON_X):
 			_choose_view((_anim.angle_id + 1) % VIEW_ANGLES.size())
 			get_viewport().set_input_as_handled()
 		elif screen == "paint":
@@ -989,18 +1003,50 @@ const VIEW_ANGLES := [PI - 1.02, PI * .5 - .31, -.31]
 
 func _view_buttons() -> void:
 	var draw := func(ci: CanvasItem, _r: Rect2) -> void:
-		MenuUI.text(ci, Vector2(25, 57), "VIEW", 18, MenuUI.GOLD, HORIZONTAL_ALIGNMENT_LEFT, -1, "caps")
+		MenuUI.panel(ci, Rect2(524,20,177,58), MenuUI.TEAL, MenuUI.HAIR, 12)
+		MenuUI.text(ci, Vector2(524,57), "V   Studio", 24, MenuUI.INK, HORIZONTAL_ALIGNMENT_CENTER, 177, "strong")
 		for j in 3:
-			var rect := Rect2(121 + j * 193, 20, 181, 58)
+			var rect := Rect2(17 + j * 169, 20, 158, 58)
 			var on: bool = _anim.get("angle_id", -1) == j
 			MenuUI.panel(ci, rect, MenuUI.GOLD if on else MenuUI.INK, MenuUI.HAIR, 12)
 			MenuUI.text(ci, rect.position + Vector2(0, 37), ["Front", "Side", "Rear"][j], 24, MenuUI.INK if on else MenuUI.PAPER, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, "strong")
 	_anim.angle_id = 0
 	_anim.view_buttons = _garage_control(Vector2(1090, 64), Vector2(718, 98), draw, func(p: Vector2) -> void:
-		if p.x >= 115:
-			_choose_view(clampi(int((p.x - 115) / 193), 0, 2))
+		if p.x >= 518:
+			_open_studio()
 		else:
-			_choose_view((_anim.angle_id + 1) % 3))
+			_choose_view(clampi(int((p.x - 11) / 169), 0, 2)))
+
+
+func _open_studio() -> void:
+	_studio_return = screen
+	_studio_row = sel
+	Game.play_sfx("whoosh", -8.)
+	_goto("studio")
+
+
+func _screen_studio() -> void:
+	stage.set_view("studio")
+	backdrop.visible = false
+	help.visible = false
+	_photo = PhotoMode.new()
+	cur.add_child(_photo)
+	_photo.setup(stage)
+	on_accept = func(_i: int, _p: Vector2) -> void:
+		if not _photo.capturing:
+			_photo.toggle_spin()
+	on_back = func() -> void:
+		if _photo.capturing:
+			return
+		_photo.set_process(false)
+		stage.zoom = 0.
+		stage.camera_lift = 0.
+		stage.studio.set_lighting(0)
+		help.visible = true
+		backdrop.visible = true
+		_goto(_studio_return, -1)
+		_select(_studio_row)
+	_photo.closed.connect(_back)
 
 
 func _choose_view(index: int) -> void:
@@ -1228,6 +1274,9 @@ func _paint_sets(stock: Array, refresh: Callable) -> MenuUI.Card:
 
 func _screen_paint() -> void:
 	var refresh := _showroom("Paint shop")
+	var studio_label := func(ci: CanvasItem, r: Rect2) -> void:
+		MenuUI.text(ci, Vector2(0,43), "V   Studio", 24, MenuUI.TEAL, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, "strong")
+	_garage_control(Vector2(836,104), Vector2(210,68), studio_label, func(_p: Vector2) -> void: _open_studio())
 	_help([["arrows", "Customize"], ["R", "Paint set"], ["Q / E", "Rotate"], ["Enter", "Next"], ["Esc", "Garage"]])
 	var own: Dictionary = Game.CHARACTERS[Game.player_character]
 	var design := KartModel.design(own.name)
@@ -1756,7 +1805,7 @@ func _fake_cup_race(finish: Array) -> void:
 
 func _snap_and_settle(secs: float) -> void:
 	await get_tree().process_frame
-	var v: Dictionary = {"title": "title", "main": "side", "options": "side", "class": "sky", "racer": "side", "kart": "garage", "paint": "garage", "track": "sky", "standings": "sky", "podium": "podium"}
+	var v: Dictionary = {"title": "title", "main": "side", "options": "side", "class": "sky", "racer": "side", "kart": "garage", "paint": "garage", "studio": "studio", "track": "sky", "standings": "sky", "podium": "podium"}
 	stage.set_view(v.get(screen, "side"), true)
 	# both clocks: on a slow software renderer the engine caps each frame's step, so
 	# game time (what the tweens run on) can lag far behind the wall clock
