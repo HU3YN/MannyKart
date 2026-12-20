@@ -1,13 +1,13 @@
 shader_type canvas_item;
-// Warm white to gold foil for the game wordmark, with one diagonal light sweep.
+// Pearl to ice blue foil for the game wordmark, with one diagonal light sweep.
 uniform float top_y = 0.0;        // cap top, local px
 uniform float bot_y = 100.0;      // baseline, local px
 uniform float width = 1000.0;     // wordmark width, local px
 uniform float sweep = -1.0;       // -1 = off, 0..1 = band position across the mark
 uniform float sweep_w = 46.0;
-uniform vec4 c_top : source_color = vec4(1.0, 0.976, 0.93, 1.0);
-uniform vec4 c_mid : source_color = vec4(0.985, 0.88, 0.66, 1.0);
-uniform vec4 c_bot : source_color = vec4(0.84, 0.6, 0.24, 1.0);
+uniform vec4 c_top : source_color = vec4(0.89, 0.96, 1.0, 1.0);
+uniform vec4 c_mid : source_color = vec4(1.0, 1.0, 0.99, 1.0);
+uniform vec4 c_bot : source_color = vec4(0.59, 0.82, 0.97, 1.0);
 varying vec2 lp;
 
 void vertex() {

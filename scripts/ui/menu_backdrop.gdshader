@@ -89,11 +89,10 @@ void fragment() {
 		o = over(o, vec4(c, mix(0.7, 0.9, uv.y) * full));
 	}
 	if (title > 0.001) {
-		float a = smoothstep(0.42, 1.0, uv.y) * 0.72;
-		a = max(a, (1.0 - smoothstep(0.0, 0.6, uv.x)) * smoothstep(0.4, 1.0, uv.y) * 0.5);
-		vec3 c = mix(night_a.rgb, night_b.rgb, 0.6);
-		o = over(o, vec4(c, a * title));
-		o = over(o, vec4(night_b.rgb, (1.0 - smoothstep(0.0, 0.22, uv.y)) * 0.38 * title));
+		float left = 1.0 - smoothstep(.28, .62, uv.x);
+		float a = smoothstep(.46, .85, uv.y) * (.08 + left * .78);
+		a += (1.0 - a) * smoothstep(.87, 1.0, uv.y) * .46;
+		o = over(o, vec4(vec3(.025, .058, .145), a * title));
 	}
 	if (dip > 0.001) {
 		o = over(o, vec4(0.02, 0.02, 0.06, dip));

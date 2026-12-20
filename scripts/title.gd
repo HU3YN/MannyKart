@@ -27,10 +27,10 @@ const VERSION := "v1.1"
 const LEFT := 112.0
 ## The title wordmark: lower-left, at up to this scale of its 168 px design size,
 ## no wider than TITLE_WM_MAX_W, its bottom edge on TITLE_WM_BOTTOM.
-const TITLE_WM_SCALE := 0.7
+const TITLE_WM_SCALE := 0.745
 const TITLE_WM_MAX_W := 840.0
 const TITLE_WM_LEFT := LEFT - 10.0
-const TITLE_WM_BOTTOM := 856.0
+const TITLE_WM_BOTTOM := 874.0
 
 static var _main_sel := 0
 static var _booted := false
@@ -568,8 +568,9 @@ func _ground(mode: String, accent := MenuUI.GOLD, floor_glow := 0.0) -> void:
 # ------------------------------------------------------------------ title
 
 func _screen_title() -> void:
-	stage.set_view("title")
-	stage.show_racer(Game.player_cdata())
+	stage.start_grid()
+	stage.set_view("title", _wm_handoff)
+	stage.show_racer(Game.player_cdata(), false)
 	_ground("title")
 	_help([])
 	var wm := Wordmark.new(168)
@@ -607,20 +608,25 @@ func _screen_title() -> void:
 		cur.add_child(sp)
 		sparks.append(sp)
 	_anim["sparks"] = sparks
-	var y := TITLE_WM_BOTTOM + 40.0
+	var y := TITLE_WM_BOTTOM + 27.0
 	var prompt := MenuUI.Painter.new()
-	prompt.position = Vector2(LEFT, y)
-	prompt.size = Vector2(340, 56)
-	prompt.pivot_offset = Vector2(26, 28)
+	prompt.size = Vector2(336, 64)
+	prompt.pivot_offset = prompt.size * .5
+	prompt.position = Vector2(TITLE_WM_LEFT + wm.size.x * ws * .5 - prompt.pivot_offset.x, y)
 	prompt.fn = func(ci: CanvasItem, r: Rect2, _tt: float) -> void:
-		var f := MenuUI.font(760, 112, false, 5.0)
-		var tw2 := f.get_string_size("PRESS ENTER", HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
-		var pr := Rect2(0, 6, tw2 + 92, 44)
-		ci.draw_style_box(MenuUI.box(Color(MenuUI.DEEP, 0.55), 22, Color(MenuUI.GOLD, 0.85), 2, Color(MenuUI.GOLD, 0.22), 12), pr)
-		MenuUI.badge(ci, "race", Vector2(28, r.size.y * 0.5), 15.0, MenuUI.GOLD, 1.0)
-		ci.draw_string(f, Vector2(56, r.size.y * 0.5 + 7.5), "PRESS ENTER", HORIZONTAL_ALIGNMENT_LEFT, -1, 20, MenuUI.PAPER)
+		var ink := Color("0b1a35")
+		var gold := Color("ffcf42")
+		var poly := PackedVector2Array([Vector2(18,0),Vector2(336,0),Vector2(318,64),Vector2(0,64)])
+		ci.draw_colored_polygon(poly, gold)
+		ci.draw_polyline(PackedVector2Array([poly[3],poly[2],poly[1]]), Color("de8525"), 4., true)
+		MenuUI.badge(ci, "race", Vector2(50,32), 17., ink, 1.)
+		var label := "PRESS ENTER" if Input.get_connected_joypads().is_empty() else "PRESS A"
+		ci.draw_string(MenuUI.display(900,.7), Vector2(74,42), label, HORIZONTAL_ALIGNMENT_CENTER, 190, 23, ink)
+		for i in 2:
+			MenuUI.chevron(ci, Vector2(278 + 13*i,32), 10, 1, ink, 4.)
 	prompt.modulate.a = 0.0
 	cur.add_child(prompt)
+	Input.joy_connection_changed.connect(prompt.queue_redraw.unbind(2))
 	_anim["prompt"] = prompt
 	MenuUI.add_label(cur, VERSION, 15, Vector2(W - 260, H - 70), Vector2(200, 30), Color(MenuUI.MUTED, 0.85), HORIZONTAL_ALIGNMENT_RIGHT, "caps")
 	on_accept = func(_i: int, _p: Vector2) -> void:
@@ -640,8 +646,8 @@ func _anim_title(_dt: float) -> void:
 	if pt:
 		var k := clampf((_screen_t - 1.0) / 0.6, 0.0, 1.0)
 		var br := 0.5 + 0.5 * sin((_screen_t - 1.0) * TAU / 2.4 - PI * 0.5)
-		pt.modulate.a = k * (0.62 + 0.38 * br)
-		var s := 1.0 + 0.025 * br * k
+		pt.modulate.a = k * (.90 + .10 * br)
+		var s := 1.0 + 0.014 * br * k
 		pt.scale = Vector2(s, s)
 	var sparks: Array = _anim.get("sparks", [])
 	for k in sparks.size():
