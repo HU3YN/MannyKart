@@ -13,6 +13,7 @@ render_mode diffuse_burley;
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 uniform vec3 base_color : source_color = vec3(0.30, 0.31, 0.36);
 uniform vec3 line_color : source_color = vec3(0.97, 0.96, 0.92);
+uniform bool polished = false;
 uniform float glow = 0.0;
 uniform vec3 glow_a : source_color = vec3(0.2, 1.0, 0.9);
 uniform vec3 glow_b : source_color = vec3(1.0, 0.3, 0.8);
@@ -256,5 +257,14 @@ void fragment() {
 		ROUGHNESS = clamp(mix(rough, rough - 0.38, pool) + (g2 - 0.5) * 0.1 * near, 0.32, 1.0);
 		SPECULAR = mix(0.3, 0.55, pool);
 		EMISSION += lamp_color * pool * (0.08 + col * 2.0);
+	}
+	// Let Ultra reflections catch the smooth binder between stones, the
+	// compacted frost and the painted lines. The shoulders stay matte.
+	if (polished) {
+		float finish = smoothstep(.32,.72,.68*n2+.32*n1) * (1.-smoothstep(.72,.98,lat));
+		float film = max(frost*.68,glow) * finish;
+		ROUGHNESS = mix(ROUGHNESS,.19+.08*g1,film*.88);
+		ROUGHNESS = mix(ROUGHNESS,.32,max(paint,dpaint)*.64);
+		SPECULAR = mix(SPECULAR,.58,film);
 	}
 }

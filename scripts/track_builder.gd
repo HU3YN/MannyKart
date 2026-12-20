@@ -70,6 +70,7 @@ func build(parent: Node3D, track: TrackData, definition: Dictionary) -> void:
 	_build_terrain()
 	_build_water()
 	_build_scenery()
+	preload("res://scripts/tracks/race_day/lighting.gd").balance(parent, def)
 	if Game.autotest or Game.shots_dir != "":
 		var st := _stats(root)
 		if OS.get_cmdline_user_args().has("--tri-report"):
@@ -154,6 +155,7 @@ func _build_road() -> void:
 	var chunk := 120
 	var start := 0
 	var mat := _shader_mat("res://shaders/road.gdshader")
+	mat.set_shader_parameter("polished", Game.graphics == 2 and not Game.light_gpu())
 	mat.set_shader_parameter("base_color", th["road"])
 	mat.set_shader_parameter("line_color", th["line"])
 	mat.set_shader_parameter("glow", th["glow"])
@@ -598,42 +600,8 @@ func _build_gantry() -> void:
 	g.name = "Gantry"
 	g.transform = Transform3D(Basis(b.x, Vector3.UP, b.x.cross(Vector3.UP)).orthonormalized(), td.pts[i])
 	root.add_child(g)
-	var pillar_m := U.mat(Color(0.95, 0.95, 0.97), 0.35, 0.0, 0.6)
-	var beam_m := U.mat(Color(0.1, 0.55, 0.95), 0.3, 0.1, 0.8)
-	for s in [-1.0, 1.0]:
-		g.add_child(U.mesh_node(P.rounded_box(Vector3(1.2, 11.0, 1.2), 0.32), pillar_m, Vector3(s * span, 4.0, 0)))
-		g.add_child(U.mesh_node(U.cyl(0.9, 1.1, 0.6), U.mat(Color(1.0, 0.75, 0.1), 0.4), Vector3(s * span, 9.8, 0)))
-	g.add_child(U.mesh_node(P.rounded_box(Vector3(span * 2.0 + 1.2, 2.6, 0.9), 0.3), beam_m, Vector3(0, 8.6, 0)))
-	# checkered strip under the banner
-	var strip := Node3D.new()
-	g.add_child(strip)
-	var cw := 1.0
-	var count := int((span * 2.0) / cw)
-	for k in count:
-		for r in 2:
-			var col := Color(0.05, 0.05, 0.06) if (k + r) % 2 == 0 else Color(0.98, 0.98, 0.98)
-			strip.add_child(U.mesh_node(U.box(Vector3(cw, 0.4, 0.95)), U.mat(col, 0.5), Vector3(-span + cw * (k + 0.5), 7.1 - r * 0.4, 0)))
-	for face in [-1.0, 1.0]:
-		var lbl := Label3D.new()
-		lbl.text = Branding.GAME_TITLE
-		lbl.font = load("res://assets/fonts/LilitaOne-Regular.ttf")
-		lbl.font_size = 150
-		lbl.pixel_size = 0.009
-		lbl.outline_size = 36
-		lbl.modulate = Color(1.0, 0.92, 0.3)
-		lbl.outline_modulate = Color(0.08, 0.1, 0.3)
-		lbl.position = Vector3(0, 8.65, face * 0.47)
-		lbl.rotation.y = 0.0 if face > 0 else PI
-		lbl.shaded = false
-		g.add_child(lbl)
-	# start lights face the grid (which sits behind the line)
-	for k in 5:
-		var housing := U.mesh_node(U.cyl(0.5, 0.5, 0.3), U.mat(Color(0.08, 0.08, 0.1), 0.5), Vector3(-3.0 + k * 1.5, 10.7, 0.0), Vector3(PI / 2, 0, 0))
-		g.add_child(housing)
-		var lamp := U.mesh_node(U.sphere(0.38, 16, 8), U.mat(Color(0.2, 0.05, 0.05), 0.3), Vector3(-3.0 + k * 1.5, 10.7, 0.22))
-		g.add_child(lamp)
-		start_lights.append(lamp)
-	g.add_child(U.mesh_node(U.box(Vector3(8.6, 1.4, 0.3)), U.mat(Color(0.08, 0.08, 0.1), 0.5), Vector3(0, 10.7, -0.05)))
+	preload("res://scripts/tracks/race_day/gantry.gd").install(
+			g, span, th, def.get("seed", 1), start_lights, root.get_parent().has_method("_set_lights"))
 
 
 func _build_boost_pads() -> void:
@@ -1280,7 +1248,8 @@ func _scatter(mesh: Mesh, count: int, o: Dictionary) -> Array[MultiMeshInstance3
 func _multi(mesh: Mesh, xforms: Array, colors: Array, mat: Material, shadows := true, custom := false) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_colors = not custom
+	# OpenGL otherwise multiplies vertex colour by black on custom-only instances.
+	mm.use_colors = not custom or RenderingServer.get_current_rendering_method() == "gl_compatibility"
 	mm.use_custom_data = custom
 	mm.mesh = mesh
 	mm.instance_count = xforms.size()
@@ -1289,6 +1258,8 @@ func _multi(mesh: Mesh, xforms: Array, colors: Array, mat: Material, shadows := 
 		var c: Color = colors[k] if k < colors.size() else Color.WHITE
 		if custom:
 			mm.set_instance_custom_data(k, c)
+			if mm.use_colors:
+				mm.set_instance_color(k, Color.WHITE)
 		else:
 			mm.set_instance_color(k, c)
 	var mmi := MultiMeshInstance3D.new()
@@ -1564,6 +1535,11 @@ func _build_lamps() -> void:
 	var sculpted: bool = P._has("lamp_arm") and P._has("lamp_head")
 	var post_c := Color(0.16, 0.16, 0.24)
 	while i < td.n:
+		# The illuminated arch replaces the lamp pair at the line.
+		if i == 0 or td.n - i < 12:
+			i += 40
+			k += 1
+			continue
 		for side in [-1.0, 1.0]:
 			var p := td.point_at(i, side * (td.hw[i] + TrackData.SHOULDER + 1.8))
 			var r := Vector3(td.right[i].x, 0, td.right[i].z).normalized()

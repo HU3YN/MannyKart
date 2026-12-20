@@ -35,7 +35,10 @@ void vertex() {
 }
 
 void fragment() {
-	float core = 1.-abs(UV.x*2.-1.);
+	// MSAA can sample the pixel centre outside a subpixel spark ribbon.
+	// Bound the extrapolated UVs before the power and additive blend.
+	vec2 uv = clamp(UV, vec2(0.), vec2(1.));
+	float core = 1.-abs(uv.x*2.-1.);
 	ALBEDO = COLOR.rgb*3.2 + vec3(pow(core,6.)*.36);
-	ALPHA = COLOR.a*core*(1.-UV.y);
+	ALPHA = clamp(COLOR.a, 0., 1.)*core*(1.-uv.y);
 }

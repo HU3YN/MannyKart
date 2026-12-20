@@ -12,5 +12,11 @@ void vertex() {
 
 void fragment() {
 	ALBEDO = mix(COLOR.rgb, COLOR.rgb * shirt, step(0.5, UV.x));
+	// The mesh library stores linear skin and cloth colours. The OpenGL
+	// renderer needs display-space values for the shaded rows under the roof.
+	if (OUTPUT_IS_SRGB) {
+		ALBEDO = sqrt(max(ALBEDO, vec3(.0)));
+		EMISSION = ALBEDO*.19;
+	}
 	ROUGHNESS = 0.65;
 }

@@ -14,6 +14,7 @@ uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 uniform vec3 base_color : source_color = vec3(0.30, 0.31, 0.36);
 uniform vec3 line_color : source_color = vec3(0.97, 0.96, 0.92);
 uniform vec3 edge_tint : source_color = vec3(.3,.52,.65);
+uniform bool polished = false;
 uniform float glow = 0.0;
 uniform bool riviera = false;
 uniform bool vale = false;
@@ -343,5 +344,14 @@ void fragment() {
 		SPECULAR = mix(.63,.28,frostline);
 		ROUGHNESS = mix(film,.78,frostline);
 		EMISSION = vec3(.12,.54,.72)*(.045+side*.91+flake*.54) + vec3(1.25,.63,.18)*diamond*mid;
+	}
+	// Let Ultra reflections catch the smooth binder between stones, the
+	// compacted frost and the painted lines. The shoulders stay matte.
+	if (polished && !riviera && !palace && !vale) {
+		float finish = smoothstep(.32,.72,.68*n2+.32*n1) * (1.-smoothstep(.72,.98,lat));
+		float film = max(frost*.68,glow) * finish;
+		ROUGHNESS = mix(ROUGHNESS,.19+.08*g1,film*.88);
+		ROUGHNESS = mix(ROUGHNESS,.32,max(paint,dpaint)*.64);
+		SPECULAR = mix(SPECULAR,.58,film);
 	}
 }
