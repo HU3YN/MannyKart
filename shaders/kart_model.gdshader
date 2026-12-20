@@ -23,6 +23,7 @@ shader_type spatial;
 // fades out by screen footprint, so far surfaces stay calm and never shimmer.
 
 uniform vec4 slot_cols[8];
+uniform bool showcase = false;
 uniform int paint_finish = 0;
 // colour richness (applied in linear light, greys and whites unchanged)
 uniform float saturation : hint_range(0.0, 2.0) = 1.16;
@@ -222,6 +223,11 @@ void fragment() {
 		lin = mix(lin, dust_col * 0.5, clamp(dust, 0.0, 0.6));
 	}
 	lin *= 1.0 + tone;
+	// The Compatibility path accumulates light in sRGB. Convert the
+	// finished linear base colour back once, after the fabric and paint details.
+	if (showcase && OUTPUT_IS_SRGB) {
+		lin = mix(12.92 * lin, 1.055 * pow(max(lin, vec3(0.0)), vec3(1.0 / 2.4)) - .055, greaterThan(lin, vec3(.0031308)));
+	}
 	ALBEDO = lin;
 	if (detail > 0.0 && hgt != 0.0) {
 		NORMAL = bump(NORMAL, VERTEX, hgt);
@@ -275,6 +281,14 @@ void fragment() {
 	float nv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	float fr = pow(1.0 - nv, 3.0);
 	EMISSION = lin * COLOR.a * 4.0 + lin * fr * v_soft * velvet_glow;
+	// At close range show the curved glass around the light. A headlamp
+	// shouldn't read as a white disc when the camera catches its reflector.
+	if (showcase && k == K_GLOW) {
+		float core = smoothstep(.54, 1., nv);
+		float level = OUTPUT_IS_SRGB ? .73 : 1.26;
+		ALBEDO = lin * (.20 + .09 * core);
+		EMISSION = lin * min(COLOR.a * 4., level) * (.55 + .45 * core);
+	}
 }
 
 float ggx(float ndh, float a) {
