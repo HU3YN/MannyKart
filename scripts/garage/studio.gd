@@ -50,7 +50,7 @@ func build() -> void:
 	environment.tonemap_mode = Environment.TONE_MAPPER_ACES
 	environment.tonemap_white = 5.
 	environment.glow_enabled = Game.graphics > 0
-	environment.glow_intensity = .39
+	environment.glow_intensity = .25
 	environment.glow_bloom = .018
 	if Game.graphics == 2 and not Game.light_gpu():
 		environment.ssao_enabled = true
@@ -85,11 +85,11 @@ func build() -> void:
 	add_child(kicker)
 	kicker.position = Vector3(1.86,2.45,-2.34)
 	kicker.omni_range = 6.
-	kicker.light_energy = 2.55 if compatibility else 7.5
+	kicker.light_energy = 2.55 if compatibility else 3.4
 	add_child(fill)
 	fill.position = Vector3(2.45,2.25,3.2)
 	fill.omni_range = 6.7
-	fill.light_energy = 1.85 if compatibility else 3.4
+	fill.light_energy = 1.85 if compatibility else 2.0
 	fill.light_specular = .44
 	set_lighting(0)
 
