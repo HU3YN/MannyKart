@@ -12,6 +12,45 @@ func _check(ok: bool, message: String) -> void:
 		failures += 1
 		push_error(message)
 
+func _studio(menu, game) -> void:
+	var previous: String = menu.screen
+	var row: int = menu.sel
+	var chosen: Dictionary = game.player_cdata()
+	var model = menu.stage.current
+	menu._open_studio()
+	_check(menu.screen == "studio" and menu.stage.studio.visible and not menu.stage.course.visible, "Studio set")
+	_check(not menu.help.visible and not menu.backdrop.visible, "Unexpected menu layers")
+	_check(menu.stage.camera.environment == menu.stage.studio.environment, "Lighting override")
+	menu._accept()
+	_check(not menu._photo.moving, "Pause rotation")
+	for i in [1, 2, 0, 2]:
+		menu._photo.set_light(i)
+		_check(menu.stage.studio.lighting == i, "Studio light")
+	var wheel := InputEventMouseButton.new()
+	wheel.button_index = MOUSE_BUTTON_WHEEL_UP
+	wheel.pressed = true
+	for j in 12:
+		menu._photo.handle(wheel, Vector2.ZERO)
+	_check(menu._photo.zoom_target == 17., "Zoom bounds")
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	menu._photo.handle(press, Vector2(960,540))
+	var start_angle: float = menu.stage.spin
+	var drag := InputEventMouseMotion.new()
+	drag.relative = Vector2(70, 40)
+	drag.button_mask = MOUSE_BUTTON_MASK_LEFT
+	menu._photo.handle(drag, Vector2(1030,580))
+	_check(menu.stage.spin != start_angle and menu._photo.lift_target > 0., "Camera orbit")
+	menu.stage.zoom = 17.
+	menu.stage.camera_lift = 1.
+	menu.on_back.call()
+	_check(menu.screen == previous and menu.sel == row, "Studio return")
+	_check(menu.stage.current == model and game.player_cdata() == chosen, "Studio changed the build")
+	_check(menu.stage.zoom == 0. and menu.stage.camera_lift == 0. and menu.stage.studio.lighting == 0, "Studio reset")
+	_check(menu.help.visible and menu.backdrop.visible, "Missing menu layers")
+
+
 func _run() -> void:
 	var game = root.get_node("Game")
 	game.autotest = true
@@ -59,6 +98,7 @@ func _run() -> void:
 			_check(absf(preview.body_root.rotation.z) > 0.01, "Bike did not lean")
 		await process_frame
 	menu._select(12)
+	_studio(menu, game)
 	menu._accept()
 	_check(menu.screen == "paint" and menu.items.size() == 6, "Paint screen")
 	var original = menu.stage.current
@@ -86,6 +126,7 @@ func _run() -> void:
 		var c: Color = game.PAINTS[menu.SWATCHES[i + 1]]
 		_check(colors[[1, 3, 5][i]].is_equal_approx(Vector4(c.r, c.g, c.b, 1)), "Paint slot %d" % i)
 	var chosen: Dictionary = game.player_cdata()
+	_studio(menu, game)
 	# A saved setup is local to its model, and can be changed, recalled or removed.
 	menu._anim.favorite_action.call(true)
 	_check(game.favorites.get("sport") == game.current_look(), "Favorite save")
@@ -105,6 +146,8 @@ func _run() -> void:
 	menu._select(5)
 	menu._accept()
 	_check(menu.screen == "track", "Could not continue to courses")
+	_check(not menu.stage.studio.visible and menu.stage.course.visible and menu.stage.sun.visible, "Course not restored")
+	_check(menu.stage.camera.environment == null, "Studio lighting leaked into course view")
 	menu.on_back.call()
 	_check(menu.screen == "paint", "Back from course")
 	menu.on_back.call()
@@ -124,5 +167,5 @@ func _run() -> void:
 	_check(menu.stage._cache.size() <= 36, "Unbounded cache")
 	game.reset_vehicle()
 	_check(game.player_cdata().chassis == game.CHARACTERS[23].weight and game.kart_trim == -1 and game.kart_rim == 0, "Signature setup")
-	print("showroom_check: %d models, 3 paint channels, 4 finishes, 10 wheel choices, favorite round trip, %d failure(s)" % [ids.size(), failures])
+	print("showroom_check: %d models, 3 paint channels, 4 finishes, 10 wheel choices, favorites, studio, %d failure(s)" % [ids.size(), failures])
 	quit(1 if failures else 0)
