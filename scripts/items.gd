@@ -8,9 +8,16 @@ extends RefCounted
 ##   mega    - Mega Jelly: long boost (back of the pack only)
 ##   shield  - Bubble Shield: blocks one hit for 10 seconds
 
+##   pulse   - Pulse Pop: short-range shockwave
+##   magnet  - Flux Magnet: turns nearby enemy hazards into boost
+##   twin    - Twin Turbo: a pair of independently timed boosts
+
+const PULSE_RADIUS := 7.
+const MAGNET_RADIUS := 14.
 const NAMES := {
 	"rocket": "Zap Rocket", "goo": "Goo Blob", "jelly": "Turbo Jelly",
 	"mega": "Mega Jelly", "shield": "Bubble Shield",
+	"pulse": "Pulse Pop", "magnet": "Flux Magnet", "twin": "Twin Turbo",
 }
 
 
@@ -48,22 +55,25 @@ static func goo_model() -> Node3D:
 	return n
 
 
-static func gem_mesh() -> ArrayMesh:
-	# faceted gem: octahedron stretched vertically, flat shaded
+## One shared rounded die. Local UVs keep each enamel face upright.
+static var _box: ArrayMesh
+
+static func prize_mesh() -> ArrayMesh:
+	if _box:
+		return _box
 	var mb := MB.new()
-	var top := Vector3(0, 0.95, 0)
-	var bot := Vector3(0, -0.95, 0)
-	var ring: Array[Vector3] = []
-	for k in 6:
-		var a := TAU * k / 6.0
-		ring.append(Vector3(cos(a) * 0.8, 0.0, sin(a) * 0.8))
-	for k in 6:
-		var a := ring[k]
-		var b := ring[(k + 1) % 6]
-		for apex in [top, bot]:
-			var n = (a - apex).cross(b - apex).normalized()
-			var centre = (a + b + apex) / 3.0
-			if n.dot(centre) < 0.0:
-				n = -n
-			mb.tri(mb.add(apex, n, Vector2(0.5, 0.0)), mb.add(a, n, Vector2(0, 1)), mb.add(b, n, Vector2(1, 1)))
-	return mb.commit()
+	const GRID := [-1., -.92, -.84, -.76, -.68, .68, .76, .84, .92, 1.]
+	var stride := GRID.size()
+	for face: Vector3 in [Vector3.LEFT, Vector3.RIGHT, Vector3.UP, Vector3.DOWN, Vector3.BACK, Vector3.FORWARD]:
+		var up := Vector3.UP if face.y == 0. else Vector3.FORWARD
+		var right := up.cross(face)
+		for y in stride:
+			for x in stride:
+				var p: Vector3 = face + right * GRID[x] + up * GRID[y]
+				var core := p.clampf(-.68, .68)
+				var n := (p - core).normalized()
+				var i := mb.add((core + n * .32) * .64, n, Vector2(GRID[x], GRID[y]))
+				if x and y:
+					mb.quad(i - stride - 1, i - stride, i, i - 1)
+	_box = mb.commit()
+	return _box

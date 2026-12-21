@@ -81,7 +81,20 @@ Double-click `MannyKart.exe`. No install needed. Settings and best times are sav
 
 Drift tips: hold drift while turning. Sparks go green, then pink, then gold; release for a bigger boost each time. Press accelerate just as the last countdown number disappears for a rocket start.
 
-Items: Zap Rocket (homes in on the racer ahead), Goo Blob (dropped puddle that spins racers out), Turbo Jelly and Mega Jelly (speed boosts), Bubble Shield (blocks one hit).
+### Item boxes
+
+Drive through a floating question mark with an empty slot. The ring on the road fills as the box recharges. Press the item button once the reel stops.
+
+| Item | How to use it |
+|---|---|
+| Pulse Pop | Spin rivals within 7 metres. A Bubble Shield blocks the wave. |
+| Flux Magnet | Turn enemy rockets and goo within 14 metres into a boost. The first three hazards each add 0.55 seconds to the base 0.65 seconds. |
+| Twin Turbo | Boost for 1.3 seconds and keep a Turbo Jelly for a second press. Wait for the first burst to end to get the full benefit. |
+| Zap Rocket | Launch a homing rocket at the racer ahead. |
+| Goo Blob | Drop a puddle behind you that spins racers out. |
+| Turbo Jelly | Boost for 1.3 seconds. |
+| Mega Jelly | Boost for 2.6 seconds. Available near the back of the pack. |
+| Bubble Shield | Block one hit in the next 10 seconds. |
 
 Tracks: the Manny Cup has Sunset Lagoon (tropical island), Redrock Canyon (desert), Frostpeak Pass (snowy mountains) and Midnight Causeway (night, glowing road). The Harbor, Petal, Lantern, Skyport, Wayfarer and Marquee Cups hold the twenty-four Horizons courses. Starway Rally is a long one-race event through Honeybell, Frostlight and Riviera, with a jump, a glide and a cannon flight.
 

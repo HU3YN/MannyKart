@@ -156,6 +156,8 @@ func _build() -> void:
 	for p in ([] if Game.mode in ["time_trial", "pure"] else builder.item_spots):
 		var box := ItemBox.new()
 		box.position = p
+		var row: int = builder.item_spot_idx[item_boxes.size()]
+		box.basis = Basis.looking_at(track.fwd[row], track.up[row])
 		add_child(box)
 		item_boxes.append(box)
 	if rally:
@@ -647,7 +649,7 @@ func _sim_step(dt: float, t: float) -> void:
 		k.step(dt, t)
 	_collide_karts()
 	_check_pads(dt)
-	_check_boxes()
+	_check_boxes(dt)
 	_update_projectiles(dt)
 	_update_places()
 	if rally and state in ["race", "done"]:
@@ -759,15 +761,18 @@ func _check_pads(dt: float) -> void:
 					Game.play_sfx("boost", -2.0)
 
 
-func _check_boxes() -> void:
+func _check_boxes(dt: float) -> void:
 	for box in item_boxes:
 		if not box.active:
-			continue
+			box.recharge(dt)
+			if not box.active:
+				continue
 		for k in karts:
 			if k.position.distance_squared_to(box.position) < 5.5:
+				if k.finished or _out_place.has(k) or not k.give_item_from_box():
+					continue
 				box.take()
-				if k.give_item_from_box():
-					stat("item_box_collected")
+				stat("item_box_collected")
 				if k == player or k.position.distance_to(player.position) < 25.0:
 					burst(box.position, Color(1.0, 0.9, 0.5))
 				break
@@ -785,7 +790,7 @@ func _update_projectiles(dt: float) -> void:
 			if p.kind == "goo" and k == p.owner_kart and p.life > 44.0:
 				continue
 			if k.position.distance_squared_to(p.position) < radius * radius:
-				if not k.hit(1.0 if p.kind == "rocket" else 0.85):
+				if not k.hit(1.0 if p.kind == "rocket" else 0.85, p.kind == "goo"):
 					continue   # still protected from its last hit: passes by
 				p.dead = true
 				burst(p.position + Vector3.UP * 0.5, Color(0.4, 1.0, 1.0) if p.kind == "rocket" else Color(0.75, 0.35, 1.0))
@@ -823,24 +828,79 @@ func _update_places() -> void:
 
 # ------------------------------------------------------------------ items
 
+# Percentages by race position. Leaders get counterplay, the back gets
+# more boost time. Use the live field after each elimination round.
+const FRONT := [["goo", 34], ["shield", 28], ["rocket", 14], ["magnet", 16], ["pulse", 8]]
+const MID := [["rocket", 25], ["jelly", 21], ["goo", 12], ["shield", 12], ["pulse", 15], ["magnet", 10], ["twin", 5]]
+const BACK := [["mega", 25], ["rocket", 22], ["jelly", 12], ["shield", 6], ["pulse", 10], ["magnet", 8], ["twin", 17]]
+
+
 func roll_item(k: Kart) -> String:
 	var frac := float(k.place - 1) / float(maxi(karts.size() - 1, 1))
-	var table: Array
-	if frac < 0.15:
-		table = [["goo", 45], ["shield", 35], ["rocket", 20]]
-	elif frac < 0.6:
-		table = [["rocket", 35], ["jelly", 30], ["goo", 20], ["shield", 15]]
-	else:
-		table = [["mega", 35], ["rocket", 35], ["jelly", 25], ["shield", 5]]
-	var total := 0
-	for e in table:
-		total += e[1]
-	var r := randi() % total
+	var table := FRONT if frac < .15 else (MID if frac < .6 else BACK)
+	var r := randi() % 100
 	for e in table:
 		r -= e[1]
 		if r < 0:
 			return e[0]
 	return "jelly"
+
+
+func pulse_target(from: Kart, other: Kart) -> bool:
+	if other == from or other.finished or _out_place.has(other) or other.hit_guard > 0.:
+		return false
+	var offset := other.position - from.position
+	return absf(offset.dot(from.ground_up)) < 3. and offset.length_squared() <= Items.PULSE_RADIUS ** 2
+
+
+func magnet_target(from: Kart, p: Projectile) -> bool:
+	if p.dead or p.owner_kart == from:
+		return false
+	var offset := p.position - from.position
+	return absf(offset.dot(from.ground_up)) < 3. and offset.length_squared() <= Items.MAGNET_RADIUS ** 2
+
+
+func fire_pulse(from: Kart) -> void:
+	_wave(from, Items.PULSE_RADIUS, Color("ff548e"), false)
+	for other in karts:
+		if pulse_target(from, other):
+			other.hit(.62) # respects Bubble Shield and the post-hit grace period
+	if from == player or from.position.distance_to(player.position) < 20.:
+		Game.play_sfx("pop", -2. if from == player else -9., .7)
+
+
+func fire_magnet(from: Kart) -> void:
+	_wave(from, Items.MAGNET_RADIUS, Color("56ffd5"), true)
+	var caught := 0
+	for p in projectiles:
+		if magnet_target(from, p):
+			p.dead = true # normal projectile cleanup also releases the AI's goo avoidance
+			caught += 1
+			if caught <= 3 and p.position.distance_to(player.position) < 45.:
+				burst(p.position, Color("56ffd5"))
+	from.add_boost(.65 + .55 * mini(caught, 3), 1)
+	if from == player:
+		Game.play_sfx("spark" if caught else "boost", -2., 1.28)
+
+
+# Short-lived rings sit in the road plane and cost nothing out of sight.
+func _wave(from: Kart, radius: float, tint: Color, inward: bool) -> void:
+	if from.position.distance_squared_to(player.position) > 70. * 70.:
+		return
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = tint
+	var ring := U.mesh_node(U.torus(.94, 1.), mat, from.position + from.ground_up * .58)
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ring.basis = Basis.looking_at(from.heading, from.ground_up)
+	add_child(ring)
+	var extent := Vector3(radius, 2.8, radius)
+	ring.scale = extent if inward else Vector3.ONE
+	var tween := ring.create_tween().set_parallel()
+	tween.tween_property(ring, "scale", Vector3.ONE if inward else extent, .33)
+	tween.tween_property(mat, "albedo_color:a", 0., .21).set_delay(.12)
+	tween.chain().tween_callback(ring.queue_free)
 
 
 func spawn_rocket(from: Kart) -> void:

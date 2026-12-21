@@ -1221,6 +1221,16 @@ func _use_item() -> void:
 			race.spawn_rocket(self)
 		"goo":
 			race.spawn_goo(self)
+		"pulse":
+			race.fire_pulse(self)
+		"magnet":
+			race.fire_magnet(self)
+		"twin":
+			# Leave a normal Turbo Jelly in the slot for the next button press.
+			item = "jelly"
+			add_boost(1.3, 1)
+			if is_player:
+				Game.play_sfx("boost", -1., 1.32)
 		"jelly":
 			add_boost(1.3, 1)
 			if is_player:
@@ -1237,7 +1247,7 @@ func _use_item() -> void:
 
 ## Spins the kart out. Returns false if the kart is still protected from its
 ## last hit, so the item passes by instead of hitting it again.
-func hit(strength := 1.0) -> bool:
+func hit(strength := 1.0, goo_splat := false) -> bool:
 	if hit_guard > 0.0:
 		return false
 	if shield_time > 0.0:
@@ -1259,7 +1269,7 @@ func hit(strength := 1.0) -> bool:
 	boost_hi_time = 0.0
 	boost_kind = 0
 	_cancel_drift(false)
-	_start_spin_fx(strength)
+	_start_spin_fx(strength, goo_splat)
 	if is_player:
 		Game.play_sfx("hit", 0.0)
 		if race:
@@ -1392,7 +1402,7 @@ func _update_effects(dt: float) -> void:
 			shield_mesh.visible = false
 
 
-func _start_spin_fx(strength: float) -> void:
+func _start_spin_fx(strength: float, goo_splat: bool) -> void:
 	_spin_base = wrapf(spin_angle, -PI, PI)
 	_spin_total = TAU * (2.0 if strength >= 0.95 else 1.0)
 	_spin_dur = maxf(spin_time, 0.3)
@@ -1400,7 +1410,7 @@ func _start_spin_fx(strength: float) -> void:
 	_spin_dir = 1.0 if randf() < 0.5 else -1.0
 	_sq_v -= 2.0
 	_dizzy_t = spin_time + 0.8
-	if strength < 0.95 and (is_player or (race and race.player and race.player.position.distance_squared_to(position) < 60.0 * 60.0)):
+	if goo_splat and (is_player or (race and race.player and race.player.position.distance_squared_to(position) < 60.0 * 60.0)):
 		_goo_splat()
 
 

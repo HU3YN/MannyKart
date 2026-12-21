@@ -26,9 +26,9 @@ uniform vec4 slot_cols[8];
 uniform bool showcase = false;
 uniform int paint_finish = 0;
 // colour richness (applied in linear light, greys and whites unchanged)
-uniform float saturation : hint_range(0.0, 2.0) = 1.16;
-uniform float slot_saturation : hint_range(0.0, 2.0) = 1.38;
-uniform float soft_saturation : hint_range(0.0, 2.0) = 1.2;
+uniform float saturation : hint_range(0.0, 2.0) = 1.07;
+uniform float slot_saturation : hint_range(0.0, 2.0) = 1.13;
+uniform float soft_saturation : hint_range(0.0, 2.0) = 1.06;
 // velvet: how far light wraps past the terminator and how strong the rim is
 uniform float soft_wrap : hint_range(0.0, 1.0) = 0.45;
 uniform float satin_wrap : hint_range(0.0, 1.0) = 0.16;
@@ -149,19 +149,47 @@ void fragment() {
 	float px = max(length(dFdx(op)), length(dFdy(op)));   // metres per pixel here
 	float hgt = 0.0;      // bump height (metres)
 	float tone = 0.0;     // albedo lift / darken
+	float grain = 0.0;
 	float cav = 1.0;      // cavity (ambient)
 	vec3 fib = vec3(0.0);
 	vec3 wt = pow(abs(on), vec3(4.0));
 	wt /= wt.x + wt.y + wt.z;
-	if (k == K_FABRIC) {
-		float per = 0.016;
+	if (k == K_PAINT) {
+		// Pigment suspended below a smooth coat. Object-space flecks disappear
+		// before a cell becomes a pixel, including on the spinning rims.
+		float mask = detail * keep(.022, px);
+		if (mask > 0.) {
+			float seed = vnoise(op * 116.);
+			float flakes = smoothstep(.32, .82, seed);
+			float amount = paint_finish == 1 ? .12 : (paint_finish == 2 ? 1. : .64);
+			grain = (flakes - .14) * amount * mask;
+			tone = .18 * grain;
+			lin += (.042 * amount * mask * flakes) * (lin + vec3(.42));
+		}
+	} else if (k == K_METAL) {
+		// Lathe lines follow the local axis of the fitting.
+		grain = sin((op.y + .32*op.z) * 515.) * keep(.012,px) * detail;
+		hgt = grain * .000055;
+		tone = grain * .065;
+	} else if (k == K_FABRIC) {
+		float per = 0.019;
 		float f = 6.2832 / per;
 		float w = wt.x * weave(op.yz, f) + wt.y * weave(op.zx, f) + wt.z * weave(op.xy, f);
 		float kf = keep(per, px) * detail;
 		float mot = vnoise(op * 28.0) * keep(0.035, px);
-		hgt = w * 0.00035 * kf;
-		tone = w * 0.05 * kf + mot * 0.03 * detail;
-		cav = 1.0 - 0.1 * max(-w, 0.0) * kf;
+		// Tailored panels. A recessed join with parallel rows of thread wraps
+		// around the local vertical axis of the cap, jacket or sleeve.
+		float angle = atan(op.z, op.x + .00001);
+		float rad = length(op.xz);
+		float seam = abs(sin(3. * angle + 1.5708)) * rad / 3.;
+		float fade = smoothstep(.064,.115,rad) * keep(.039,px) * detail;
+		float fold = (1. - smoothstep(.0008,.005,seam)) * fade;
+		float stitch = (1. - smoothstep(.0006,.0028,abs(seam-.009))) * fade;
+		stitch *= smoothstep(-.46,.1,cos((op.y + rad*.54)*365.)) * keep(.019,px);
+		hgt = w * .00039 * kf - .001 * fold + .00065 * stitch;
+		tone = w * .115 * kf + mot * .06 * detail - .25 * fold + .23 * stitch;
+		lin += vec3(.066,.051,.035) * stitch;
+		cav = 1. - .16 * max(-w, 0.) * kf - .19 * fold;
 	} else if (k == K_FUR) {
 		// strands combed along the part's own up axis (radial from the crown on top)
 		float th = atan(op.z, op.x);
@@ -175,8 +203,9 @@ void fragment() {
 		float clump = vnoise(op * vec3(22.0, 8.0, 22.0));
 		float amp = 0.35 + 0.65 * smoothstep(-0.4, 0.6, clump);
 		float s = (s1 * kf * 0.55 + s2 * kf2 * 0.45) * amp;
-		hgt = s * 0.0004;
-		tone = s * 0.045 + clump * 0.04 * keep(0.05, px) * detail;
+		float lock = sin(th * 33. + 2.8 * wav) * keep(6.2832 * rxz / 33., px) * detail;
+		hgt = s * .00056 + lock * .00045;
+		tone = s * .105 + lock * .061 + clump * .089 * keep(.05, px) * detail;
 		cav = 1.0 - 0.05 * max(-s, 0.0);
 		vec3 up = vec3(0.0, 1.0, 0.0);
 		vec3 rad = normalize(vec3(op.x, 0.0, op.z) + vec3(1e-4, 0.0, 0.0));
@@ -186,10 +215,12 @@ void fragment() {
 		float mot = vnoise(op * 22.0) * 0.6 + vnoise(op * 61.0) * 0.4;
 		tone = mot * 0.03 * keep(0.03, px) * detail;
 	} else if (k == K_RUBBER) {
+		lin += vec3(.008,.009,.012);
 		float gr = vnoise(op * 140.0);
 		tone = gr * 0.08 * keep(0.012, px) * detail;
 	} else if (k == K_TREAD || k == K_WALL) {
 		// wheel space: axis = X
+		lin += vec3(.012,.014,.019);
 		float th = atan(op.z, op.y);
 		float rr = length(op.yz);
 		float aux = max(v_aux, 0.3);
@@ -200,18 +231,22 @@ void fragment() {
 			// shallow sipes across the face, slightly angled, between fine ribs
 			float n_s = 45.0;
 			float sp = 6.2832 * rt / n_s;
-			float sip = pow(0.5 + 0.5 * cos(th * n_s + op.x / max(rt, 0.1) * 2.5), 6.0);
+			float sip = pow(0.5 + 0.5 * cos(th * n_s + abs(op.x) / max(rt, 0.1) * 10.), 6.0);
 			float rib = 0.5 + 0.5 * cos(op.x / max(rt, 0.1) * 30.0);
 			float kf = keep(sp, px) * detail;
 			float kr = keep(6.2832 * max(rt, 0.1) / 30.0, px) * detail;
-			hgt = -(sip * 0.0007 * kf + rib * 0.00025 * kr);
+			hgt = -(sip * 0.0013 * kf + rib * 0.00025 * kr);
 			cav = 1.0 - 0.5 * groove - 0.2 * sip * kf;
-			tone = 0.3 - 0.75 * groove - 0.15 * sip * kf + vnoise(op * 150.0) * 0.06 * keep(0.012, px) * detail;
+			tone = 0.3 - 0.75 * groove - 0.34 * sip * kf + vnoise(op * 150.0) * 0.06 * keep(0.012, px) * detail;
 		} else {
 			// moulded concentric rings on the outer wall
 			float ring = sin(rr / max(rt, 0.1) * 95.0);
 			float kr = keep(6.2832 * max(rt, 0.1) / 95.0, px) * detail * smoothstep(0.66, 0.74, v_aux) * (1.0 - smoothstep(0.88, 0.94, v_aux));
-			hgt = ring * 0.00025 * kr;
+			// Raised shoulder bead and a broken stripe stamped into the sidewall.
+			float band = (1. - smoothstep(.008,.023,abs(v_aux-.805))) * keep(.061,px) * detail;
+			float ticks = band * smoothstep(-.55,-.25,cos(th * 36. + v_aux*16.));
+			lin += vec3(.105,.094,.075) * ticks;
+			hgt = ring * .00036 * kr + ticks * .0008;
 			tone = vnoise(op * 150.0) * 0.06 * keep(0.012, px) * detail;
 		}
 		// dust: a pale band on the outer wall and the tread shoulders, heavier near the ground
@@ -219,13 +254,13 @@ void fragment() {
 		float below = clamp((MODEL_MATRIX[3].y - wp.y) / max(rt, 0.05), 0.0, 1.0);
 		float band = k == K_WALL ? smoothstep(0.78, 0.97, v_aux) : 0.25;
 		float dn = 0.75 + 0.25 * vnoise(op * 40.0);
-		float dust = (band * 0.22 + smoothstep(0.3, 0.95, below) * 0.3) * dn;
+		float dust = (band * 0.055 + smoothstep(0.3, 0.95, below) * 0.095) * dn;
 		lin = mix(lin, dust_col * 0.5, clamp(dust, 0.0, 0.6));
 	}
 	lin *= 1.0 + tone;
 	// The Compatibility path accumulates light in sRGB. Convert the
 	// finished linear base colour back once, after the fabric and paint details.
-	if (showcase && OUTPUT_IS_SRGB) {
+	if (OUTPUT_IS_SRGB) {
 		lin = mix(12.92 * lin, 1.055 * pow(max(lin, vec3(0.0)), vec3(1.0 / 2.4)) - .055, greaterThan(lin, vec3(.0031308)));
 	}
 	ALBEDO = lin;
@@ -273,7 +308,7 @@ void fragment() {
 		rough_env = 0.6;
 		spec_env = 0.2;
 	}
-	ROUGHNESS = rough_env;
+	ROUGHNESS = clamp(rough_env - grain * .075, .12, 1.);
 	SPECULAR = spec_env;
 	AO = mix(fill_floor, 1.0, smoothstep(-0.65, 0.55, ny)) * fill_all * cav;
 	AO_LIGHT_AFFECT = 0.0;
@@ -281,9 +316,18 @@ void fragment() {
 	float nv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	float fr = pow(1.0 - nv, 3.0);
 	EMISSION = lin * COLOR.a * 4.0 + lin * fr * v_soft * velvet_glow;
+	// Reflect the horizon as a soft ribbon over curved clearcoat, with a
+	// separate low-contrast pearl tint at grazing angles.
+	if (k == K_PAINT && (si == 0 || paint_finish != 1)) {
+		float horizon = (INV_VIEW_MATRIX * vec4(reflect(-VIEW,NORMAL),0.)).y;
+		float ribbon = smoothstep(.04,.18,horizon) * (1.-smoothstep(.19,.5,horizon));
+		vec3 tint = mix(vec3(.68,.81,1.), lin, .39);
+		float strength = showcase ? .115 : .087;
+		EMISSION += tint * strength * (ribbon + .75*fr) * (.55+.45*up) * (1.+grain);
+	}
 	// At close range show the curved glass around the light. A headlamp
 	// shouldn't read as a white disc when the camera catches its reflector.
-	if (showcase && k == K_GLOW) {
+	if (k == K_GLOW) {
 		float core = smoothstep(.54, 1., nv);
 		float level = OUTPUT_IS_SRGB ? .73 : 1.26;
 		ALBEDO = lin * (.20 + .09 * core);
@@ -330,6 +374,17 @@ void light() {
 	vec3 hue = mix(ALBEDO / mx, vec3(1.0, 0.55, 0.45), k == K_SKIN ? 0.32 : 0.2);
 	float band = d_wrap * (1.0 - d_wrap) * 4.0 * (1.0 - d_lam * 0.6);
 	DIFFUSE_LIGHT += lc * (diff + band * att_soft * mix(0.1, 0.42, soft) * hue);
+
+	// A soft bounce for moonlit courses. Use the directional key to scale
+	// it out at daylight levels. No extra light or shadow pass per kart.
+	if (LIGHT_IS_DIRECTIONAL && !showcase) {
+		float night = 1. - smoothstep(.68, 1.45, dot(lc, vec3(.21,.72,.07)));
+		night *= smoothstep(1.02, 1.36, lc.b / max(lc.r, .001));
+		float lift = .5 + .5 * clamp(dot(NORMAL,vec3(-.45,.65,.6)), -1.,1.);
+		float edge = pow(1. - clamp(dot(NORMAL, VIEW),0.,1.), 3.);
+		DIFFUSE_LIGHT += vec3(.84,.9,1.) * night * (.11+.29*lift);
+		SPECULAR_LIGHT += vec3(.06,.12,.21) * night * edge * lift;
+	}
 
 	vec3 H = normalize(LIGHT + VIEW);
 	float ndh = clamp(dot(NORMAL, H), 0.0, 1.0);

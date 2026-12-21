@@ -1,64 +1,65 @@
 class_name ItemBox
 extends Node3D
-## A floating prize gem. Driving through it starts the item roulette.
-## Taking it shatters the gem into candy-coloured shards; it pops back with a bounce.
+## Collision stays at the lane centre. Only the prize moves with the animation.
 
+const COOLDOWN := 2.2
 var active := true
 var respawn := 0.0
 var gem: MeshInstance3D
-var inner: MeshInstance3D
+var marker: MeshInstance3D
 var t := 0.0
-var base_y := 0.0
-var _s := 1.0     # pop-in scale spring
-var _sv := 0.0
-
+static var _enamel: ShaderMaterial
+static var _halo: PlaneMesh
 static var _shard_mesh: ArrayMesh
 static var _shard_mat: ShaderMaterial
 static var _shard_pm: ParticleProcessMaterial
 
 
 func _ready() -> void:
-	base_y = position.y
 	t = randf() * TAU
-	gem = MeshInstance3D.new()
-	gem.mesh = Items.gem_mesh()
-	var m := ShaderMaterial.new()
-	m.shader = load("res://shaders/item_box.gdshader")
-	gem.material_override = m
+	if not _enamel:
+		_enamel = ShaderMaterial.new()
+		_enamel.shader = preload("res://shaders/item_box.gdshader")
+		_halo = PlaneMesh.new()
+		_halo.size = Vector2.ONE * 2.15
+	gem = U.mesh_node(Items.prize_mesh(), _enamel, Vector3.ZERO)
 	gem.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(gem)
-	inner = MeshInstance3D.new()
-	inner.mesh = U.sphere(0.2, 16, 8)
-	inner.material_override = U.emissive(Color(1.0, 0.9, 0.5), 1.6)
-	add_child(inner)
+	# One independent progress dial per lane, aligned with the banked road.
+	var dial := ShaderMaterial.new()
+	dial.shader = preload("res://shaders/prize_dial.gdshader")
+	marker = U.mesh_node(_halo, dial, Vector3.DOWN * 1.24)
+	marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(marker)
+	_process(0.0)
 
 
 func _process(dt: float) -> void:
 	t += dt
+	gem.position.y = sin(t * 2.) * .12
+	gem.rotation = Vector3(.12 * cos(t), t * 1.16, .13 * sin(t))
+
+
+# Use the same clock as the kart simulation, including hit-stop and replays.
+func recharge(dt: float) -> void:
 	if not active:
-		respawn -= dt
-		if respawn <= 0.0:
-			active = true
-			visible = true
-			_s = 0.05
-			_sv = 0.0
-	if active and dt > 0.0:
-		# springy pop: overshoots, then settles
-		var steps := clampi(int(ceil(dt * 120.0)), 1, 10)
-		for i in steps:
-			_sv += ((1.0 - _s) * 160.0 - _sv * 9.0) * (dt / steps)
-			_s += _sv * (dt / steps)
-		scale = Vector3.ONE * maxf(_s, 0.01)
-	gem.rotation = Vector3(0.25, t * 1.6, 0.15)
-	gem.scale = Vector3.ONE * 0.82
-	inner.scale = Vector3.ONE * (1.0 + sin(t * 5.0) * 0.15)
-	position.y = base_y + sin(t * 2.0) * 0.15
+		respawn = maxf(0., respawn - dt)
+		(marker.material_override as ShaderMaterial).set_shader_parameter("ready_fraction", 1. - respawn / COOLDOWN)
+		if respawn > 0.:
+			return
+		active = true
+		gem.visible = true
+		gem.scale = Vector3.ONE * .38
+		create_tween().tween_property(gem, "scale", Vector3.ONE, .34).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func take() -> void:
+	if not active:
+		return
 	active = false
-	visible = false
-	respawn = 2.2
+	gem.visible = false
+	respawn = COOLDOWN
+	(marker.material_override as ShaderMaterial).set_shader_parameter("ready_fraction", 0.)
 	_shatter()
 
 
@@ -83,7 +84,7 @@ func _shatter() -> void:
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	p.visibility_aabb = AABB(Vector3(-8, -6, -8), Vector3(16, 12, 16))
 	parent.add_child(p)
-	p.global_position = global_position
+	p.global_position = gem.global_position
 	p.emitting = true
 	get_tree().create_timer(1.1).timeout.connect(p.queue_free)
 
