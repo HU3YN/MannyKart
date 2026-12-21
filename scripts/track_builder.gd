@@ -1293,11 +1293,12 @@ func _grass_mat(emission := 0.0) -> ShaderMaterial:
 
 func _label(text: String, size: int, px: float, col: Color, outline: Color, pos: Vector3, rot_y: float) -> Label3D:
 	var lbl := Label3D.new()
-	lbl.text = text
-	lbl.font = load("res://assets/fonts/LilitaOne-Regular.ttf")
+	lbl.text = text.to_upper()
+	lbl.font = MenuUI.RACING
 	lbl.font_size = size
-	lbl.pixel_size = px
-	lbl.outline_size = int(size * 0.16)
+	# Leave clearance for the outline and for both edges of a sponsor panel.
+	lbl.pixel_size = minf(px, 10.1 / (lbl.font.get_string_size(lbl.text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x + size * .32))
+	lbl.outline_size = int(size * 0.095)
 	lbl.modulate = col
 	lbl.outline_modulate = outline
 	lbl.position = pos
@@ -1658,8 +1659,8 @@ func _build_buoys() -> void:
 
 func _build_billboards() -> void:
 	# Made-up sponsor boards along the straights.
-	var brands := [["ZOOMBERRY", Color(0.95, 0.2, 0.45)], ["TURBO TOAST", Color(1.0, 0.6, 0.1)], ["BLIPCOLA", Color(0.1, 0.55, 1.0)],
-		["NOODLE NITRO", Color(0.3, 0.8, 0.3)], ["SKYWHALE AIR", Color(0.45, 0.3, 0.95)], ["COMET SOCKS", Color(0.1, 0.75, 0.75)]]
+	var brands := [[Branding.title_case(), Color("bf2140")], ["Turbo Toast", Color(1.0, 0.6, 0.1)], ["Blip Cola", Color(0.1, 0.55, 1.0)],
+		["Noodle Nitro", Color(0.3, 0.8, 0.3)], ["Skywhale Air", Color(0.45, 0.3, 0.95)], ["Comet Socks", Color(0.1, 0.75, 0.75)]]
 	var placed := 0
 	var i := 60
 	var night: bool = th["scenery"] == "night"
@@ -1679,7 +1680,7 @@ func _build_billboards() -> void:
 			holder.global_position = p
 			holder.look_at(p - td.right[i] * side, Vector3.UP)
 			var col: Color = b[1]
-			var board := U.mesh_node(board_mesh, U.emissive(col, 1.6) if night else U.mat(col, 0.35, 0.0, 0.6), Vector3(0, 3.6, 0))
+			var board := U.mesh_node(board_mesh, U.emissive(col, 1.1) if night else U.mat(col, 0.35, 0.0, 0.3), Vector3(0, 3.6, 0))
 			holder.add_child(board)
 			if frame:
 				var fm := U.mesh_node(frame, _vmat(0.45))
@@ -1906,12 +1907,12 @@ func _build_pits() -> void:
 	root.add_child(holder)
 	holder.global_position = sp
 	holder.basis = _flat_frame(mid) * Basis(Vector3.UP, -PI * 0.5)
-	holder.add_child(_label("PIT LANE", 120, 0.01, Color.WHITE, (th["barrier_b"] as Color).darkened(0.5), Vector3.ZERO, 0.0))
+	holder.add_child(_label("Pit Lane", 120, 0.01, Color.WHITE, (th["barrier_b"] as Color).darkened(0.5), Vector3.ZERO, 0.0))
 
 
 ## Big inflatable / neon arches over a couple of straights, plus the night hoops.
 func _build_arches() -> void:
-	var brands := [["FIZZWAVE", Color(1.0, 0.35, 0.2), Color(1.0, 0.85, 0.2)], ["ROCKET RAMEN", Color(0.2, 0.55, 1.0), Color(1.0, 1.0, 1.0)]]
+	var brands := [["Fizzwave", Color(1.0, 0.35, 0.2), Color(1.0, 0.85, 0.2)], ["Rocket Ramen", Color(0.2, 0.55, 1.0), Color(1.0, 1.0, 1.0)]]
 	var night: bool = th["scenery"] == "night"
 	var spots: Array[int] = []
 	var i := int(td.n * 0.22)
@@ -2117,7 +2118,7 @@ func _build_grandstand() -> void:
 	# big screen / banner on the roof edge
 	var sign := Label3D.new()
 	sign.text = String(def.get("name", "Sunset Lagoon")).to_upper()
-	sign.font = load("res://assets/fonts/LilitaOne-Regular.ttf")
+	sign.font = MenuUI.RACING
 	sign.font_size = 160
 	sign.pixel_size = 0.01
 	sign.outline_size = 28

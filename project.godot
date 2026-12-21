@@ -1,13 +1,16 @@
 ; Engine configuration file.
-; Starlight Circuit - an original arcade kart racer built with Godot 4.7.
+; Manny Kart - an original arcade kart racer built with Godot 4.7.
 
 config_version=5
 
 [application]
 
-config/name="Starlight Circuit"
+config/name="Manny Kart"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="Godot/app_userdata/Starlight Circuit"
+config/custom_user_dir_name.linux="godot/app_userdata/Starlight Circuit"
 config/description="An original arcade kart racer: drift, boost and outrace seven rivals around Sunset Lagoon."
-config/version="1.0.0"
+config/version="1.2.0"
 run/main_scene="res://scenes/title.tscn"
 config/features=PackedStringArray("4.7", "Forward Plus")
 config/icon="res://icon.png"

@@ -1,6 +1,6 @@
 # AGENTS.md: rules for AI agents in this repo
 
-Starlight Circuit is an original kart racer in **Godot 4.7** (standard build, not .NET; tested with 4.7.2),
+Manny Kart is an original kart racer in **Godot 4.7** (standard build, not .NET; tested with 4.7.2),
 renderer Forward+. Four kinds of work share this repo, each on its own branches:
 
 | Work | Owner | Where it lives |
@@ -49,7 +49,7 @@ If the file is missing, the game uses its built-in driver exactly as before.
 - New folders for anything new: `assets/tracks/`, `scripts/tracks/`, `tools/tracks/`.
 - The `.uid` and `.import` files next to all of these.
 
-The game has exactly four tracks, in this order: Sunset Lagoon, Redrock Canyon, Frostpeak Pass, Starlight Causeway
+The game has exactly four tracks, in this order: Sunset Lagoon, Redrock Canyon, Frostpeak Pass, Midnight Causeway
 (`Game.TRACK_NAMES` in `scripts/game.gd`). Reshape, restyle and redecorate them freely. Adding a fifth track or renaming one
 needs changes in read-only files (`game.gd`, the menus), so put a new layout in the pull request as a proposal (for example
 a new function in `tracks_extra.gd` that nothing calls yet) and say what wiring it needs.

@@ -91,7 +91,7 @@ func _hotel(i: int) -> void:
 
 func _observation_wheel() -> void:
 	var base := Node3D.new()
-	base.name = "StarlightWheel"
+	base.name = "MarinaWheel"
 	base.transform = Transform3D(Basis(Vector3.UP,.23),Vector3(-36,69,-204))
 	b.root.add_child(base)
 	frame = base.transform

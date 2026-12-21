@@ -98,7 +98,14 @@ func hide_now() -> void:
 
 func _set_card(c: Dictionary) -> void:
 	card = c
-	_tip = TIPS[(int(card.get("track", 0)) + Time.get_ticks_msec() / 1000) % TIPS.size()] if card.has("track") else ""
+	_tip = ""
+	if card.has("track"):
+		var tips := TIPS.duplicate()
+		if Game.mode in ["pure","time_trial"]:
+			tips[2] = "Cut close to the inside curb and straighten up early for the exit."
+		elif Game.mode == "duel":
+			tips[2] = "Look back before dropping goo. A tight corner gives your rival less room to dodge."
+		_tip = tips[(int(card.track) + Time.get_ticks_msec() / 1000) % tips.size()]
 
 
 func _process(dt: float) -> void:
@@ -144,6 +151,8 @@ func _draw() -> void:
 	var e3 := MenuUI.ease_out((_card_t - 0.4) / 0.55)
 	var title := str(card.get("title", ""))
 	var fs_t := int(118 * sc)
+	while fs_t > 44 and MenuUI.text_width(title, fs_t, "display") > w - 610 * sc:
+		fs_t -= 2
 	var tw := MenuUI.text_width(title, fs_t, "display")
 	# a slanted band of the course's colour behind the name
 	var bx := x - 160 * sc + (tw + 260 * sc) * e2
@@ -167,8 +176,8 @@ func _draw() -> void:
 		var fs_tip := int(22 * sc)
 		var tipw := MenuUI.text_width(_tip, fs_tip, "strong")
 		var tr := Rect2(x, base + 74 * sc, tipw + 120 * sc, 46 * sc)
-		draw_style_box(MenuUI.box(Color(MenuUI.DEEP, 0.72), 23.0 * sc), Rect2(tr.position, tr.size))
-		MenuUI.pill(self, Rect2(tr.position + Vector2(7, 7) * sc, Vector2(70, 32) * sc), Color(acc, a * e3), acc.darkened(0.5))
+		draw_style_box(MenuUI.box(Color(MenuUI.DEEP, 0.72*a*e3), 23.0 * sc), Rect2(tr.position, tr.size))
+		MenuUI.pill(self, Rect2(tr.position + Vector2(7, 7) * sc, Vector2(70, 32) * sc), Color(acc, a * e3), Color(acc.darkened(0.5), a*e3))
 		MenuUI.text(self, tr.position + Vector2(7 * sc, 29 * sc), "TIP", fs_c, Color(MenuUI.DEEP, a * e3), HORIZONTAL_ALIGNMENT_CENTER, 70 * sc, "caps")
 		MenuUI.text(self, tr.position + Vector2(96 * sc, 31 * sc), _tip, fs_tip, Color(MenuUI.PAPER, a * e3), HORIZONTAL_ALIGNMENT_LEFT, -1, "strong")
 	# course outline, bottom right, in the course's colour
@@ -177,6 +186,13 @@ func _draw() -> void:
 	if ma > 0.01:
 		draw_circle(mr.get_center(), 120 * sc, Color(MenuUI.DEEP, 0.45 * ma))
 		MenuUI.draw_minimap(self, mr, ti, Color(acc.lerp(Color.WHITE, 0.3), ma), maxf(2.0, 3.0 * sc))
+		# A moving locator follows the actual spline, independently of load progress.
+		var pts := MenuUI.track_outline(ti)
+		var phase := fmod(_card_t * .19, 1.) * (pts.size()-1)
+		var index := int(phase)
+		var at := mr.position + mr.size * pts[index].lerp(pts[index+1],phase-index)
+		draw_circle(at, 10*sc, Color(MenuUI.NIGHT,ma),true,-1,true)
+		draw_circle(at, 7*sc, Color(MenuUI.PAPER,ma),true,-1,true)
 	# the progress bar: a chunky rounded track, filled in the course's colour, with a
 	# glowing head and a turning star
 	var py := h - 70 * sc

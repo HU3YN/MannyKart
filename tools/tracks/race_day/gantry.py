@@ -124,14 +124,14 @@ for s in [-1,1]:
         box(p,0,crown(p)-1.68,.56,.83,.19,LIGHT,.07)
 
 # Build a true relief wordmark. Warp every character to follow the arch.
-font = bpy.data.fonts.load(str(root/"assets/fonts/LilitaOne-Regular.ttf"))
+font = bpy.data.fonts.load(str(root/"assets/fonts/ChangaOne-Italic.ttf"))
 for side in [-1,1]:
-    for word, x, width, key in [("STARLIGHT",-3.19,8.83,LIGHT),("CIRCUIT",4.68,5.99,GOLD)]:
+    for word, x, width, key in [("MANNY",-3.47,7.79,LIGHT),("KART",4.18,6.44,GOLD)]:
         curve = bpy.data.curves.new(word,'FONT')
         curve.body = word
         curve.font = font
         curve.resolution_u = 3
-        curve.shear = .17
+        curve.shear = .0
         curve.align_x = 'CENTER'
         curve.align_y = 'CENTER'
         curve.extrude = .043
@@ -145,7 +145,7 @@ for side in [-1,1]:
         for v in data.vertices:
             u,vv,w = v.co
             xx = -side*(x+((u-left)/(right-left)-.5)*width)
-            v.co = (xx,side*(1.14+w*2.4),crown(xx)+((vv-low)/(high-low)-.5)*1.52)
+            v.co = (xx,side*(1.14+w*2.4),crown(xx)+((vv-low)/(high-low)-.5)*1.72)
         obj = bpy.data.objects.new(word,data)
         bpy.context.collection.objects.link(obj)
         pieces.append((obj,key))
@@ -187,9 +187,9 @@ def bake(v,n):
 
 
 obj = mesh(verts,faces,0)
-obj.name = "Starbridge"
+obj.name = "MannyArch"
 data = obj.data
-data.name = "Starbridge"
+data.name = "MannyArch"
 for f in data.polygons:
     f.use_smooth = True
 data.normals_split_custom_set(normals)

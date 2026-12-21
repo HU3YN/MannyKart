@@ -1,4 +1,4 @@
-"""Starlight Circuit scenery props: sculpted trees, bushes, boulders, cacti and crowd figures.
+"""Manny Kart scenery props: sculpted trees, bushes, boulders, cacti and crowd figures.
 
 Run:  python3 tools/blender/props_scenery.py   (then `$G --headless --path . --import`)
 Writes assets/models/props/scenery.glb: one mesh object per prop variant at the origin.

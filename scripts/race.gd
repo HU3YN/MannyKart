@@ -89,6 +89,8 @@ func _ready() -> void:
 	_build()
 	_setup_fps_overlay()
 	hud.setup(self)
+	if Game.mode == "pure":
+		hud.item_panel.hide()
 	# Sky Festival instruments: speed meter and race strip, F4 toggles them
 	preload("res://scripts/tracks/festival/telemetry.gd").new().install(hud)
 	if Game.mode == "time_trial" or free_drive:
@@ -151,7 +153,7 @@ func _build() -> void:
 		_grade_light(track.pts[0])
 	if def.has("crossings"):
 		spans = builder.get("spans")
-	for p in (builder.item_spots if Game.mode != "time_trial" else []):
+	for p in ([] if Game.mode in ["time_trial", "pure"] else builder.item_spots):
 		var box := ItemBox.new()
 		box.position = p
 		add_child(box)

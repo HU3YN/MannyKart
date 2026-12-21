@@ -1,0 +1,14 @@
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="paint" x2=".18" y2="1"><stop stop-color="#ff6152"/><stop offset=".51" stop-color="#ed2e42"/><stop offset="1" stop-color="#970e36"/></linearGradient>
+    <linearGradient id="foil" x2="0" y2="1"><stop stop-color="white"/><stop offset=".55" stop-color="#fffdfa"/><stop offset="1" stop-color="#aadfff"/></linearGradient>
+    <path id="m" d="M29 175 52 70H101L127 118 171 70H221L198 175H156L167 126 121 172H111L88 126 77 175Z"/>
+  </defs>
+  <rect x="4" y="4" width="248" height="248" rx="56" fill="#0a1634"/>
+  <rect x="12" y="11" width="232" height="229" rx="49" fill="url(#paint)"/>
+  <path fill="#ffcb36" d="M12 147 244 103V151L12 195Z"/>
+  <path fill="#122043" d="M12 161 244 117V128L12 172Z"/>
+  <use xlink:href="#m" transform="translate(0 9)" stroke="#101f43" stroke-width="16" stroke-linejoin="round"/>
+  <use xlink:href="#m" stroke="#101f43" stroke-width="13" stroke-linejoin="round" fill="url(#foil)" paint-order="stroke"/>
+  <use xlink:href="#m" fill="url(#foil)"/>
+</svg>

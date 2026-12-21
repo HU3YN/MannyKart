@@ -112,7 +112,7 @@ func _portal(idx:int,j:int) -> void:
 	for x in [-14,14]:
 		_halo_at(Vector3(x,12,1.1),1.24,tint)
 	var label := Label3D.new()
-	label.font = preload("res://assets/fonts/LilitaOne-Regular.ttf")
+	label.font = MenuUI.RACING
 	label.font_size = 104
 	label.pixel_size = .024
 	label.outline_size = 5

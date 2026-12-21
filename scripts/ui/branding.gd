@@ -5,11 +5,11 @@ extends RefCounted
 ## into images. The first word of GAME_TITLE is the hero word; the rest goes on a
 ## smaller, tracked-out second row. GAME_SUBTITLE, if set, adds a small third row.
 
-const GAME_TITLE := "STARLIGHT CIRCUIT"
+const GAME_TITLE := "MANNY KART"
 const GAME_SUBTITLE := ""
 
 
-## The title in normal case for running text ("Starlight Circuit").
+## The title in normal case for running text ("Manny Kart").
 static func title_case() -> String:
 	var out: PackedStringArray = []
 	for w in GAME_TITLE.strip_edges().split(" ", false):

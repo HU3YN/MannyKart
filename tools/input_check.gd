@@ -107,7 +107,7 @@ func _run() -> void:
 	await _hold(KEY_DOWN, 1.0)
 	_p("Held Down 1.0s from %d (repeats)" % s0)
 	# Options: change laps, go back with Esc
-	menu._select(3)
+	menu._select(5)
 	await _tap(KEY_ENTER)
 	_p("Enter on Options")
 	var laps0: int = g.laps
@@ -129,7 +129,7 @@ func _run() -> void:
 	_p("Right on class")
 	await _tap(KEY_ESCAPE)
 	_p("Esc from class")
-	await _mouse(menu.items[3])
+	await _mouse(menu.items[5])
 	_p("Mouse over Options card")
 	await _mouse(menu.items[1], MOUSE_BUTTON_LEFT)
 	_p("Mouse click on Single Race")

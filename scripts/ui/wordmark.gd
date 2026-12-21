@@ -1,6 +1,6 @@
 class_name Wordmark
 extends Control
-## Live display type with an enamel edge and paired chequered wings.
+## Live racing type with hand-pulled pinstripes.
 ## The intro and title use the same mark so the handoff can scale smoothly.
 ## `sweep` (0..1) runs one light band across the hero word with a star glint riding
 ## its leading edge (the one star motif, used once on reveal); -1 switches it off.
@@ -80,26 +80,20 @@ func _init(font_size := 168, max_width := 1500.0, title := Branding.GAME_TITLE, 
 
 
 func _measure() -> void:
-	_fh = MenuUI.display(900, fs * 0.01)
+	_fh = MenuUI.RACING
 	_hw = _fh.get_string_size(hero, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
-	_cap = fs * 0.7
+	_cap = fs * 0.62
 	_base = fs * 0.86
 	var w := _hw + fs * 0.08
-	var h := _base + fs * 0.1
+	var h := _base + fs * .24
 	_w2 = 0.0
 	if second != "":
-		_s2 = maxi(10, int(fs * 0.51))
-		# tracked out wide; tighter for long second words so the row stays inside the hero
-		var track := fs * 0.094
-		_f2 = MenuUI.display(900, track)
+		_s2 = maxi(10, int(fs * .72))
+		_f2 = MenuUI.RACING
 		_w2 = _f2.get_string_size(second, HORIZONTAL_ALIGNMENT_LEFT, -1, _s2).x
-		while _w2 > _hw * 0.8 and track > fs * 0.04:
-			track *= 0.8
-			_f2 = MenuUI.display(900, track)
-			_w2 = _f2.get_string_size(second, HORIZONTAL_ALIGNMENT_LEFT, -1, _s2).x
-		_y2 = _base + fs * 0.56
-		h = _y2 + fs * 0.12
-		w = maxf(w, _w2 + fs * 0.5)
+		_y2 = _base + fs * .54
+		h = _y2 + fs * .13
+		w = maxf(w, _w2 + fs * .5)
 	if sub != "":
 		_ss = maxi(9, int(fs * 0.1))
 		_fs = MenuUI.font(560, 112, false, fs * 0.04)
@@ -172,16 +166,32 @@ func _draw() -> void:
 		return
 	var cx := size.x * .5
 	if second != "":
-		var start := Vector2(cx - _w2 * .5, _y2)
+		var start := Vector2(cx - _w2 * .5 - fs * .045, _y2)
 		var depth := Color(ink, tagline_a)
-		var gold := Color("ffce38", tagline_a)
-		for dir in [-1., 1.]:
-			var reach := (_hw - _w2) * .48
-			var at := Vector2(cx + dir * (_w2 * .5 + .07 * fs), _y2 - .19 * fs)
-			_wing(at, dir, reach, depth, gold)
+		var gold := Color("ffda43", tagline_a)
+		# Sloped cherry enamel with inset chequers on either side of the letters.
+		var mid := Vector2(cx - fs * .045, _y2 - fs * .216)
+		var half := maxf(_hw * .45, _w2 * .5 + fs * .16)
+		var cross := Vector2(-.067,.255) * fs
+		var along := Vector2(half,0)
+		var plate := PackedVector2Array([mid-along-cross,mid+along-cross,mid+along+cross,mid-along+cross])
+		var red := Color("ef3445",tagline_a)
+		var shade := Color("b21534",tagline_a)
+		draw_polygon(plate, PackedColorArray([red, red, shade, shade]))
+		draw_line(plate[2], plate[3], Color("f36943",tagline_a), fs*.05, true)
+		plate.append(plate[0])
+		draw_polyline(plate,depth,fs*.048,true)
+		var step := fs * .092
+		if half - _w2*.5 > step*3.8:
+			for side in [-1,1]:
+				for row in 3:
+					var at := mid + Vector2(side*(half-step*2.15) - (row-1)*step*.25, (row-1)*step)
+					for col in 3:
+						if (row+col)%2 == 0:
+							draw_line(at+Vector2(step*(col-1.5),0),at+Vector2(step*(col-.5),0),Color("fffaf0",tagline_a),step)
 		for k in [1., 0.]:
 			var xy: Vector2 = start + Vector2(-.012, .044) * fs * k
-			draw_string_outline(_f2, xy, second, HORIZONTAL_ALIGNMENT_LEFT, -1, _s2, int(.045 * fs), depth)
+			draw_string_outline(_f2, xy, second, HORIZONTAL_ALIGNMENT_LEFT, -1, _s2, int(.057 * fs), depth)
 			draw_string(_f2, xy, second, HORIZONTAL_ALIGNMENT_LEFT, -1, _s2, Color("d06924", tagline_a) if k > 0. else gold)
 	if sub != "":
 		draw_string(_fs, Vector2(cx - _wsub * 0.5, _ysub), sub, HORIZONTAL_ALIGNMENT_LEFT, -1, _ss, Color(MenuUI.PAPER2, 0.85 * tagline_a))
@@ -190,20 +200,3 @@ func _draw() -> void:
 ## The hero word's cap band, for placing things under the mark.
 func cap_rect() -> Rect2:
 	return Rect2(Vector2(_hx, _base - _cap), Vector2(_hw, _cap))
-
-
-func _wing(at: Vector2, dir: float, reach: float, ink: Color, gold: Color) -> void:
-	if reach < fs * .4:
-		return
-	var unit := fs * .084
-	var white := Color("e1f6ff", tagline_a)
-	for row in 3:
-		var y := (row - 1) * unit
-		var base := at + Vector2(-y * .27, y)
-		var tip := base + Vector2(dir * (reach - row * .16 * fs), 0.)
-		draw_line(base, tip, ink, unit * 1.08, true)
-		for x in 4:
-			var left := base + Vector2(dir * x * unit, 0)
-			if (x + row) % 2 == 0:
-				draw_line(left, left + Vector2(dir * unit, 0), white, unit, true)
-		draw_line(base + Vector2(dir * 4.4 * unit, 0), tip, gold, unit * .62, true)

@@ -6,7 +6,7 @@ extends SceneTree
 const EXPECTED := {
 	24: ["BumbleBalloon", "MillWheel", "LilyPondKoi"],
 	25: ["Aurora", "Cableway523", "Cableway1770"],
-	26: ["StarlightWheel"],
+	26: ["MarinaWheel"],
 	27: [],
 }
 

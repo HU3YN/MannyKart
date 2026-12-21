@@ -1,6 +1,10 @@
-# Starlight Circuit
+# Manny Kart
 
-Race through 31 courses or hunt for stars in Starway Free Drive. Starlight Circuit is an original arcade kart racer for Windows and macOS, built with Godot 4.7. Pair any of the 28 drivers with one of 15 vehicles.
+Race through 31 courses or hunt for stars in Starway Free Drive. Manny Kart is an original arcade kart racer for Windows and macOS, built with Godot 4.7. Pair any of the 28 drivers with one of 15 vehicles.
+
+Manny Manifold leads the opening lap on a fresh install. Returning players keep their driver, garage favorites, photos and records in the original Starlight Circuit save folder.
+
+![Manny Kart title, modes, course selection and loading screen](tools/opening/manny.jpg)
 
 ## Choose your racer
 
@@ -46,17 +50,21 @@ Use the numbered tabs to jump to a cup, or move left or right at the edge of the
 - **Single Race** pits you against seven rivals on a regular circuit. Pick Starway Rally for a one-lap elimination race that narrows the field from 24 to 16 to eight. Choose Starway Free Drive to explore the side roads and find 12 stars.
 - **Grand Prix** awards points across a cup. The first seven cups have four races each. The Starway Cup takes you through Starway in a regular race, past the koi and underwater gates of Koi Gardens, then through the two cannons of Orbit Arcade.
 - **Time Trial** lets you chase your best lap without other karts.
+- **Duel** lets you choose one of the other 27 drivers as your computer-controlled rival. Pick your driver first, then choose your opponent. Item boxes are active.
+- **Pure Race** puts eight karts on the grid without item boxes. Drift boosts, boost pads and rings still work.
+
+Duel and Pure Race each keep their own records. Both offer 31 courses, including Starway as a regular race. For the 24-kart rally or Free Drive, choose Single Race.
 
 Choose your speed class and bot difficulty, then pick your driver and kart. Navigate with the arrow keys, D-pad, stick or mouse. Press Enter, Space or A to confirm and Esc, Backspace or B to go back. During a race, press F4 to toggle the speed meter and race strip.
 
 ## Download and play
 Playable builds are in the [`builds`](builds) folder. Click a zip, then **Download raw file**.
 
-- **Windows:** `builds/StarlightCircuit-Windows.zip`. Unzip it and double-click `StarlightCircuit.exe`.
-- **macOS (Apple Silicon and Intel):** `builds/StarlightCircuit-macOS.zip`. Unzip it and open `Starlight Circuit.app`. The app is not notarized by Apple, so the first time right-click it and choose **Open**, then **Open** again. If macOS still says it is damaged, run `xattr -cr "Starlight Circuit.app"` in Terminal from the unzipped folder.
+- **Windows:** `builds/MannyKart-Windows.zip`. Unzip it and double-click `MannyKart.exe`.
+- **macOS (Apple Silicon and Intel):** `builds/MannyKart-macOS.zip`. Unzip it and open `Manny Kart.app`. The app is not notarized by Apple, so the first time right-click it and choose **Open**, then **Open** again. If macOS still says it is damaged, run `xattr -cr "Manny Kart.app"` in Terminal from the unzipped folder.
 
 ## Play (Windows)
-Double-click `StarlightCircuit.exe`. No install needed. Settings and best times are saved in `%APPDATA%\Godot\app_userdata\Starlight Circuit`.
+Double-click `MannyKart.exe`. No install needed. Settings and best times are saved in `%APPDATA%\Godot\app_userdata\Starlight Circuit`.
 
 ## Controls
 | Action | Keyboard | Gamepad |
@@ -75,7 +83,7 @@ Drift tips: hold drift while turning. Sparks go green, then pink, then gold; rel
 
 Items: Zap Rocket (homes in on the racer ahead), Goo Blob (dropped puddle that spins racers out), Turbo Jelly and Mega Jelly (speed boosts), Bubble Shield (blocks one hit).
 
-Tracks: the Starlight Cup has Sunset Lagoon (tropical island), Redrock Canyon (desert), Frostpeak Pass (snowy mountains) and Starlight Causeway (night, glowing road). The Harbor, Petal, Lantern, Skyport, Wayfarer and Marquee Cups hold the twenty-four Horizons courses. Starway Rally is a long one-race event through Honeybell, Frostlight and Riviera, with a jump, a glide and a cannon flight.
+Tracks: the Manny Cup has Sunset Lagoon (tropical island), Redrock Canyon (desert), Frostpeak Pass (snowy mountains) and Midnight Causeway (night, glowing road). The Harbor, Petal, Lantern, Skyport, Wayfarer and Marquee Cups hold the twenty-four Horizons courses. Starway Rally is a long one-race event through Honeybell, Frostlight and Riviera, with a jump, a glide and a cannon flight.
 
 Crossings on the Horizons courses: jumps and cannons launch you over a gap (steer in the air to line up the rings for extra speed and a landing boost); glides open a glider over your kart (fly through the three rings, then hold brake to dive for speed); underwater sections slow you down and make the kart slide more.
 
@@ -87,7 +95,7 @@ The game starts on the High graphics preset (Options > Graphics: Low / High / Ul
 2. Open Godot, Import, pick `project.godot` in this folder.
 3. Press F5 to play. To make an .exe: Project > Export > Windows Desktop > Export Project (install export templates when Godot asks).
 
-Command line (for testing): `StarlightCircuit.exe -- --track=3 --char=2 --laps=1`
+Command line (for testing): `MannyKart.exe -- --track=3 --char=2 --laps=1`
 
 ## Everything is original
-Every model, track, texture, shader, sound and music track is generated by code in this project. Fonts: Lilita One and Fredoka (SIL Open Font License 1.1). See LICENSES.md.
+Every model, track, texture, shader, sound and music track is generated by code in this project. Fonts include Changa One Italic, Rubik, Saira, Lilita One and Fredoka (SIL Open Font License 1.1). See LICENSES.md.

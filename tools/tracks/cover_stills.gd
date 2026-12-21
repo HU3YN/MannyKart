@@ -61,13 +61,13 @@ func _run() -> void:
 # Distance on road, camera height, look-ahead, vertical aim and field of view.
 func _shot(id: int, course: Dictionary) -> Array:
 	match id:
-		0: return [-24, 4, 35, 1, 62]
+		0: return [-28, 3.8, 34, 2.5, 60]
 		28: return [1000, 26, 40, 5, 66]
-		30: return [40, 5, 40, 3, 61]
+		30: return [56, 5, 40, 3, 61]
 		31: return [1070, 6, 48, 3, 60]
 	var angle: int = ANGLE.get(id, 0)
 	if angle == 0:
-		return [42, 5.6, 44, 1, 59]
+		return [57, 5.6, 44, 1, 59]
 	var span: Array = course.crossings[angle - 1]
 	match span[0]:
 		"dive": return [span[1] + span[2] * 0.4, 3.8, 35, 1, 67]

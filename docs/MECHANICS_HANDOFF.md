@@ -1,4 +1,4 @@
-# Starlight Circuit: mechanics handoff
+# Manny Kart: mechanics handoff
 
 This is for whoever picks up the driving code next, human or AI. It says how the
 racing works, which files own what, why the numbers are what they are, which bugs
@@ -200,12 +200,15 @@ Run from the project folder (`godot` = Godot 4.7.2):
 | Every course drivable by AI | `godot --headless --path . res://tools/track_check.tscn -- --laps=1` |
 | All 28 selections, portraits and race grids | `godot --headless --path . -s tools/drivers/garage_check.gd` |
 | Astra's driver fit | `godot --headless --path . -s tools/drivers/fit_check.gd` |
+| Rival picker, new fields and records | `godot --headless --path . --fixed-fps 60 -s tools/opening/modes.gd` |
+| Duel with a chosen opponent | `godot --headless --path . -- --autotest --mode=duel --char=12 --opponent=9 --laps=1` |
+| Full grid without items | `godot --headless --path . -- --autotest --mode=pure --laps=1` |
 | A full race | `godot --headless --path . -- --autotest --track=N --mode=single [--char=N] [--bots=N]` |
 | Frame timing | `xvfb-run -a godot --path . --resolution 1280x720 -s tools/perf_probe.gd -- --track=N --race-only` |
 | Menu screenshots | `MENU_SHOTS_ONLY=class,racer xvfb-run -a godot --path . -- --menu-shots=/tmp/shots` |
 
-Builds: `godot --headless --path . --export-release "Windows Desktop" build/StarlightCircuit.exe`
-and `--export-release "macOS" build/StarlightCircuit.zip`, then add `README.md` and
+Builds: `godot --headless --path . --export-release "Windows Desktop" build/MannyKart.exe`
+and `--export-release "macOS" build/MannyKart.zip`, then add `README.md` and
 `LICENSES.md` to each zip and copy them into `builds/`. Builds only come from `main`.
 Don't commit `.godot/`.
 

@@ -97,7 +97,7 @@ static func get_theme(i: int) -> Dictionary:
 				"vib": 0.4, "curve": 0.14, "split": 0.7, "hi": Color(1.03, 1.0, 0.96), "lo": Color(0.94, 0.98, 1.08)},
 		}
 		3: return {
-			# Starlight Causeway: night, violet haze, neon kept bright against a dim world
+			# Midnight Causeway: night, violet haze, neon kept bright against a dim world
 			"sky_top": Color(0.01, 0.01, 0.06), "sky_mid": Color(0.05, 0.04, 0.19), "sky_horizon": Color(0.27, 0.12, 0.40),
 			"sky_ground": Color(0.02, 0.02, 0.08), "sun_tint": Color(0.7, 0.8, 1.0), "clouds": 0.42, "stars": 1.0,
 			"sun_color": Color(0.62, 0.70, 1.0), "sun_energy": 0.95, "sun_rot": Vector3(-36, 20, 0), "ambient": 0.66,

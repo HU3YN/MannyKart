@@ -673,8 +673,8 @@ func _build_street_lamps() -> void:
 
 func _build_billboards() -> void:
 	# Made-up sponsor boards along the straights.
-	var brands := [["ZOOMBERRY", Color(0.95, 0.2, 0.45)], ["TURBO TOAST", Color(1.0, 0.6, 0.1)], ["BLIPCOLA", Color(0.1, 0.55, 1.0)],
-		["NOODLE NITRO", Color(0.3, 0.8, 0.3)], ["SKYWHALE AIR", Color(0.45, 0.3, 0.95)], ["COMET SOCKS", Color(0.1, 0.75, 0.75)]]
+	var brands := [[Branding.title_case(), Color("bf2140")], ["Turbo Toast", Color(1.0, 0.6, 0.1)], ["Blip Cola", Color(0.1, 0.55, 1.0)],
+		["Noodle Nitro", Color(0.3, 0.8, 0.3)], ["Skywhale Air", Color(0.45, 0.3, 0.95)], ["Comet Socks", Color(0.1, 0.75, 0.75)]]
 	var placed := 0
 	var i := 60
 	var night: bool = th["scenery"] == "night"
@@ -697,7 +697,7 @@ func _build_billboards() -> void:
 			holder.global_position = p
 			holder.look_at(p - td.right[i] * side, Vector3.UP)
 			var col: Color = b[1]
-			var board := U.mesh_node(board_mesh, U.emissive(col, 1.6) if night else U.mat(col, 0.35, 0.0, 0.6), Vector3(0, 3.6, 0))
+			var board := U.mesh_node(board_mesh, U.emissive(col, 1.1) if night else U.mat(col, 0.35, 0.0, 0.3), Vector3(0, 3.6, 0))
 			holder.add_child(board)
 			if frame:
 				var fm := U.mesh_node(frame, _vmat(0.45))
@@ -835,7 +835,7 @@ func _build_spectators() -> void:
 
 
 func _build_arches() -> void:
-	var brands := [["FIZZWAVE", Color(1.0, 0.35, 0.2), Color(1.0, 0.85, 0.2)], ["ROCKET RAMEN", Color(0.2, 0.55, 1.0), Color(1.0, 1.0, 1.0)]]
+	var brands := [["Fizzwave", Color(1.0, 0.35, 0.2), Color(1.0, 0.85, 0.2)], ["Rocket Ramen", Color(0.2, 0.55, 1.0), Color(1.0, 1.0, 1.0)]]
 	var night: bool = th["scenery"] == "night"
 	var spots: Array[int] = []
 	var i := int(td.n * 0.22)

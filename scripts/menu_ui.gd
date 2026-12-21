@@ -1,8 +1,8 @@
 class_name MenuUI
 extends RefCounted
-## The front end's design system ("Starlight"): deep night-sky panels with real depth
+## The front end's design system ("Manny Kart"): deep night-sky panels with real depth
 ## (one GPU shader per panel: drop shadow, top-lit enamel gradient, pinstripe, bevelled
-## rim, accent glow, light sweep), Rubik Black Italic for headings and names over Saira
+## rim, accent glow, light sweep), Changa One Italic for headings and Rubik for names over Saira
 ## for small text, a richer palette with an accent per screen / item / racer / track
 ## while Rally Gold stays the premium highlight, and juicy motion: selection pops with
 ## a spring, sheens and glows; entrances slide in staggered.
@@ -47,6 +47,7 @@ const RADIUS := 16.0
 const NAVY := INK
 const BLUE := INK
 const HOT := GOLD
+const RACING := preload("res://assets/fonts/ChangaOne-Italic.ttf")
 const TITLE_FONT := preload("res://assets/fonts/Rubik-Italic.ttf")
 const BODY_FONT := preload("res://assets/fonts/Saira.ttf")
 
@@ -98,10 +99,10 @@ static func display(wght := 900, track := 0.0) -> FontVariation:
 	return fv
 
 
-## Named text styles: display / title / place (Rubik), strong, ui, body, caps, num (Saira).
+## Named text styles: display (Changa One), title / place (Rubik), strong, ui, body, caps, num (Saira).
 static func style_font(style: String, size: int) -> Font:
 	match style:
-		"display": return display(900, size * 0.004)
+		"display": return RACING if size >= 36 else display(900)
 		"title": return display(850)
 		"place": return display(900)
 		"name": return display(800)
@@ -287,6 +288,9 @@ static func icon(ci: CanvasItem, kind: String, c: Vector2, s: float, col: Color,
 				for xx in 4:
 					if (xx + yy) % 2 == 1:
 						ci.draw_rect(Rect2(fl.position + q * Vector2(xx, yy), q), Color(DEEP, 0.75))
+		"duel":
+			chevron(ci, c - Vector2(.32*s,0), s*.57, 1., col, w*1.45)
+			chevron(ci, c + Vector2(.32*s,0), s*.57, -1., col, w*1.45)
 		"clock":
 			ci.draw_arc(c + Vector2(0, 0.1) * s, s * 0.7, 0.0, TAU, 36, col, w, true)
 			ci.draw_rect(Rect2(c + Vector2(-0.16, -0.95) * s, Vector2(0.32, 0.18) * s), col)
@@ -1023,7 +1027,7 @@ class Cursor extends Control:
 		if not _ready_once or rect.size.x < 4.0:
 			return
 		var a := MenuUI.ease_out(_a)
-		draw_style_box(MenuUI.box(Color(0, 0, 0, 0), radius, Color(MenuUI.GOLD, a), 3, Color(MenuUI.GOLD, 0.28 * a), 12), rect)
+		draw_style_box(MenuUI.box(Color(0, 0, 0, 0), radius, Color(MenuUI.GOLD, a), 3, Color(MenuUI.GOLD, 0.14 * a), 7), rect)
 		draw_style_box(MenuUI.box(Color(0, 0, 0, 0), radius - 3.0, Color(1, 1, 1, 0.55 * a), 1), rect.grow(-3.0))
 		if arrow:
 			# a gold notch pointing at the card's leading edge

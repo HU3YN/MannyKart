@@ -191,7 +191,7 @@ func _goo_drops() -> void:
 static var _burst_shader: Shader
 
 
-## Impact effect in Starlight Circuit style: a round flash body with a bright,
+## Impact effect in Manny Kart style: a round flash body with a bright,
 ## scalloped rim that opens up, plus a few flat five-point stars.
 ## Lasts about half a second and frees itself. `parent` is any node in the race.
 static func burst_fx(parent: Node, pos: Vector3, color: Color, size := 1.6) -> Node3D:

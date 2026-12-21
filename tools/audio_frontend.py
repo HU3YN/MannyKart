@@ -1,4 +1,4 @@
-"""Starlight Circuit front-end audio: launch ident and logo sting, title theme, menu loop, and the
+"""Manny Kart front-end audio: launch ident and logo sting, title theme, menu loop, and the
 UI sound set (move, select, back, toggle, start, whooshes).
 
 Direction: soft, tactile, expensive. Warm felt-and-wood clicks, FM electric piano and bell
@@ -31,6 +31,35 @@ def _felt_tok(f=520.0, d=0.12, bright=0.5, seed=1):
     y += 0.3 * np.sin(2 * np.pi * f * 0.42 * t) * np.exp(-t * 70)
     y += bp(r.standard_normal(len(t)), 1800, 6500) * np.exp(-t * 900) * 0.25 * bright
     return fades(y, 0.0004, 0.01)
+
+
+def grid_cues(save, want):
+    # The paint sprayer, the garage latch, and the three notes of the start
+    # signal share a pitched rubber mallet. Keep tails short for held inputs.
+    def mallet(key, decay):
+        t = T(0.28)
+        phase = 2 * np.pi * np.cumsum(mtof(key) * (1 + .55 * np.exp(-t * 140))) / SR
+        body = np.sin(phase) + .23 * np.sin(2.01 * phase) * np.exp(-t * 33)
+        return fades(body * np.exp(-t * decay), .001, .025)
+
+    if want("ui_paint"):
+        hiss = bp(np.random.default_rng(41).standard_normal(ns(.16)), 1700, 5700)
+        mist = fades(hiss * np.exp(-T(.16) * 22), .004, .03)
+        y = mallet(76, 32)
+        place(y, mist * .32, ns(.012))
+        save("ui_paint", y, -9)
+    if want("ui_lock"):
+        y = mallet(48, 19)
+        for at, f in ((0., 1650), (.033, 710), (.049, 420)):
+            place(y, _felt_tok(f, d=.105, bright=.85) * .72, ns(at))
+        save("ui_lock", y, -7)
+    if want("ui_grid"):
+        y = np.zeros((ns(.61), 2))
+        for i, key in enumerate((63, 70, 75)):
+            place(y, pan(mallet(key, 14 + 3 * i), (i - 1) * .34), ns(.07 * i))
+        place(y, stereo(mallet(39, 12)) * .68, ns(.14))
+        place(y, _whoosh(.28, 270, 2100, seed=51, low=False) * .55, 0)
+        save("ui_grid", tail_fx(y, IR_ROOM, .21, .18), -6)
 
 
 def ui_sounds(save):
@@ -537,6 +566,7 @@ def save_music(name, y):
 def build(save_sfx, save_music_fn, want):
     global _SAVE_MUSIC
     _SAVE_MUSIC = save_music_fn
+    grid_cues(save_sfx, want)
     if any(want(n) for n in ("menu_move", "menu_select", "menu_back", "ui_toggle", "ui_whoosh", "whoosh", "ui_start", "ident")):
         ui_sounds(save_sfx)
     if want("boot_sting"):

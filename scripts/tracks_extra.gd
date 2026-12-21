@@ -56,9 +56,9 @@ static func frostpeak_pass() -> Dictionary:
 	}
 
 ## Night causeway over the sea: one flowing loop of wide fast curves with gentle rises.
-static func starlight_causeway() -> Dictionary:
+static func midnight_causeway() -> Dictionary:
 	return {
-		"name": "Starlight Causeway",
+		"name": "Midnight Causeway",
 		"control": [
 			Vector4(150, 200, 3, 10.5), Vector4(30, 200, 3, 10.5), Vector4(-30, 200, 4, 10.5), Vector4(-110, 185, 5, 10),
 			Vector4(-185, 145, 7, 10), Vector4(-240, 80, 9, 9.5), Vector4(-265, 0, 11, 9.5), Vector4(-255, -80, 12, 9.5),

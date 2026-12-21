@@ -5,9 +5,9 @@ uniform float bot_y = 100.0;      // baseline, local px
 uniform float width = 1000.0;     // wordmark width, local px
 uniform float sweep = -1.0;       // -1 = off, 0..1 = band position across the mark
 uniform float sweep_w = 46.0;
-uniform vec4 c_top : source_color = vec4(0.89, 0.96, 1.0, 1.0);
+uniform vec4 c_top : source_color = vec4(1.0, 0.97, 0.89, 1.0);
 uniform vec4 c_mid : source_color = vec4(1.0, 1.0, 0.99, 1.0);
-uniform vec4 c_bot : source_color = vec4(0.59, 0.82, 0.97, 1.0);
+uniform vec4 c_bot : source_color = vec4(0.70, 0.87, 1.0, 1.0);
 varying vec2 lp;
 
 void vertex() {
@@ -19,9 +19,6 @@ void fragment() {
 	float v = clamp((lp.y - top_y) / max(bot_y - top_y, 1.0), 0.0, 1.0);
 	vec3 c = mix(c_top.rgb, c_mid.rgb, smoothstep(0.0, 0.5, v));
 	c = mix(c, c_bot.rgb, smoothstep(0.5, 1.0, v));
-	// a crisp foil "horizon" just above the middle, like a fold catching the light
-	c += vec3(0.07, 0.06, 0.04) * (1.0 - smoothstep(0.0, 0.05, abs(v - 0.46)));
-	c *= 1.0 - 0.1 * smoothstep(0.47, 0.52, v) * (1.0 - smoothstep(0.52, 0.8, v));
 	if (sweep >= 0.0) {
 		float travel = width + 2.0 * (bot_y - top_y) + 4.0 * sweep_w;
 		float x0 = -2.0 * sweep_w - (bot_y - top_y) + travel * sweep;

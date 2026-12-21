@@ -15,8 +15,8 @@ uniform float full = 0.0;
 uniform float title = 0.0;
 uniform float dip = 0.0;
 uniform vec4 accent : source_color = vec4(1.0, 0.76, 0.24, 1.0);
-uniform vec4 night_a : source_color = vec4(0.10, 0.07, 0.30, 1.0);
-uniform vec4 night_b : source_color = vec4(0.025, 0.03, 0.11, 1.0);
+uniform vec4 night_a : source_color = vec4(0.045, 0.12, 0.245, 1.0);
+uniform vec4 night_b : source_color = vec4(0.016, 0.035, 0.105, 1.0);
 uniform float edge_x = 0.6;     // where the side band ends (0..1 of width)
 uniform float floor_glow = 0.0; // the accent pool under the kart (side views)
 
@@ -55,7 +55,7 @@ void fragment() {
 		float e = uv.x + (uv.y - 0.5) * 0.16 * (res.y / res.x) * 1.78;
 		float m = 1.0 - smoothstep(edge_x - 0.2, edge_x, e);
 		vec3 c = night;
-		c += stars(px, 46.0, 0.16) * vec3(0.9, 0.9, 1.0) * 0.8;
+		c += stars(px, 46.0, 0.10) * vec3(0.9, 0.9, 1.0) * 0.43;
 		// slow light streaks drifting right, faint
 		float sy = px.y / 7.0;
 		float lane = floor(sy);
@@ -65,7 +65,7 @@ void fragment() {
 		c += streak * mix(accent.rgb, vec3(1.0), 0.4) * 0.09;
 		// accent wash low in the band
 		c = mix(c, accent.rgb * 0.5, smoothstep(0.55, 1.0, uv.y) * 0.18);
-		o = vec4(c, m * 0.9 * side);
+		o = vec4(c, m * 0.96 * side);
 		// the rim: a bright accent line riding the slanted edge, with a soft glow
 		float rd = (e - (edge_x - 0.2 + 0.2 * 0.62)) * res.x;
 		float rim = exp(-rd * rd / (2.0 * 1.6 * 1.6)) * 0.42 + exp(-rd * rd / (2.0 * 30.0 * 30.0)) * 0.16;

@@ -4,7 +4,7 @@ extends SceneTree
 ##   xvfb-run -a $G --path . --resolution 1600x900 -s tools/fe_wordmark_test.gd -- --out=FILE.png [--names=A|B C|...]
 
 var _out := ""
-var _names: Array = ["STARLIGHT CIRCUIT", "APEX", "VELOCITY GRAND PRIX", "TURBO SUMMIT"]
+var _names: Array = ["MANNY KART", "APEX", "VELOCITY GRAND PRIX", "TURBO SUMMIT"]
 
 
 func _initialize() -> void:
