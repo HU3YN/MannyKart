@@ -6,10 +6,11 @@ extends CanvasLayer
 
 const TITLE_FONT := preload("res://assets/fonts/LilitaOne-Regular.ttf")
 const BODY_FONT := preload("res://assets/fonts/Fredoka-SemiBold.ttf")
-const REEL := ["rocket", "goo", "jelly", "shield", "mega"]
+const REEL := ["rocket", "goo", "jelly", "shield", "mega", "pulse", "magnet", "twin"]
 const ITEM_ACCENT := {
 	"rocket": Color(0.35, 0.95, 1.0), "goo": Color(0.8, 0.45, 1.0), "jelly": Color(0.45, 1.0, 0.65),
 	"shield": Color(0.6, 0.85, 1.0), "mega": Color(1.0, 0.85, 0.3),
+	"pulse": Color("ff548e"), "magnet": Color("56ffd5"), "twin": Color("ff9942"),
 }
 
 const StarwayRoute = preload("res://scripts/tracks/starway/route.gd")
@@ -1078,6 +1079,41 @@ class ItemIcon extends Control:
 		# icons are drawn on a 112-unit grid so they fill about 80% of the well
 		var s := size.x / 112.0
 		match it:
+			"pulse":
+				for side in [-1., 1.]:
+					var a := 0. if side > 0. else PI
+					for radius in [32, 44]:
+						draw_arc(c, radius*s, a-.61, a+.61, 16, _col(INK), 11*s, true)
+						draw_arc(c, radius*s, a-.61, a+.61, 16, _col(Color("ff9abb")), 5*s, true)
+				_circ(c, 24*s, Color("ff397d"))
+				var star := PackedVector2Array()
+				for j in 8:
+					star.append(c + Vector2.UP.rotated(j*PI/4.) * (19 if j%2 == 0 else 7)*s)
+				draw_colored_polygon(star, _col(Color.WHITE))
+			"magnet":
+				# Horseshoe with chrome pole caps and a bolt in the air gap.
+				var base := c + Vector2(0,8)*s
+				for layer in 2:
+					var width := (28 if layer == 0 else 21)*s
+					var col := _col(INK if layer == 0 else Color("21e3c1"))
+					draw_arc(base, 25*s, 0., PI, 28, col, width, true)
+					for side in [-25, 25]:
+						var pole := base + Vector2(side,0)*s
+						draw_line(pole+Vector2.DOWN*s, pole+Vector2.UP*37*s, col, width, true)
+				for x in [-25, 25]:
+					draw_rect(Rect2(c+Vector2(x-10,-29)*s,Vector2(20,13)*s),_col(Color.WHITE))
+				var spark := PackedVector2Array()
+				for p in [Vector2(10,-46),Vector2(-11,-19),Vector2(-2,-19),Vector2(-9,2),Vector2(11,-25),Vector2(2,-25)]:
+					spark.append(c+p*s)
+				_poly(spark, Color("ffdf45"))
+			"twin":
+				for j in 2:
+					var chevron := PackedVector2Array()
+					var at := c + Vector2(0, 19-j*36)*s
+					for p in [Vector2(-36,0),Vector2(0,-24),Vector2(36,0),Vector2(36,22),Vector2(0,0),Vector2(-36,22)]:
+						chevron.append(at+p*s)
+					_poly(chevron, Color("ff7933") if j == 0 else Color("ffdf48"))
+					draw_polyline(PackedVector2Array([at+Vector2(-30,2)*s, at+Vector2(0,-17)*s, at+Vector2(29,2)*s]), _col(Color.WHITE), 4*s,true)
 			"rocket":
 				var body := PackedVector2Array([c + Vector2(-14, 30) * s, c + Vector2(-14, -20) * s, c + Vector2(0, -44) * s, c + Vector2(14, -20) * s, c + Vector2(14, 30) * s])
 				_poly(PackedVector2Array([c + Vector2(-14, 18) * s, c + Vector2(-30, 40) * s, c + Vector2(-14, 32) * s]), Color(1, 0.85, 0.15))

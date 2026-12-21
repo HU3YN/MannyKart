@@ -21,7 +21,9 @@ var _loading := false
 const TIPS := [
 	"Press the accelerator just as the last light shows for a rocket start.",
 	"Hold a drift through a corner. The sparks change colour as your mini-turbo charges.",
-	"Item boxes hold Zap Rockets, Goo Blobs, Turbo Jellies and Bubble Shields.",
+	"Use Pulse Pop in a crowd to spin nearby rivals. A Bubble Shield blocks it.",
+	"Fire the Flux Magnet near rockets or goo to turn them into extra boost.",
+	"Twin Turbo gives you two boosts. Save the second for the next straight.",
 	"Grass and sand slow you down, so cut corners with care.",
 	"Light racers get going quickly. Heavy racers have the highest top speed.",
 ]

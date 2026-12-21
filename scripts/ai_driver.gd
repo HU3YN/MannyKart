@@ -159,8 +159,22 @@ func _items(k: Kart, dt: float, race) -> void:
 				use = true
 			elif item_hold > 8.0:
 				use = true
-		"jelly", "mega":
-			if item_hold > 0.8 and absf(k.track.avg_curv(k.track_idx, 0, 30)) < 0.01:
+		"pulse":
+			if race and item_hold > .45:
+				for other in race.karts:
+					if race.pulse_target(k, other):
+						use = true
+						break
+			use = use or item_hold > 8.
+		"magnet":
+			if race and item_hold > .3:
+				for p in race.projectiles:
+					if race.magnet_target(k, p):
+						use = true
+						break
+			use = use or item_hold > 6.
+		"jelly", "mega", "twin":
+			if k.boost_hi_time < .1 and item_hold > 0.8 and absf(k.track.avg_curv(k.track_idx, 0, 30)) < 0.01:
 				use = true
 		"shield":
 			if item_hold > 1.5 or (race and race.rocket_targeting(k)):
