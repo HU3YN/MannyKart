@@ -41,7 +41,7 @@ const BOT_LEVELS := [
 
 const GRAPHICS_NAMES := ["Low", "High", "Ultra"]
 
-const TRACK_NAMES := ["Sunset Lagoon", "Redrock Canyon", "Frostpeak Pass", "Starlight Causeway",
+const TRACK_NAMES := ["Sunset Lagoon", "Redrock Canyon", "Frostpeak Pass", "Midnight Causeway",
 	# Horizons courses (proposal slots 0-23), with jumps, cannons, glides and water
 	"Citrus Quay", "Clockwork Canyon", "Sugarpine Village", "Moonbell Summit",
 	"Petalwind Downs", "Emberkeep", "Aurora Station", "Prism Overdrive",
@@ -63,7 +63,7 @@ const RALLY_FIELD := 24
 const RALLY_CUTS := [16, 8]
 ## Free Drive is a destination only. The Starway Cup has three races.
 const CUPS := [
-	{"name": "Starlight Cup", "tracks": [0, 1, 2, 3]},
+	{"name": "Manny Cup", "tracks": [0, 1, 2, 3]},
 	{"name": "Harbor Cup", "tracks": [4, 5, 6, 7]},
 	{"name": "Petal Cup", "tracks": [8, 9, 10, 11]},
 	{"name": "Lantern Cup", "tracks": [12, 13, 14, 15]},
@@ -89,10 +89,11 @@ const PAINTS := [Color("e63946"), Color("ff8a2a"), Color("ffd23f"), Color("8ee04
 const PAINT_NAMES := ["Cherry", "Tangerine", "Sunny", "Lime", "Teal", "Sky Blue", "Grape", "Bubblegum", "Snow", "Midnight",
 	"Merlot", "Coral", "Apricot", "Ivory", "Emerald", "Pine", "Mint", "Lagoon", "Glacier", "Indigo", "Lilac", "Dragonfruit", "Titanium", "Onyx"]
 const CUP_POINTS := [15, 12, 10, 8, 6, 4, 2, 1]
-const MODE_NAMES := {"gp": "Grand Prix", "single": "Single Race", "time_trial": "Time Trial"}
+const MODE_NAMES := {"gp": "Grand Prix", "single": "Single Race", "time_trial": "Time Trial",
+	"duel": "Duel", "pure": "Pure Race"}
 
 var track_index := 0
-var player_character := 0
+var player_character := BASE_RACERS.size() + GUESTS.size()  # Manny, first All Star
 var speed_class := 1
 var bot_level := 1
 var laps := 3
@@ -110,7 +111,8 @@ var kart_chassis := ""   # "" = the racer's own body
 var kart_paint := -1     # index into PAINTS, -1 = the racer's own colour
 
 # Game mode and Grand Prix state
-var mode := "single"     # "single", "gp" or "time_trial"
+var mode := "single"
+var duel_opponent := -1
 var cup_race := 0        # 0-based race number in the cup
 var cup_index := 0       # which of CUPS is being raced
 var cup_points: Array = []
@@ -142,13 +144,14 @@ var _music_db := -6.0
 var _music_tw: Tween
 var _duck_tw: Tween
 
-const SFX_NAMES := ["beep", "go", "item_get", "tick", "boost", "spark", "hit", "bump", "lap",
+const GRID_CUES := ["ui_paint", "ui_lock", "ui_grid"]
+const SFX_NAMES := GRID_CUES + ["beep", "go", "item_get", "tick", "boost", "spark", "hit", "bump", "lap",
 	"final_lap", "finish", "rocket", "goo", "shield", "pop", "menu_move", "menu_select", "menu_back",
 	"ui_toggle", "ui_start", "whoosh", "ui_whoosh", "ident", "boot_sting", "rev", "box", "hop",
 	"engine", "engine_low", "engine_high", "skid", "wind", "dirt", "waves"]
 const LOOP_SFX := ["engine", "engine_low", "engine_high", "skid", "wind", "dirt", "waves"]
 ## Front-end sounds go to the UI bus (no music ducking, their own level).
-const UI_SFX := ["menu_move", "menu_select", "menu_back", "ui_toggle", "ui_start", "whoosh", "ui_whoosh",
+const UI_SFX := GRID_CUES + ["menu_move", "menu_select", "menu_back", "ui_toggle", "ui_start", "whoosh", "ui_whoosh",
 	"ident", "boot_sting"]
 ## Mixer buses: name -> default level (dB) used if default_bus_layout.tres is missing.
 ## The Options "Sound FX" slider scales every bus but Music; "Music" scales Music.
@@ -196,7 +199,9 @@ func _parse_args() -> void:
 			menu_shots_dir = a.substr(13)
 		elif a.begins_with("--mode="):
 			var m := a.substr(7)
-			mode = "time_trial" if m in ["tt", "time_trial"] else ("gp" if m == "gp" else "single")
+			mode = "time_trial" if m == "tt" else (m if MODE_NAMES.has(m) else "single")
+		elif a.begins_with("--opponent="):
+			duel_opponent = int(a.trim_prefix("--opponent="))
 		elif a.begins_with("--char="):
 			player_character = clampi(int(a.substr(7)), 0, CHARACTERS.size() - 1)
 			reset_vehicle()
@@ -371,12 +376,15 @@ func save_settings() -> void:
 	cf.save("user://settings.cfg")
 
 
-## Records are kept per track, speed class and lap count; Time Trial keeps its own.
+## Records use track, class and laps. Single Race and Grand Prix share the legacy key.
 func best_time_key(track := -1) -> String:
 	var ti := track_index if track < 0 else track
 	var record_laps := 1 if ti == FREE_DRIVE_TRACK or (ti == STARWAY_TRACK and mode == "single") else laps
 	var k := "%d_%s_%d" % [ti, SPEED_CLASSES[speed_class]["name"], record_laps]
-	return ("tt_" + k) if mode == "time_trial" else k
+	match mode:
+		"time_trial": return "tt_" + k
+		"duel", "pure": return mode + "_" + k
+	return k
 
 
 func get_best_time(track := -1) -> float:
@@ -666,6 +674,8 @@ func race_card() -> Dictionary:
 	var m: String = MODE_NAMES.get(mode, "Single Race")
 	if mode == "gp":
 		m = "%s  ·  RACE %d OF %d" % [cup_name().to_upper(), cup_race + 1, cup_size()]
+	elif mode == "duel":
+		m = "DUEL   /   VS %s   /   %d LAP%s" % [str(CHARACTERS[valid_opponent()].name).to_upper(), laps, "" if laps == 1 else "S"]
 	elif is_free_drive():
 		m = "FREE DRIVE  ·  FIND THE 12 STARS"
 	elif is_rally():
@@ -683,6 +693,11 @@ func preview_card(on: bool) -> void:
 
 
 func start_race() -> void:
+	# Direct launches and saved Free Drive selections must obey the same rules as the picker.
+	if mode in ["duel", "pure"] and track_index == FREE_DRIVE_TRACK:
+		track_index = STARWAY_TRACK
+	if mode == "duel":
+		duel_opponent = valid_opponent()
 	get_tree().paused = false
 	Engine.time_scale = 1.0
 	if autotest or get_tree().current_scene == null:
@@ -812,11 +827,19 @@ func start_cup(cup := -1) -> void:
 	track_index = cup_track(0)
 
 
+func valid_opponent() -> int:
+	if duel_opponent >= 0 and duel_opponent < CHARACTERS.size() and duel_opponent != player_character:
+		return duel_opponent
+	return (player_character + 1) % CHARACTERS.size()
+
+
 ## Who races beside the player: nobody in Time Trial, the cup's own field in a Grand
-## Prix, otherwise seven of the other racers drawn at random.
+## Prix, the selected opponent in Duel, otherwise seven random opponents.
 func race_rivals() -> Array[int]:
 	if mode == "time_trial":
 		return []
+	if mode == "duel":
+		return [valid_opponent()]
 	if mode == "gp" and cup_field.has(player_character):
 		var out: Array[int] = []
 		for ci in cup_field:
@@ -891,10 +914,10 @@ func cup_size() -> int:
 	return cup_tracks(cup_index).size()
 
 
-## A cup's races. Free Drive sits on the Starway page but is never a Grand Prix race.
+## Free Drive is available in Single Race and Time Trial only.
 func cup_tracks(cup: int) -> Array:
 	var t: Array = (CUPS[cup]["tracks"] as Array).duplicate()
-	if mode == "gp":
+	if mode in ["gp", "duel", "pure"]:
 		t.erase(FREE_DRIVE_TRACK)
 	return t
 

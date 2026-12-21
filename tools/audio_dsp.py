@@ -1,4 +1,4 @@
-"""DSP toolkit for Starlight Circuit's procedural audio (numpy only, no samples).
+"""DSP toolkit for Manny Kart's procedural audio (numpy only, no samples).
 
 Filters, saturation, stereo tools, a multiband synthetic-IR convolution reverb, delays,
 compressors, a look-ahead true-peak limiter and an ITU-R BS.1770 loudness meter, plus a

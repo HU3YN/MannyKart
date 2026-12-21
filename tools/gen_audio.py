@@ -1,4 +1,4 @@
-"""Synthesises every sound and music loop for Starlight Circuit.
+"""Synthesises every sound and music loop for Manny Kart.
 
 Everything here is original and procedural (numpy only). Sound effects are mono,
 music is stereo, all 16-bit at 44.1 kHz. Loops (engines, skid, wind, dirt, waves and

@@ -1,4 +1,4 @@
-"""Vela: moth night-courier from Starlight Causeway, light weight. Small fuzzy lilac body in an indigo flight
+"""Vela: moth night-courier from Midnight Causeway, light weight. Small fuzzy lilac body in an indigo flight
 jacket, a big cream fur ruff round the neck, a round fuzzy head with big gold eyes under cool half lids, amber
 aviator goggles up on the brow, two feathery antennae with glowing lime tips (Wob_AntL / Wob_AntR) and a pair of
 indigo wings with lime eye-spots on the back (Wob_Wings).

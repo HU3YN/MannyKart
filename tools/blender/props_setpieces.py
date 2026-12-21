@@ -1,4 +1,4 @@
-"""Starlight Circuit track-side set pieces: grandstand, pit bay, tyre stack, tent, umbrella, lamps,
+"""Manny Kart track-side set pieces: grandstand, pit bay, tyre stack, tent, umbrella, lamps,
 billboard frame, snowman, hut, cabin, windmill, lighthouse, boat, balloon, rock arch.
 
 Run:  python3 tools/blender/props_setpieces.py [--only=tyre,tent] [--out=/abs/test.glb]

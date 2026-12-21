@@ -1,7 +1,7 @@
 extends RefCounted
 ## The returning All Stars use seated GLBs with animated head, eyes and soft parts.
 const RACERS: Array[Dictionary] = [
-	{"name": "Manny Manifold", "body": Color("ac494d"), "kart": Color("bd565a"), "accent": Color("ebd3b3"), "trait": "racer", "weight": "medium", "tagline": "Keeps a wrench handy and a smile under his cap."},
+	{"name": "Manny Manifold", "body": Color("ac494d"), "kart": Color("cf3240"), "accent": Color("ebd3b3"), "trait": "racer", "weight": "medium", "tagline": "Keeps a wrench handy and a smile under his cap."},
 	{"name": "Lou Linguini", "body": Color("4d7e63"), "kart": Color("679b74"), "accent": Color("ddf0dc"), "trait": "racer", "weight": "medium", "tagline": "Long legs. Longer shortcuts."},
 	{"name": "Princess Pitstop", "body": Color("d491ab"), "kart": Color("d68ea8"), "accent": Color("eeddbc"), "trait": "racer", "weight": "medium", "tagline": "Makes every pit stop a royal visit."},
 	{"name": "Duchess Daffodrift", "body": Color("e0a97b"), "kart": Color("e0ab83"), "accent": Color("fbf2c5"), "trait": "racer", "weight": "medium", "tagline": "A bouquet for the winner. She brought her own."},

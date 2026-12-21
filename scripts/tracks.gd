@@ -32,7 +32,7 @@ static func sunset_lagoon() -> Dictionary:
 
 
 static func get_track(i: int) -> Dictionary:
-	var fn: String = ["", "redrock_canyon", "frostpeak_pass", "starlight_causeway"][clampi(i, 0, 3)]
+	var fn: String = ["", "redrock_canyon", "frostpeak_pass", "midnight_causeway"][clampi(i, 0, 3)]
 	var d: Dictionary = sunset_lagoon()
 	if fn != "" and ResourceLoader.exists("res://scripts/tracks_extra.gd"):
 		var extra: GDScript = load("res://scripts/tracks_extra.gd")

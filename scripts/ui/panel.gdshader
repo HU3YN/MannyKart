@@ -10,8 +10,8 @@ shader_type canvas_item;
 
 uniform vec2 size = vec2(400.0, 100.0);
 uniform float radius = 16.0;
-uniform vec4 top_col : source_color = vec4(0.17, 0.17, 0.42, 0.93);
-uniform vec4 bot_col : source_color = vec4(0.06, 0.065, 0.19, 0.93);
+uniform vec4 top_col : source_color = vec4(0.095, 0.155, 0.275, 0.93);
+uniform vec4 bot_col : source_color = vec4(0.035, 0.06, 0.145, 0.93);
 uniform vec4 accent : source_color = vec4(1.0, 0.76, 0.24, 1.0);
 uniform float sel = 0.0;       // 0..1 selection (flood, border, glow)
 uniform float hover = 0.0;     // 0..1 mouse over
@@ -22,7 +22,7 @@ uniform float pattern = 1.0;   // pinstripe strength
 uniform float shadow = 1.0;
 uniform float tab = 0.0;       // width of an accent tab on the left edge (px)
 uniform float border = 2.0;
-uniform float sparkle = 1.0;   // the corner star on selection
+uniform float sparkle = 0.0;   // the corner star on selection
 uniform float fill_alpha = 1.0;
 varying vec2 lp;
 
@@ -58,19 +58,19 @@ void fragment() {
 	// accent glow around the selected card, breathing slowly
 	float pulse = 0.82 + 0.18 * sin(TIME * 2.6);
 	float gl = exp(-max(d, 0.0) / 13.0) * s * glow * pulse * (1.0 - inside);
-	o = over(o, vec4(accent.rgb, clamp(gl * 0.85, 0.0, 1.0)));
+	o = over(o, vec4(accent.rgb, clamp(gl * 0.46, 0.0, 1.0)));
 	// body
 	vec4 base = mix(top_col, bot_col, smoothstep(0.0, 1.0, v));
 	vec3 a_top = mix(accent.rgb, vec3(1.0), 0.18);
-	vec3 a_bot = accent.rgb * 0.5;
+	vec3 a_bot = accent.rgb * 0.77;
 	float fl = s * flood;
 	vec3 col = mix(base.rgb, mix(a_top, a_bot, smoothstep(0.0, 1.0, v)), fl);
 	float fa = mix(base.a, 0.97, fl) * fill_alpha;
 	col += 0.05 * hover;
 	// pinstripe and a glossy upper half
 	float st = step(0.5, fract((lp.x - lp.y * 0.55) / 16.0));
-	col += st * 0.022 * pattern * (1.0 - 0.4 * fl);
-	col += pow(1.0 - v, 3.0) * (0.09 + 0.08 * fl);
+	col += st * 0.009 * pattern * (1.0 - 0.4 * fl);
+	col += pow(1.0 - v, 3.0) * (0.036 + 0.035 * fl);
 	// accent tab on the left edge
 	if (tab > 0.0) {
 		float tb = (1.0 - smoothstep(tab - 1.0, tab + 1.0, lp.x)) * (1.0 - fl);
@@ -91,7 +91,7 @@ void fragment() {
 	if (sheen >= 0.0) {
 		float x0 = mix(-size.y * 1.2, size.x + size.y * 0.6, sheen);
 		float dd = lp.x + lp.y * 0.6 - x0;
-		col += exp(-dd * dd / (2.0 * 26.0 * 26.0)) * 0.32;
+		col += exp(-dd * dd / (2.0 * 26.0 * 26.0)) * 0.18;
 	}
 	vec4 body = vec4(col, fa * inside);
 	body.rgb = mix(body.rgb, bcol, band * balpha);

@@ -1,4 +1,4 @@
-# Starlight Circuit Blender models: the contract
+# Manny Kart Blender models: the contract
 
 Blender runs here as a Python module: `python3 your_script.py` with `import bpy` (bpy 5.3, no GUI).
 `tools/blender/common.py` holds the shared helpers; start every script with:
@@ -48,7 +48,7 @@ The kart's own colour uses materials named `kpaint` / `kpaint2` so the game can 
 Read `/tmp/claude-0/-home-user/806d9ced-47d8-5bb5-b66b-397b77807fb0/scratchpad/art-brief.md` and the checklist
 `/tmp/claude-0/-home-user/806d9ced-47d8-5bb5-b66b-397b77807fb0/scratchpad/art-checklist.md`. Principles only.
 **Never** recreate or imitate the commercial characters the brief describes (red-capped mustached driver, green
-dinosaur, mushroom rider, spiked-shell racer, ape, cloud official) or their items. Starlight Circuit's racers are its
+dinosaur, mushroom rider, spiked-shell racer, ape, cloud official) or their items. Manny Kart's racers are its
 own originals.
 
 Proportions: toy-like and sculptural. **Big heads** (head about 40-50% of the seated height), chunky gloves and

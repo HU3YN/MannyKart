@@ -1,4 +1,4 @@
-"""Kart modelling kit for Starlight Circuit (used by tools/blender/kart_*.py).
+"""Kart modelling kit for Manny Kart (used by tools/blender/kart_*.py).
 
 Everything here is built in GODOT space (x right, y up, -z forward, metres) so the
 layouts can be read side by side with scripts/kart_model.gd; export() turns the

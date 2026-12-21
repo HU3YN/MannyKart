@@ -1,4 +1,4 @@
-"""Shared helpers for Starlight Circuit's Blender model scripts (run with plain python3, `import bpy`).
+"""Shared helpers for Manny Kart's Blender model scripts (run with plain python3, `import bpy`).
 
 Coordinates (Blender): X = right, Y = FORWARD (direction the kart drives), Z = up, metres.
 The glTF exporter turns Blender (x, y, z) into Godot (x, z, -y), so Blender +Y becomes Godot -Z

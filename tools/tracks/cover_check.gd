@@ -24,11 +24,11 @@ func _run() -> void:
 	change_scene_to_file("res://scenes/title.tscn")
 	await scene_changed
 	var menu = current_scene
-	for mode in ["single", "time_trial", "gp"]:
+	for mode in ["single", "time_trial", "gp", "duel", "pure"]:
 		game.mode = mode
 		for page in game.CUPS.size():
 			var ids: Array = game.cup_tracks(page)
-			var count := 3 if mode == "gp" and game.FREE_DRIVE_TRACK in game.CUPS[page].tracks else 4
+			var count := 3 if mode in ["gp", "duel", "pure"] and game.FREE_DRIVE_TRACK in game.CUPS[page].tracks else 4
 			_check(ids.size() == count, "Wrong page size on %s %d" % [mode, page])
 			game.track_index = ids[0]
 			menu._goto("track", 1, true)

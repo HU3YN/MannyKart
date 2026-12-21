@@ -33,4 +33,4 @@ godot --headless --path . res://tools/track_check.tscn -- --laps=1
 godot --headless --path . res://tools/tracks/starway_check.tscn
 ```
 
-For a visual check, watch the first few seconds on Sunset Lagoon and Starlight Causeway with both OpenGL and Forward+. Watch for black pixels along the edges of firework trails at 4× MSAA. Check that the stands have coloured fans, the signal faces are visible from the grid, and the boost arrows travel forward.
+For a visual check, watch the first few seconds on Sunset Lagoon and Midnight Causeway with both OpenGL and Forward+. Watch for black pixels along the edges of firework trails at 4× MSAA. Check that the stands have coloured fans, the signal faces are visible from the grid, and the boost arrows travel forward.

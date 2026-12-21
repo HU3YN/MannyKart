@@ -1,4 +1,4 @@
-"""Instruments, drum kit and a small arranger for Starlight Circuit's procedural music.
+"""Instruments, drum kit and a small arranger for Manny Kart's procedural music.
 
 Voices: FM electric piano, FM bells, Karplus-Strong plucks and guitar, detuned saw pads with
 slow filter movement, synth brass, sub and pluck bass, a breathy legato lead; drums built from
