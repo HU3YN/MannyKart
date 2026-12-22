@@ -71,6 +71,7 @@ var _t := 0.0
 var _bike := false
 var _wr: Array[float] = [0.3, 0.3, 0.35, 0.35]
 var _head_base := Vector3.ZERO
+var grid_gaze := Vector3.ZERO  # directed glance during the skippable grid portrait
 var _head_rot0 := Vector3.ZERO
 var _driver_rot := Vector3.ZERO
 var _sp := Vector2.ZERO
@@ -3036,7 +3037,7 @@ func animate(dt: float, speed: float, steer: float, wheel_radius := 0.33) -> voi
 	if st.get("level", false):
 		hr.z -= driver.rotation.z - _driver_rot.z
 	hr.x -= (driver.rotation.x - _driver_rot.x) * 0.7
-	hr += Vector3(_glance.y, _glance.x, 0.0)
+	hr += Vector3(_glance.y, _glance.x, 0.0).lerp(grid_gaze, smoothstep(0., .10, grid_gaze.length()))
 	hr += Vector3(-0.14 * joy_e, 0.0, sin(PI * 3.0 * joy_p) * 0.2 * joy_e)
 	hr += Vector3(cos(_t * 8.5) * 0.12, sin(_t * 5.0) * 0.1, sin(_t * 8.5) * 0.22) * dz
 	hr += Vector3(-0.06, 1.15, 0.1) * _look

@@ -39,7 +39,8 @@ var speedblur: ColorRect
 var blur_mat: ShaderMaterial
 var finish_fx: FinishSplash
 var bars: Array[ColorRect] = []
-var intro_title: Ribbon
+const GridIntro := preload("res://scripts/grid_intro.gd")
+var intro_title: GridIntro
 var fade: ColorRect
 var pause_menu: Control
 var results_panel: Control
@@ -274,10 +275,7 @@ func setup(r) -> void:
 		bar.visible = false
 		root.add_child(bar)
 		bars.append(bar)
-	intro_title = Ribbon.new()
-	intro_title.tall = true
-	_anchor(intro_title, Control.PRESET_BOTTOM_LEFT, Vector2(-40, -300), Vector2(980, 150))
-	intro_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	intro_title = GridIntro.new()
 	intro_title.visible = false
 	root.add_child(intro_title)
 
@@ -358,18 +356,17 @@ func banner(text: String, color := Color.WHITE, dur := 2.0) -> void:
 
 
 ## Intro card: letterbox bars slide in and the track name sweeps up.
-func intro_card(title: String, sub: String) -> void:
+func intro_card() -> void:
 	_intro_on = true
-	_intro_t = 0.0
-	intro_title.set_text(title, Color(1.0, 0.9, 0.4), sub)
-	intro_title.visible = true
-	intro_title.slide = 1.0
+	_intro_t = 0.
+	intro_title.setup(race)
 	for b in bars:
 		b.visible = true
 	_play_a = 0.0
 
 
 func intro_out() -> void:
+	intro_title.finish()
 	_intro_on = false
 	_intro_t = 0.0
 
@@ -482,11 +479,9 @@ func _update_intro(dt: float) -> void:
 	var bar_h := 0.0
 	if _intro_on:
 		bar_h = smoothstep(0.0, 0.5, _intro_t)
-		intro_title.slide = 1.0 - ease_out_back((_intro_t - 0.35) / 0.55)
 		_play_a = 0.0
 	elif bars[0].visible:
 		bar_h = 1.0 - smoothstep(0.0, 0.45, _intro_t)
-		intro_title.slide = -pow(clampf(_intro_t / 0.35, 0.0, 1.0), 3.0)
 		if _intro_t > 0.5:
 			for b in bars:
 				b.visible = false
@@ -496,7 +491,6 @@ func _update_intro(dt: float) -> void:
 		bars[0].offset_bottom = bar_h * 110.0
 		bars[1].offset_top = -bar_h * 110.0
 		bars[1].offset_bottom = 110.0 - bar_h * 110.0
-		intro_title.queue_redraw()
 	if not _intro_on:
 		_play_a = minf(_play_a + dt * 2.5, 1.0)
 	for w in _play_widgets:
