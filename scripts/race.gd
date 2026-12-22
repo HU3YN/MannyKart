@@ -36,7 +36,7 @@ var cam_look := Vector3.ZERO
 var cam_heading := Vector3.FORWARD
 var shake_amt := 0.0
 var fov_boost := 0.0
-var intro_cam := 0.0
+var grid_party: GridParty
 var cam_dist := 5.3          # spring: pulls back when the kart surges forward
 var cam_dist_v := 0.0
 var cam_base_y := 0.0        # kart height, followed with a little lag (jumps, landings)
@@ -52,10 +52,8 @@ var _fog_dry := Color.WHITE
 var _fog_dry_density := 0.0
 var hitstop_t := 0.0
 var _p_air_t := 0.0
-var _intro_from := Vector3.ZERO
-var _intro_mid := Vector3.ZERO
-var _intro_look0 := Vector3.ZERO
-const INTRO_LEN := 4.6
+const GridParty := preload("res://scripts/grid_party.gd")
+const INTRO_LEN := HUD.GridIntro.LENGTH
 
 # autotest
 var shot_times: Array = []
@@ -166,6 +164,9 @@ func _build() -> void:
 		_spawn_karts()
 	if free_drive:
 		_setup_free_drive()
+	elif DisplayServer.get_name() != "headless":
+		grid_party = GridParty.new()
+		grid_party.build(self)
 	camera = Camera3D.new()
 	camera.fov = 72.0
 	camera.near = 0.1
@@ -518,6 +519,10 @@ func _process(delta: float) -> void:
 			_sim_step(sdt, maxf(t_end - sdt * (steps - 1 - s), 0.0))
 	var t1 := Time.get_ticks_usec()
 	_update_scenery(dt)
+	if grid_party:
+		grid_party.update(state, state_t)
+		if grid_party.paper == null:
+			grid_party = null
 	var t2 := Time.get_ticks_usec()
 	if state != "intro":
 		_update_camera(dt)
@@ -544,39 +549,17 @@ func set_paused(on: bool) -> void:
 
 
 func _start_intro() -> void:
-	# flyover: from high above the road ahead (the field facing us), swing low
-	# past the side of the grid and settle exactly into the chase camera
-	var gi := TrackBuilder.grid_index_for(track, 4)
-	_intro_from = track.point_at(gi + 50, 8.0) + Vector3.UP * 15.0
-	_intro_mid = track.point_at(gi + 16, 26.0) + Vector3.UP * 7.5
-	_intro_look0 = track.point_at(gi, 0.0) + Vector3.UP * 1.0
-	camera.fov = 54.0
-	var card: Dictionary = Game.race_card()
-	hud.intro_card(String(def["name"]).to_upper(), String(card.get("mode", "")))
+	hud.intro_card()
 	_intro(0.0)
 
 
 func _intro(_dt: float) -> void:
-	var u := clampf(state_t / INTRO_LEN, 0.0, 1.0)
-	var e := u * u * u * (u * (u * 6.0 - 15.0) + 10.0)   # smootherstep
-	var pose := _chase_pose()
-	var p0 := _intro_from
-	var p3: Vector3 = pose[0]
-	var c1 := _intro_mid
-	var gi := TrackBuilder.grid_index_for(track, 4)
-	var c2 := track.point_at(gi - 22, 7.0) + Vector3.UP * 4.0
-	var w := 1.0 - e
-	var pos := p0 * w * w * w + c1 * 3.0 * w * w * e + c2 * 3.0 * w * e * e + p3 * e * e * e
-	var look := _intro_look0.lerp(pose[1], smoothstep(0.45, 1.0, e))
-	camera.global_position = pos
-	var fwd := (look - pos).normalized()
-	var roll := sin(e * PI) * 0.06
-	camera.look_at(look, (Vector3.UP + fwd.cross(Vector3.UP).normalized() * roll).normalized())
-	camera.fov = lerpf(54.0, 62.0, e)
+	hud.intro_title.frame(self)
 	var skip := Input.is_action_just_pressed("ui_accept") or Input.is_action_just_pressed("accelerate")
 	if state_t > INTRO_LEN or (skip and state_t > 0.5):
 		state = "countdown"
 		state_t = 0.0
+		player.model.grid_gaze = Vector3.ZERO
 		hud.intro_out()
 		_snap_camera()
 

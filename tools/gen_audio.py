@@ -430,6 +430,9 @@ def sfx():
         save("rev", reverb_tail(y * env, IR_ROOM, 0.15, 0.2), 0.6)
 
     # ------------------------------------------------------- countdown / race flow
+    if want("grandstand"):
+        cheers = crowd(2.45, seed=118, swell=.42, decay=1.24, voices=53, claps=1850)
+        save_db("grandstand", fades(cheers, .1, .54), -4.)
     if want("incoming"):
         # Short rising sonar chirp. Leave space between pings even at close range.
         x = T(.135)

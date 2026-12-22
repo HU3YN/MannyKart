@@ -79,6 +79,8 @@ Double-click `MannyKart.exe`. No install needed. Settings and best times are sav
 | Fullscreen | F11 | |
 | Frame-rate counter | F3 | |
 
+The pre-race camera shows the course and your chosen driver and vehicle. Press accelerate or confirm after the first half-second to skip straight to the countdown.
+
 Drift tips: hold drift while turning. Sparks go green, then pink, then gold; release for a bigger boost each time. Press accelerate just as the last countdown number disappears for a rocket start.
 
 ### Item boxes
