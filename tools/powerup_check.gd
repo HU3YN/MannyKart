@@ -41,8 +41,27 @@ func _run() -> void:
 			pool[entry[0]] = true
 		_check(total == 100, "Item weights must total 100")
 	_check(pool.size() == info.NAMES.size(), "Unexpected item pool")
+	var icons: Dictionary = hud.ItemIcon.ART
+	_check(icons.get("") is Texture2D, "Empty slot needs an emblem")
+	_check(box.gem.mesh.get_surface_count() == 1, "Badge must share the prize surface")
+	_check(box.gem.mesh == r.item_boxes[1].gem.mesh, "Box geometry should be shared")
+	_check(box.gem.mesh.get_aabb().size.x > 1.35, "Missing raised badge")
 	for key in info.NAMES:
 		_check(pool.has(key) and hud.REEL.has(key) and hud.ITEM_ACCENT.has(key), "Missing item " + key)
+		var icon: Texture2D = icons.get(key)
+		_check(icon != null and icon.get_size() == Vector2(256, 256), "Missing render for " + key)
+		p.roulette_result = key
+		p.roulette = 1.4
+		r.hud._update_item(p, 1./60.)
+		p.roulette = .001
+		r.hud._update_item(p, 1./60.)
+		var reel = r.hud.item_icon
+		var nearest = reel.item2 if reel.scroll > .5 else reel.item
+		_check(nearest == key, "Reel landed on wrong symbol for " + key)
+		p.roulette = 0.
+		p.item = key
+		r.hud._update_item(p, 1./60.)
+		_check(reel.item == key and reel.item2.is_empty(), "Held item changed " + key)
 
 	p.place_at(r.builder.item_spot_idx[0], -r.track.hw[r.builder.item_spot_idx[0]] * .72)
 	p.item = "shield"

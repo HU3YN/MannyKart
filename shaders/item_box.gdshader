@@ -10,10 +10,15 @@ float segment(vec2 p, vec2 a, vec2 b) {
 float question(vec2 p) {
 	p.x -= .12 * p.y;
 	vec2 q = p - vec2(0., .235);
-	float hook = max(abs(length(q) - .215), min(-q.y, -q.x));
-	hook = min(hook, length(q + vec2(.215, 0.)));
-	hook = min(hook, segment(p, vec2(.163, .095), vec2(-.018, -.062)));
-	hook = min(hook, segment(p, vec2(-.018, -.062), vec2(-.018, -.133)));
+	// Outside the arc sector, measure to its rounded tips.
+	vec2 end = vec2(.163, -.140);
+	float hook = abs(length(q) - .215);
+	if (q.y < 0. && dot(q, vec2(.140,.163)) < 0.) {
+		hook = min(length(q + vec2(.215, 0.)), length(q - end));
+	}
+	hook = min(hook, segment(p, vec2(.163,.095), vec2(.016,-.021)));
+	hook = min(hook, segment(p, vec2(.016,-.021), vec2(-.018,-.088)));
+	hook = min(hook, segment(p, vec2(-.018,-.088), vec2(-.018,-.133)));
 	return min(hook - .117, length(p - vec2(-.018, -.424)) - .133);
 }
 
@@ -34,13 +39,9 @@ void fragment() {
 	col += (.035 + rays*.045) * smoothstep(.24,.52,length(p)) * (1.-smoothstep(.035,.09,aa));
 	float sparkle = min(glint(p-vec2(.44,-.15)),glint(p+vec2(.43,.31)));
 	col = mix(col,vec3(1.,1.,.84),1.-smoothstep(.075-aa,.075+aa,sparkle));
-	float d = question(p);
-	float shadow = question(p+vec2(-.012,.064));
-	col = mix(col, vec3(.055,.045,.23), 1.-smoothstep(.041-aa,.041+aa,min(d,shadow)));
-	col = mix(col, vec3(.98,.39,.05),1.-smoothstep(-aa,aa,shadow));
-	vec3 foil = mix(vec3(1.,.73,.06),vec3(1.,1.,.91),smoothstep(-.34,.36,p.y));
-	foil += .20 * smoothstep(-.038,0.,d);
-	col = mix(col,foil,1.-smoothstep(-aa,aa,d));
+	// A dark enamel seat under the relief keeps the silhouette legible at speed.
+	float seat = min(question(p),question(p+vec2(-.008,.032)));
+	col = mix(col, vec3(.055,.045,.23), 1.-smoothstep(.026-aa,.026+aa,seat));
 	// Recessed pinstripe, then a thick pearlescent bumper around the corners.
 	col = mix(col,vec3(.66,1.,1.),1.-smoothstep(.009-aa,.009+aa,abs(edge+.045)));
 	vec3 shell = mix(vec3(.14,.16,.63), vec3(.21,.94,1.), .5+.5*up);
@@ -48,6 +49,14 @@ void fragment() {
 	shell += .55 * pow(1.-nv,2.);
 	shell += .35 * (1.-smoothstep(0.,.052,abs(edge-.064)));
 	col = mix(col,shell,smoothstep(-aa,aa,edge));
+	if (COLOR.r < .5) {
+		// The raised gold moves through broad softbox reflections as it turns.
+		float light = dot(NORMAL, normalize(vec3(-.44,.66,.61)));
+		vec3 gold = mix(vec3(.94,.32,.016),vec3(1.,.87,.13),smoothstep(-.76,.43,light));
+		float gleam = smoothstep(.72,.99,light) + .55*pow(1.-nv,3.);
+		float strip = 1.-smoothstep(.015,.17,abs(reflect(-VIEW,NORMAL).y-.24));
+		col = mix(gold,vec3(1.,1.,.91),clamp(gleam+.36*strip,0.,1.));
+	}
 	float streak = abs(p.x - .44*p.y - fract(TIME*.39)*4.5 + 2.25);
 	col += .24 * (1.-smoothstep(.015,.22,streak));
 	col += .13 * smoothstep(.28,.37,p.y+.12*p.x-.28*p.x*p.x);

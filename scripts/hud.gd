@@ -1017,143 +1017,64 @@ class PosBadge extends Control:
 
 
 class ItemIcon extends Control:
-	## Item stickers. While the reel spins, two stacked icons scroll down with
-	## faint ghost copies for motion blur; an empty slot shows a soft "?".
+	## Blender studio renders share a fixed light direction. Preload every item
+	## so rolling through the reel never has to load a model or a texture.
+	const ART := {
+		"rocket": preload("res://assets/ui/items/rocket.png"),
+		"goo": preload("res://assets/ui/items/goo.png"),
+		"jelly": preload("res://assets/ui/items/jelly.png"),
+		"shield": preload("res://assets/ui/items/shield.png"),
+		"mega": preload("res://assets/ui/items/mega.png"),
+		"pulse": preload("res://assets/ui/items/pulse.png"),
+		"magnet": preload("res://assets/ui/items/magnet.png"),
+		"twin": preload("res://assets/ui/items/twin.png"),
+		"": preload("res://assets/ui/items/mystery.png"),
+	}
 	var item := ""
 	var item2 := ""
 	var scroll := 0.0
 	var ghost := 0.0
 	var draw_scale := 1.0
 	var draw_rot := 0.0
-	var _a := 1.0
-	const INK := Color(0.02, 0.02, 0.07)
 
-	func _col(c: Color) -> Color:
-		return Color(c, c.a * _a)
-
-	# every shape gets a dark outline first, so the icons read like stickers
-	func _poly(pts: PackedVector2Array, col: Color) -> void:
-		var closed := pts.duplicate()
-		closed.append(pts[0])
-		draw_polyline(closed, _col(INK), 7.0 * size.x / 112.0, true)
-		draw_colored_polygon(pts, _col(col))
-
-	func _circ(p: Vector2, r: float, col: Color) -> void:
-		if col.a > 0.95 and r > 6.0 * size.x / 112.0:
-			draw_circle(p, r + 3.5 * size.x / 112.0, _col(INK))
-		draw_circle(p, r, _col(col))
+	func _init() -> void:
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 	func _draw() -> void:
+		var mm := material as ShaderMaterial
 		if item == "" and item2 == "":
-			# empty slot: a soft embossed question mark
-			var f: Font = HUD.TITLE_FONT
-			var fs := int(size.y * 0.62)
-			var sz := f.get_string_size("?", HORIZONTAL_ALIGNMENT_LEFT, -1, fs)
-			var at := Vector2((size.x - sz.x) * 0.5, size.y * 0.5 + fs * 0.36)
-			draw_string(f, at + Vector2(0, 3), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0, 0, 0.1, 0.25))
-			draw_string(f, at, "?", HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1, 0.2))
+			if mm:
+				mm.set_shader_parameter("draw_scale", 1.)
+				mm.set_shader_parameter("draw_rot", 0.)
+			draw_texture_rect(ART[""], Rect2(size * .11, size * .78), false, Color(.88,.94,1.,.48))
 			return
 		var h := size.y
 		var cc := size * 0.5
 		draw_set_transform_matrix(Transform2D(draw_rot, Vector2(draw_scale, draw_scale), 0.0, cc) * Transform2D(0.0, -cc))
-		var mm := material as ShaderMaterial
 		if mm:
 			mm.set_shader_parameter("draw_scale", draw_scale)
 			mm.set_shader_parameter("draw_rot", draw_rot)
 		if scroll <= 0.0 and ghost <= 0.0:
-			_a = 1.0
-			_icon(item, size * 0.5)
+			_icon(item, cc, 1.)
 			return
-		# reel: current icon moves down out of the well, the next drops in from above
+		# Keep motion trails on the reel, then settle to a single sharp icon.
 		for g in [2, 1, 0]:
 			if g > 0 and ghost < 0.05:
 				continue
-			_a = 1.0 if g == 0 else ghost * (0.35 if g == 1 else 0.15)
+			var alpha := 1.0 if g == 0 else ghost * (0.35 if g == 1 else 0.15)
 			var dy := -float(g) * 0.16 * h * ghost
-			_icon(item, size * 0.5 + Vector2(0, scroll * h + dy))
+			_icon(item, cc + Vector2(0, scroll * h + dy), alpha)
 			if item2 != "":
-				_icon(item2, size * 0.5 + Vector2(0, (scroll - 1.0) * h + dy))
-		_a = 1.0
+				_icon(item2, cc + Vector2(0, (scroll - 1.0) * h + dy), alpha)
 
-	func _icon(it: String, c: Vector2) -> void:
-		# icons are drawn on a 112-unit grid so they fill about 80% of the well
-		var s := size.x / 112.0
-		match it:
-			"pulse":
-				for side in [-1., 1.]:
-					var a := 0. if side > 0. else PI
-					for radius in [32, 44]:
-						draw_arc(c, radius*s, a-.61, a+.61, 16, _col(INK), 11*s, true)
-						draw_arc(c, radius*s, a-.61, a+.61, 16, _col(Color("ff9abb")), 5*s, true)
-				_circ(c, 24*s, Color("ff397d"))
-				var star := PackedVector2Array()
-				for j in 8:
-					star.append(c + Vector2.UP.rotated(j*PI/4.) * (19 if j%2 == 0 else 7)*s)
-				draw_colored_polygon(star, _col(Color.WHITE))
-			"magnet":
-				# Horseshoe with chrome pole caps and a bolt in the air gap.
-				var base := c + Vector2(0,8)*s
-				for layer in 2:
-					var width := (28 if layer == 0 else 21)*s
-					var col := _col(INK if layer == 0 else Color("21e3c1"))
-					draw_arc(base, 25*s, 0., PI, 28, col, width, true)
-					for side in [-25, 25]:
-						var pole := base + Vector2(side,0)*s
-						draw_line(pole+Vector2.DOWN*s, pole+Vector2.UP*37*s, col, width, true)
-				for x in [-25, 25]:
-					draw_rect(Rect2(c+Vector2(x-10,-29)*s,Vector2(20,13)*s),_col(Color.WHITE))
-				var spark := PackedVector2Array()
-				for p in [Vector2(10,-46),Vector2(-11,-19),Vector2(-2,-19),Vector2(-9,2),Vector2(11,-25),Vector2(2,-25)]:
-					spark.append(c+p*s)
-				_poly(spark, Color("ffdf45"))
-			"twin":
-				for j in 2:
-					var chevron := PackedVector2Array()
-					var at := c + Vector2(0, 19-j*36)*s
-					for p in [Vector2(-36,0),Vector2(0,-24),Vector2(36,0),Vector2(36,22),Vector2(0,0),Vector2(-36,22)]:
-						chevron.append(at+p*s)
-					_poly(chevron, Color("ff7933") if j == 0 else Color("ffdf48"))
-					draw_polyline(PackedVector2Array([at+Vector2(-30,2)*s, at+Vector2(0,-17)*s, at+Vector2(29,2)*s]), _col(Color.WHITE), 4*s,true)
-			"rocket":
-				var body := PackedVector2Array([c + Vector2(-14, 30) * s, c + Vector2(-14, -20) * s, c + Vector2(0, -44) * s, c + Vector2(14, -20) * s, c + Vector2(14, 30) * s])
-				_poly(PackedVector2Array([c + Vector2(-14, 18) * s, c + Vector2(-30, 40) * s, c + Vector2(-14, 32) * s]), Color(1, 0.85, 0.15))
-				_poly(PackedVector2Array([c + Vector2(14, 18) * s, c + Vector2(30, 40) * s, c + Vector2(14, 32) * s]), Color(1, 0.85, 0.15))
-				_poly(body, Color(0.15, 0.85, 0.95))
-				_poly(PackedVector2Array([c + Vector2(-14, -20) * s, c + Vector2(0, -44) * s, c + Vector2(14, -20) * s]), Color(1, 1, 1))
-				_circ(c + Vector2(0, -2) * s, 7 * s, Color(0.06, 0.1, 0.3))
-				_circ(c + Vector2(0, -2) * s, 4 * s, Color(0.5, 0.9, 1.0))
-				_circ(c + Vector2(0, 40) * s, 8 * s, Color(1.0, 0.6, 0.2))
-			"goo":
-				var g := Color(0.6, 0.25, 0.9)
-				_circ(c + Vector2(0, 10) * s, 34 * s, g)
-				_circ(c + Vector2(-26, 22) * s, 16 * s, g)
-				_circ(c + Vector2(28, 24) * s, 13 * s, g)
-				_circ(c + Vector2(-12, -2) * s, 9 * s, Color.WHITE)
-				_circ(c + Vector2(12, -2) * s, 9 * s, Color.WHITE)
-				_circ(c + Vector2(-11, -1) * s, 4 * s, Color.BLACK)
-				_circ(c + Vector2(13, -1) * s, 4 * s, Color.BLACK)
-				_circ(c + Vector2(-20, -8) * s, 5 * s, Color(1, 1, 1, 0.6))
-			"jelly", "mega":
-				var col := Color(0.3, 1.0, 0.6) if it == "jelly" else Color(1.0, 0.8, 0.15)
-				var r := 34.0 if it == "jelly" else 42.0
-				var pts := PackedVector2Array()
-				for k in 21:
-					var a := PI + PI * k / 20.0
-					pts.append(c + Vector2(cos(a) * r, sin(a) * r + 14) * s)
-				pts.append(c + Vector2(r, 26) * s)
-				pts.append(c + Vector2(-r, 26) * s)
-				_poly(pts, col)
-				_circ(c + Vector2(-12, -6) * s, 7 * s, Color(1, 1, 1, 0.75))
-				draw_line(c + Vector2(-8, 12) * s, c + Vector2(8, 12) * s, _col(Color(0.1, 0.3, 0.2)), 4 * s)
-				if it == "mega":
-					draw_line(c + Vector2(0, -2) * s, c + Vector2(0, 26) * s, _col(Color(1, 1, 1)), 6 * s)
-					draw_line(c + Vector2(-14, 12) * s, c + Vector2(14, 12) * s, _col(Color(1, 1, 1)), 6 * s)
-			"shield":
-				for k in 6:
-					var hue := float(k) / 6.0
-					draw_arc(c, (40 - k * 2) * s, 0, TAU, 48, _col(Color.from_hsv(hue, 0.6, 1.0, 0.85)), 3 * s, true)
-				_circ(c, 30 * s, Color(0.6, 0.9, 1.0, 0.25))
-				_circ(c + Vector2(-14, -14) * s, 7 * s, Color(1, 1, 1, 0.8))
+	func _icon(it: String, c: Vector2, alpha: float) -> void:
+		var art: Texture2D = ART[it]
+		var bounds := Rect2(c - size * .48, size * .96)
+		if alpha == 1.:
+			var shadow := bounds
+			shadow.position += Vector2(1., 4.)
+			draw_texture_rect(art, shadow, false, Color(.005, .009, .045, .64))
+		draw_texture_rect(art, bounds, false, Color(1., 1., 1., alpha))
 
 
 class DriftMeter extends Control:

@@ -34,20 +34,22 @@ void fragment() {
 		float sh = (1.0 - smoothstep(-0.04, 0.16, ds)) * 0.42;
 		// well: deep jewel blue, lighter in the upper middle
 		float r = length((p - vec2(0.0, -0.25)) * vec2(1.0, 1.25));
-		vec3 well = mix(vec3(0.2, 0.36, 0.95), vec3(0.05, 0.07, 0.3), smoothstep(0.0, 1.25, r));
+		vec3 well = mix(vec3(.115,.22,.5), vec3(.023,.033,.13), smoothstep(.1,.98,r));
+		// A pool of reflected colour behind the miniature.
+		well += accent * (.19 * (1. - empty)) * exp(-2.8 * dot(p,p));
 		// fine diamond weave, very faint
 		vec2 w = p * 9.0;
 		float weave = abs(fract(w.x + w.y) - 0.5) + abs(fract(w.x - w.y) - 0.5);
-		well += vec3(0.05, 0.07, 0.16) * smoothstep(0.55, 0.9, weave);
+		well += vec3(.019,.025,.045) * smoothstep(0.55, 0.9, weave);
 		// slow satin sheen sweeping across
 		float sweep = fract(TIME * 0.18);
 		float band = p.x + p.y * 0.6 - (sweep * 5.0 - 2.5);
-		well += vec3(0.25, 0.3, 0.45) * exp(-band * band * 18.0) * 0.35;
+		well += vec3(0.25, 0.3, 0.45) * exp(-band * band * 26.0) * 0.12;
 		// spinning: the well lights up in the accent colour
 		well = mix(well, well + accent * 0.25, spin);
 		well *= mix(1.0, 0.78, empty);
 		// inner shadow under the rim
-		well *= 0.55 + 0.45 * smoothstep(0.0, -0.18, inner);
+		well *= 1. - .63 * smoothstep(-.18, 0., inner);
 		float a_well = 1.0 - smoothstep(-aa, 0.0, d);
 		o = mix(vec4(0.0, 0.0, 0.05, sh), vec4(well, 1.0), a_well);
 	} else if (layer == 1) {
@@ -59,8 +61,11 @@ void fragment() {
 		float bevel = sin(across * 3.14159);                   // rounded tube profile
 		float light = dot(normalize(p + 0.0001), normalize(vec2(-0.6, -0.8)));
 		vec3 rimc = mix(vec3(1.0, 0.84, 0.58), vec3(1.0, 0.99, 0.94), 0.5 + 0.5 * light);
-		rimc *= 0.8 + 0.26 * bevel;
-		rimc += vec3(0.22) * pow(bevel, 6.0) * max(light, 0.0);
+		rimc *= .68 + .34 * bevel;
+		float lip = smoothstep(.04,.19,across) * (1.-smoothstep(.24,.38,across));
+		rimc = mix(rimc, mix(vec3(.64,.77,1.),accent,1.-empty),lip);
+		rimc *= 1.-.38 * exp(-pow(abs(across-.34)*19.,2.));
+		rimc += vec3(0.22) * pow(max(bevel,0.), 6.0) * max(light, 0.0);
 		// chasing light while spinning
 		float ang = atan(p.y, p.x);
 		float chase = pow(0.5 + 0.5 * cos(ang - TIME * 9.0), 10.0) + pow(0.5 + 0.5 * cos(ang - TIME * 9.0 + 3.14159), 10.0);
@@ -74,7 +79,7 @@ void fragment() {
 		float in_well = 1.0 - smoothstep(-aa, 0.0, inner);
 		float g = (1.0 - smoothstep(-0.03, 0.03, p.y + 0.18 - p.x * 0.22)) * smoothstep(-0.95, -0.5, p.y);
 		vec3 gc = vec3(1.0);
-		float ga = g * 0.15 * in_well;
+		float ga = g * .068 * in_well;
 		// flash on pop-in fills the well briefly
 		gc = mix(gc, mix(vec3(1.0), accent, 0.35), pulse);
 		ga = mix(ga, in_well * 0.85, pulse * pulse);

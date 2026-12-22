@@ -75,5 +75,47 @@ static func prize_mesh() -> ArrayMesh:
 				var i := mb.add((core + n * .32) * .64, n, Vector2(GRID[x], GRID[y]))
 				if x and y:
 					mb.quad(i - stride - 1, i - stride, i, i - 1)
+		_add_badge(mb, face, right, up)
 	_box = mb.commit()
 	return _box
+
+
+# A curved gold question mark on each face. The black vertex tag selects the
+# badge finish in item_box.gdshader, so the whole die stays a single surface.
+static func _add_badge(mb: MB, face: Vector3, right: Vector3, up: Vector3) -> void:
+	var hook := PackedVector2Array()
+	for i in 20:
+		var a := PI - 1.225 * PI * i / 19.
+		hook.append(Vector2(.215 * cos(a), .235 + .215 * sin(a)))
+	hook.append_array([Vector2(.065,.014), Vector2(.016,-.021), Vector2(-.009,-.054),
+			Vector2(-.018,-.088), Vector2(-.018,-.133)])
+	for i in hook.size():
+		var tangent := (hook[mini(i + 1, hook.size()-1)] - hook[maxi(i - 1, 0)]).normalized()
+		var across := tangent.orthogonal()
+		# Half-round cross section, with a cap at either end.
+		var start := -4 if i == 0 else 0
+		var end := 4 if i == hook.size()-1 else 0
+		for j in range(start, end+1):
+			var a := j * PI / 8.
+			_badge_strip(mb, face, right, up, hook[i], across * cos(a), tangent * sin(a),
+					.111, i == 0 and j == start)
+	for j in range(-5, 6):
+		var a := j * PI / 10.
+		_badge_strip(mb, face, right, up, Vector2(-.018,-.424), Vector2.RIGHT * cos(a),
+				Vector2.UP * sin(a), .132, j == -5)
+
+
+static func _badge_strip(mb: MB, face: Vector3, right: Vector3, up: Vector3, center: Vector2,
+		across: Vector2, offset: Vector2, radius: float, first: bool) -> void:
+	const STEPS := 8
+	for k in STEPS + 1:
+		var a := PI * k / STEPS
+		var normal := offset + across * cos(a)
+		var uv := center + radius * normal
+		uv.x += .12 * uv.y
+		var h := across.length() * sin(a)
+		var point := right * uv.x + up * uv.y + face * (.996 + radius * .86 * h)
+		var n := right * normal.x + up * (normal.y - .12 * normal.x) + face * h / .86
+		var v := mb.add(point * .64, n.normalized(), uv, Color.BLACK)
+		if not first and k > 0:
+			mb.quad(v-STEPS-2, v-STEPS-1, v, v-1)
