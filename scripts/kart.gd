@@ -591,7 +591,7 @@ func _build_effects() -> void:
 		_spark_glows.append(gl)
 	# bubble shield
 	shield_mesh = MeshInstance3D.new()
-	shield_mesh.mesh = U.sphere(1.7, 32, 16)
+	shield_mesh.mesh = U.sphere(1.7, 48, 24)
 	var shm := ShaderMaterial.new()
 	shm.shader = load("res://shaders/shield.gdshader")
 	shield_mesh.material_override = shm
@@ -1396,10 +1396,10 @@ func _update_effects(dt: float) -> void:
 	# shield
 	shield_mesh.visible = shield_time > 0.0
 	if shield_mesh.visible:
-		var pulse := 1.0 + sin(Time.get_ticks_msec() * 0.008) * 0.03
-		shield_mesh.scale = Vector3.ONE * pulse
-		if shield_time < 2.0 and int(shield_time * 8.0) % 2 == 0:
-			shield_mesh.visible = false
+		var age := 10. - shield_time
+		var pulse := 1. + sin(age * 5.) * .018
+		shield_mesh.scale = Vector3.ONE * pulse * lerpf(.68, 1., smoothstep(0., .16, age))
+		(shield_mesh.material_override as ShaderMaterial).set_shader_parameter("remaining", shield_time)
 
 
 func _start_spin_fx(strength: float, goo_splat: bool) -> void:

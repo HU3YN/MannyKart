@@ -21,38 +21,33 @@ const NAMES := {
 }
 
 
+# Track and HUD models are built from the same Blender source. A single
+# coloured surface per projectile shares one material across the field.
+const ROCKET := preload("res://assets/models/items/rocket.glb")
+const GOO := preload("res://assets/models/items/goo.glb")
+static var _rocket_mat: ShaderMaterial
+static var _goo_mat: ShaderMaterial
+
+
 static func rocket_model() -> Node3D:
-	var n := Node3D.new()
-	# satin painted-toy finish: rich colour, broad soft highlights, no mirror gloss
-	var body := U.mat(Color(0.08, 0.78, 0.95), 0.55, 0.0, 0.0, 0.3)
-	var nose := U.mat(Color(1.0, 0.96, 0.94), 0.55, 0.0, 0.0, 0.3)
-	var fin := U.mat(Color(1.0, 0.78, 0.08), 0.6, 0.0, 0.0, 0.25)
-	var band := U.mat(Color(1.0, 0.3, 0.55), 0.6, 0.0, 0.0, 0.25)
-	# points along -Z
-	n.add_child(U.mesh_node(U.capsule(0.22, 1.1), body, Vector3.ZERO, Vector3(PI / 2, 0, 0)))
-	n.add_child(U.mesh_node(U.cyl(0.0, 0.2, 0.45, 16), nose, Vector3(0, 0, -0.68), Vector3(-PI / 2, 0, 0)))
-	for k in 3:
-		var a := TAU * k / 3.0
-		n.add_child(U.mesh_node(U.box(Vector3(0.04, 0.32, 0.4)), fin, Vector3(sin(a) * 0.25, cos(a) * 0.25, 0.38), Vector3(0, 0, -a)))
-	# a coloured band behind the nose and a nozzle ring at the back
-	n.add_child(U.mesh_node(U.cyl(0.235, 0.235, 0.12, 20), band, Vector3(0, 0, -0.3), Vector3(PI / 2, 0, 0)))
-	n.add_child(U.mesh_node(U.cyl(0.16, 0.2, 0.14, 16), fin, Vector3(0, 0, 0.62), Vector3(PI / 2, 0, 0)))
-	n.add_child(U.mesh_node(U.sphere(0.12, 12, 6), U.emissive(Color(0.4, 1.0, 1.0), 4.0), Vector3(0, 0, 0.6)))
-	return n
+	if not _rocket_mat:
+		_rocket_mat = ShaderMaterial.new()
+		_rocket_mat.shader = preload("res://shaders/rocket.gdshader")
+	return _projectile_model(ROCKET, _rocket_mat)
 
 
 static func goo_model() -> Node3D:
-	var n := Node3D.new()
-	var m := ShaderMaterial.new()
-	m.shader = load("res://shaders/goo.gdshader")
-	n.add_child(U.mesh_node(U.sphere(0.85, 24, 12), m, Vector3(0, 0.12, 0), Vector3.ZERO, Vector3(1.25, 0.32, 1.1)))
-	n.add_child(U.mesh_node(U.sphere(0.35, 16, 8), m, Vector3(0.45, 0.2, 0.25), Vector3.ZERO, Vector3(1, 0.6, 1)))
-	n.add_child(U.mesh_node(U.sphere(0.28, 16, 8), m, Vector3(-0.5, 0.18, -0.3), Vector3.ZERO, Vector3(1, 0.6, 1)))
-	# goofy eyes
-	for s in [-1.0, 1.0]:
-		n.add_child(U.mesh_node(U.sphere(0.13, 12, 6), U.mat(Color.WHITE, 0.2), Vector3(s * 0.2, 0.38, -0.3)))
-		n.add_child(U.mesh_node(U.sphere(0.06, 8, 4), U.mat(Color(0.05, 0.05, 0.05), 0.4), Vector3(s * 0.2, 0.42, -0.41)))
-	return n
+	if not _goo_mat:
+		_goo_mat = ShaderMaterial.new()
+		_goo_mat.shader = preload("res://shaders/goo.gdshader")
+	return _projectile_model(GOO, _goo_mat)
+
+
+static func _projectile_model(scene: PackedScene, mat: Material) -> Node3D:
+	var model := scene.instantiate() as Node3D
+	var mesh := model.get_child(0) as MeshInstance3D
+	mesh.material_override = mat
+	return model
 
 
 ## One shared rounded die. Local UVs keep each enamel face upright.
@@ -119,3 +114,23 @@ static func _badge_strip(mb: MB, face: Vector3, right: Vector3, up: Vector3, cen
 		var v := mb.add(point * .64, n.normalized(), uv, Color.BLACK)
 		if not first and k > 0:
 			mb.quad(v-STEPS-2, v-STEPS-1, v, v-1)
+
+
+# A narrow annulus instead of a full transparent disc. UV.y goes from
+# the inside to the outside so the shader can reverse the wave direction.
+static var _wave: ArrayMesh
+
+static func wave_mesh() -> ArrayMesh:
+	if _wave:
+		return _wave
+	var mb := MB.new()
+	const SEGMENTS := 96
+	for i in SEGMENTS + 1:
+		var t := float(i) / SEGMENTS
+		var radial := Vector3(cos(t * TAU), 0., sin(t * TAU))
+		mb.add(radial * .69, Vector3.UP, Vector2(t,0.))
+		var n := mb.add(radial, Vector3.UP, Vector2(t,1.))
+		if i > 0:
+			mb.quad(n-3,n-2,n,n-1)
+	_wave = mb.commit()
+	return _wave

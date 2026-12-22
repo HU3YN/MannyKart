@@ -1,5 +1,6 @@
 """Build and photograph the Manny Kart power-ups in Blender 4.3.
 blender -b -t 4 --factory-startup --python-exit-code 1 -P tools/blender/item_icons.py
+Use -- track-models to export the lightweight rocket and goo for racing.
 Pass item keys after -- to render a subset. Set ITEM_STUDIO to save editable .blend files.
 """
 import math
@@ -13,6 +14,7 @@ from mathutils import Vector
 
 OUT = Path(__file__).resolve().parents[2] / "assets/ui/items"
 OUT.mkdir(exist_ok=True, parents=True)
+TRACK = "--" in sys.argv and "track-models" in sys.argv[sys.argv.index("--")+1:]
 STUDIO = os.getenv("ITEM_STUDIO")
 scene = bpy.context.scene
 scene.render.engine = 'CYCLES'
@@ -56,15 +58,15 @@ def finish(obj, color, smooth=True):
 
 
 def ball(p, scale, col):
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=64,ring_count=36,location=p)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=16 if TRACK else 64, ring_count=9 if TRACK else 36, location=p)
     o = bpy.context.object
     o.scale = (scale,)*3 if isinstance(scale,(float,int)) else scale
     return finish(o,col)
 
 
 def ring(p, r, thickness, col, rot=(0,0,0)):
-    bpy.ops.mesh.primitive_torus_add(major_radius=r, minor_radius=thickness, major_segments=96,
-                                    minor_segments=20, location=p, rotation=rot)
+    bpy.ops.mesh.primitive_torus_add(major_radius=r, minor_radius=thickness, major_segments=28 if TRACK else 96,
+                                    minor_segments=8 if TRACK else 20, location=p, rotation=rot)
     return finish(bpy.context.object,col)
 
 
@@ -77,7 +79,7 @@ def mesh(name, vertices, faces, col, bevel=0):
     if bevel:
         mod = obj.modifiers.new('Rolled edge','BEVEL')
         mod.width = bevel
-        mod.segments = 6
+        mod.segments = 3 if TRACK else 6
         mod.harden_normals = True
         obj.modifiers.new('Polished faces','WEIGHTED_NORMAL')
     return finish(obj,col,not bevel)
@@ -85,7 +87,7 @@ def mesh(name, vertices, faces, col, bevel=0):
 
 def lathe(profile, col, flutes=0, bend=0):
     # Cross sections bottom to top, optional scalloped dessert mould.
-    n = 96
+    n = 32 if TRACK else 96
     vertices, faces = [], []
     for j,(z,r) in enumerate(profile):
         for i in range(n):
@@ -145,6 +147,8 @@ def rocket():
     ring((0,-.466,.065),.224,.061,'gold',(pi/2,0,0))
     ball((0,-.478,.065),(.202,.09,.202),'glass')
     ball((-.069,-.564,.135),(.052,.016,.048),'milk')
+    if TRACK:
+        return  # The live trail and exhaust animate separately.
     lathe([(-1.36,0),(-1.13,.132),(-.99,.225),(-.79,.255),(-.76,0)],'ff6215')
     ball((0,-.145,-.975),(.148,.093,.237),'lemon')
     root.rotation_euler = (-.02,.68,-.19)
@@ -262,6 +266,55 @@ def light(pos, power, color, size, height):
     obj.data.color = color
 
 
+def export_track_model(key):
+    # Convert materials to vertex colours and merge into a single draw surface.
+    # Blender +Y becomes Godot -Z. The goo looks back at approaching traffic.
+    root.rotation_euler = (-pi/2,0,0) if key == "rocket" else (0,0,0)
+    if key == "rocket":
+        root.scale = (.76,)*3
+    else:
+        root.scale = (1.,1.,.74)
+        root.location.z = .47
+    bpy.context.view_layer.update()
+    graph = bpy.context.evaluated_depsgraph_get()
+    vertices, triangles, colors, normals = [], [], [], []
+    for obj in root.children:
+        ev = obj.evaluated_get(graph)
+        data = ev.to_mesh()
+        transform = ev.matrix_world
+        basis = transform.to_3x3().inverted().transposed()
+        origin = len(vertices)
+        vertices.extend(transform @ v.co for v in data.vertices)
+        shader = data.materials[0].node_tree.nodes.get("Principled BSDF")
+        colors.extend([tuple(shader.inputs["Base Color"].default_value)]*len(data.vertices))
+        for tri in data.loop_triangles:
+            if tri.area < 1e-9:
+                continue
+            triangles.append(tuple(origin+i for i in tri.vertices))
+            normals.extend((basis @ data.corner_normals[i].vector).normalized() for i in tri.loops)
+        ev.to_mesh_clear()
+    geom = bpy.data.meshes.new(key)
+    geom.from_pydata(vertices,[],triangles)
+    geom.update()
+    geom.polygons.foreach_set("use_smooth", [True]*len(triangles))
+    geom.normals_split_custom_set(normals)
+    attr = geom.color_attributes.new(name="Paint", type='FLOAT_COLOR', domain='POINT')
+    for c,rgba in zip(attr.data, colors):
+        c.color = rgba
+    model = bpy.data.objects.new(key,geom)
+    scene.collection.objects.link(model)
+    bpy.ops.object.select_all(action='DESELECT')
+    model.select_set(True)
+    bpy.context.view_layer.objects.active = model
+    folder = OUT.parents[1] / "models/items"
+    folder.mkdir(parents=True, exist_ok=True)
+    print(key, len(triangles), "triangles")
+    bpy.ops.export_scene.gltf(filepath=str(folder/(key+".glb")),use_selection=True,
+                              export_materials='NONE', export_vertex_color='ACTIVE',
+                              export_active_vertex_color_when_no_material=True,
+                              export_texcoords=False, export_animations=False)
+
+
 def render(key, build):
     global root
     bpy.ops.object.select_all(action='SELECT')
@@ -269,6 +322,9 @@ def render(key, build):
     root = bpy.data.objects.new(key,None)
     scene.collection.objects.link(root)
     build()
+    if TRACK:
+        export_track_model(key)
+        return
     light((-3,-4,5),455,(1.,.934,.88),4,2)
     light((4,-3,2),240,(.72,.88,1),1.35,4)
     light((-1,2,3.5),585,(.85,.96,1),3,2)
@@ -298,5 +354,6 @@ def render(key, build):
 
 builders = dict(rocket=rocket, goo=goo, jelly=jelly, shield=shield, mega=lambda: jelly(True),
                 pulse=pulse, magnet=magnet, twin=twin, mystery=mystery)
-for name in sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else builders:
+selection = sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else builders
+for name in ('rocket', 'goo') if TRACK else selection:
     render(name, builders[name])

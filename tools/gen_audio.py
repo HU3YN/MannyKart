@@ -430,6 +430,13 @@ def sfx():
         save("rev", reverb_tail(y * env, IR_ROOM, 0.15, 0.2), 0.6)
 
     # ------------------------------------------------------- countdown / race flow
+    if want("incoming"):
+        # Short rising sonar chirp. Leave space between pings even at close range.
+        x = T(.135)
+        phase = 2 * np.pi * (920 * x - 3.2 * (1 - np.exp(-80 * x)))
+        y = np.sin(phase) + .26 * np.sin(2 * phase) * np.exp(-30 * x)
+        y += .16 * np.sin(1.5 * phase)
+        save("incoming", fades(y * np.exp(-23 * x), .004, .022), .52)
     if want("beep"):
         d = 0.42; x = T(d)
         y = osc(587.3, d, "pulse", bright=5, width=0.3, pluck=(6, 0.05)) * 0.5 + np.sin(2 * np.pi * 587.3 * x) * 0.6

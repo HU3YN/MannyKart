@@ -18,6 +18,7 @@ var race
 var root: Control
 var item_panel: Control
 var item_icon: ItemIcon
+var item_status: ItemStatus
 var slot_mats: Array[ShaderMaterial] = []
 var lap_label: Label
 var time_label: Label
@@ -182,6 +183,13 @@ func setup(r) -> void:
 			im.shader = load("res://shaders/hud_icon_mask.gdshader")
 			item_icon.material = im
 			item_panel.add_child(item_icon)
+
+	item_status = ItemStatus.new()
+	item_status.position = Vector2(42, 208)
+	item_status.size = Vector2(160, 64)
+	item_status.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	item_status.hide()
+	root.add_child(item_status)
 
 	# lap + time (top-right) on a dark, forward-leaning plate
 	lap_plate = Panel.new()
@@ -373,6 +381,7 @@ func update(dt: float) -> void:
 	fade.color.a = maxf(fade.color.a - dt * 1.5, 0.0)
 	_update_intro(dt)
 	_update_item(p, dt)
+	item_status.step(race, p, dt)
 	# lap / time
 	var lap := clampi(p.lap, 1, Game.laps)
 	if lap != _last_lap:
@@ -1075,6 +1084,74 @@ class ItemIcon extends Control:
 			shadow.position += Vector2(1., 4.)
 			draw_texture_rect(art, shadow, false, Color(.005, .009, .045, .64))
 		draw_texture_rect(art, bounds, false, Color(1., 1., 1., alpha))
+
+
+## A single small readout below the reel. Prioritise the active shield,
+## then the nearest inbound rocket. Do not buzz while the player is safe.
+class ItemStatus extends Control:
+	var plate := StyleBoxFlat.new()
+	var protected := false
+	var can_catch := false
+	var range_m := 0.
+	var remaining := 0.
+	var cue_time := 0.
+
+	func _init() -> void:
+		plate.bg_color = Color("09132dee")
+		plate.set_corner_radius_all(16)
+		plate.set_border_width_all(2)
+		plate.shadow_color = Color("03071b72")
+		plate.shadow_size = 4
+		plate.shadow_offset = Vector2(0,3)
+
+	func step(race, player: Kart, dt: float) -> void:
+		can_catch = false
+		range_m = 0.
+		remaining = player.shield_time
+		protected = remaining > 0.
+		if race.state != "race" or player.finished:
+			hide()
+			cue_time = 0.
+			return
+		if not protected and player.hit_guard <= 0.:
+			for shot in race.projectiles:
+				if shot.closing_on(player):
+					var d := player.position.distance_to(shot.position)
+					if range_m == 0. or d < range_m:
+						range_m = d
+						can_catch = player.item == "magnet" and player.spin_time <= 0. \
+								and not player.frozen and race.magnet_target(player, shot)
+		if range_m > 0.:
+			if dt > 0.:
+				cue_time -= dt
+				if cue_time <= 0.:
+					var urgency := 1. - range_m / Projectile.ALERT_DISTANCE
+					cue_time = lerpf(.57,.18,urgency)
+					if not Game.autotest:
+						Game.play_sfx("incoming", -6., .94 + .32 * urgency)
+		else:
+			cue_time = 0.
+			if not protected:
+				hide()
+				return
+		visible = true
+		queue_redraw()
+
+	func _draw() -> void:
+		var tint := Color("65ebff") if protected else Color("ff5363")
+		if protected and remaining < 2.:
+			tint = Color("ffc34e")
+		if can_catch:
+			tint = Color("56ffd5")
+		plate.border_color = tint
+		plate.bg_color = Color("004338f2") if can_catch else Color("09132dee")
+		draw_style_box(plate,Rect2(Vector2.ZERO,size))
+		draw_texture_rect(ItemIcon.ART["shield" if protected else "rocket"],Rect2(6,5,50,50),false)
+		var value := "%.1f s" % (ceilf(remaining * 10.) / 10.) if protected else "%d m" % ceili(range_m)
+		draw_string(HUD.TITLE_FONT,Vector2(56,39),value,HORIZONTAL_ALIGNMENT_CENTER,94,31,Color.WHITE)
+		var amount := remaining / 10. if protected else 1. - range_m / Projectile.ALERT_DISTANCE
+		draw_line(Vector2(61,50),Vector2(142,50),Color("425372"),5.,true)
+		draw_line(Vector2(61,50),Vector2(61+81*amount,50),tint,5.,true)
 
 
 class DriftMeter extends Control:

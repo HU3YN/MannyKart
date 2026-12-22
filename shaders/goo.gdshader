@@ -1,22 +1,30 @@
-// Wobbly goo blob: rich saturated jelly with a soft satin sheen (not mirror
-// glossy), lighter where it thins at the edges, and a gentle glow at the rim.
+// Moving the whole drop by height keeps the eyes attached to the jelly.
+// The base stays planted while the tall tip leans into the breeze.
 shader_type spatial;
 render_mode specular_schlick_ggx;
-uniform vec3 color : source_color = vec3(0.55, 0.2, 0.85);
+varying float height;
 
 void vertex() {
-	VERTEX += NORMAL * sin(TIME * 6.0 + VERTEX.x * 9.0 + VERTEX.z * 7.0) * 0.04;
+	height = max(VERTEX.y, 0.);
+	float phase = TIME * 4.2 + MODEL_MATRIX[3].x;
+	VERTEX.x += sin(phase - height * 1.5) * height * height * .067;
+	VERTEX.y *= 1. + .036 * sin(phase*1.5);
 }
 
 void fragment() {
-	float nv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
-	float fres = pow(1.0 - nv, 2.5);
-	// thin edges look lighter and a touch pinker, like light passing through jelly
-	vec3 thin = mix(color, vec3(0.95, 0.55, 1.0), 0.45);
-	ALBEDO = mix(color, thin, fres * 0.8);
-	ROUGHNESS = 0.32;
-	SPECULAR = 0.55;
-	CLEARCOAT = 0.35;
-	CLEARCOAT_ROUGHNESS = 0.3;
-	EMISSION = thin * fres * 0.6 + color * 0.08;
+	vec3 paint = COLOR.rgb;
+	if (OUTPUT_IS_SRGB) {
+		paint = pow(paint, vec3(.45455));
+	}
+	float nv = clamp(dot(NORMAL, VIEW), 0., 1.);
+	float rim = pow(1. - nv, 2.6);
+	float jelly = smoothstep(.14, .48, paint.b - paint.g);
+	float foot = smoothstep(0., .32, height);
+	float streak = 1. - smoothstep(.045,.19,abs(reflect(-VIEW,NORMAL).y-.55));
+	ALBEDO = paint * mix(.61,1.,foot);
+	ROUGHNESS = .27;
+	SPECULAR = .36;
+	CLEARCOAT = .52;
+	CLEARCOAT_ROUGHNESS = .29;
+	EMISSION = paint * (.19 + .12*foot) + jelly * vec3(.64,.25,1.) * (.43*rim + .14*streak);
 }

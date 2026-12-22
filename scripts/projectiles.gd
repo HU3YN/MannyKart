@@ -2,6 +2,9 @@ class_name Projectile
 extends Node3D
 ## Rockets (homing along the track) and goo puddles.
 
+const ROCKET_SPEED := 52.
+const ALERT_DISTANCE := 48.
+
 var kind := "rocket"
 var owner_kart: Kart
 var target: Kart
@@ -142,6 +145,17 @@ func _make_trail() -> void:
 	cone.basis = Basis.from_euler(Vector3(PI / 2, 0, 0)) * Basis.from_scale(Vector3(1.0, 0.8, 1.0))
 	cone.position = Vector3(0, 0, 0.62 + 0.4)
 	add_child(cone)
+
+
+# Ignore expired shots, rockets already past the player and shots on
+# another level of a crossing.
+func closing_on(k: Kart) -> bool:
+	if kind != "rocket" or dead or target != k or owner_kart == k:
+		return false
+	var gap := k.position - position
+	return gap.length_squared() <= ALERT_DISTANCE * ALERT_DISTANCE and gap.dot(k.heading) > 0. \
+			and absf(gap.dot(k.ground_up)) < 4. and gap.dot(heading) > 0. \
+			and gap.dot(heading * ROCKET_SPEED - k.vel) > 0.
 
 
 ## Goo flicked out as the puddle lands.
@@ -286,7 +300,7 @@ func step(dt: float) -> void:
 			scale = Vector3.ONE
 		return
 	if _body:
-		_body.rotation.z = _age * 10.0
+		_body.rotation.z = sin(_age * 5.) * .42
 		_body.position = Vector3(sin(_age * 23.0) * 0.03, cos(_age * 19.0) * 0.03, 0.0)
 	var q := track.query(position, track_idx)
 	track_idx = q["i"]
@@ -305,7 +319,7 @@ func step(dt: float) -> void:
 		aim = track.point_at(track_idx + 14, 0.0) + (q["up"] as Vector3) * 0.7
 	var dir := (aim - position).normalized()
 	heading = heading.slerp(dir, 1.0 - exp(-7.0 * dt)).normalized()
-	position += heading * 52.0 * dt
+	position += heading * ROCKET_SPEED * dt
 	# hug the road surface
 	var q2 := track.query(position, track_idx)
 	var c: Vector3 = q2["c"]
