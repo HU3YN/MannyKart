@@ -316,44 +316,11 @@ func _kart_for(c: Dictionary) -> KartModel:
 				break
 	var km := KartModel.new()
 	km.build(c)
-	_detail(km)
+	_finish.detail(km)
 	turntable.add_child(km)
 	km.visible = false
 	_cache[key] = km
 	return km
-
-
-# Menu materials are per-kart. Never change the shared race material.
-func _detail(km: KartModel) -> void:
-	if km._kmat:
-		km._kmat.set_shader_parameter("showcase", true)
-		km._kmat.set_shader_parameter("saturation", 1.)
-		km._kmat.set_shader_parameter("soft_saturation", .99)
-		km._kmat.set_shader_parameter("slot_saturation", 1.04)
-		km._kmat.set_shader_parameter("velvet_rim", .46)
-		km._kmat.set_shader_parameter("velvet_glow", .065)
-		km._kmat.set_shader_parameter("paint_gloss", .92)
-	for part in km.find_children("*", "MeshInstance3D", true, false):
-		part.lod_bias = 4.
-		_finish.shade(part)
-		if part.material_override == KartModel.shared_material():
-			part.material_override = km._kmat
-	var shade := MeshInstance3D.new()
-	var patch := PlaneMesh.new()
-	patch.size = Vector2(3.6,4.2)
-	shade.mesh = patch
-	shade.position.y = .019
-	shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var contact := ShaderMaterial.new()
-	contact.shader = preload("res://scripts/ui/contact.gdshader")
-	var hubs: Array[Vector2] = []
-	for w in km._wheel_defs:
-		hubs.append(Vector2(w[0].x, w[0].z))
-	contact.set_shader_parameter("hubs", hubs)
-	contact.set_shader_parameter("bike", km._bike)
-	shade.material_override = contact
-	km.add_child(shade)
-	km.set_meta("contact", shade)
 
 
 func start_grid() -> void:
@@ -373,7 +340,7 @@ func start_grid() -> void:
 		c.chassis = cars[k]
 		var km := KartModel.new()
 		km.build(c)
-		_detail(km)
+		_finish.detail(km)
 		km.visible = false
 		anchor.add_child(km)
 		_field.append(km)
@@ -497,7 +464,7 @@ func show_podium(cdatas: Array) -> void:
 	for i in mini(3, cdatas.size()):
 		var km := KartModel.new()
 		km.build(cdatas[i])
-		_detail(km)
+		_finish.detail(km)
 		steps.add_child(km)
 		km.position = Vector3(xs[i], hs[i] + 0.06, -0.1)
 		km.rotation.y = PI + [0.0, 0.4, -0.4][i]
