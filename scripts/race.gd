@@ -475,6 +475,11 @@ func _grade_light(at: Vector3) -> void:
 
 
 func _process(delta: float) -> void:
+	if results_shown:
+		if Game.autotest:
+			state_t += 1. / 30. if _fixed_dt else delta
+			_autotest(delta)
+		return
 	if def and def.get("starway", false) and player:
 		_grade_light(player.global_position)
 	for m in markers:
@@ -1019,6 +1024,11 @@ func _on_finish(k: Kart) -> void:
 
 func _show_results() -> void:
 	results_shown = true
+	# Only the results turntable needs to render once the standings are final.
+	camera.cull_mask = 0
+	for kart in karts:
+		kart.stop_engine()
+		kart.set_process(false)
 	if rally or free_drive:
 		_show_starway_results()
 		return
@@ -1092,6 +1102,13 @@ static func _spring(x: float, v: float, goal: float, stiff: float, damp: float, 
 
 
 func _update_camera(dt: float) -> void:
+	# Wait for the checker splash and the handoff to the AI before cutting.
+	if state == "done" and state_t >= .9 and player.finished and not free_drive and not _out_place.has(player):
+		hud.finish_shot(player, camera, state_t - .9)
+		_hide_near_camera()
+		if spans != null:
+			_update_underwater(dt)
+		return
 	var k := player
 	cam_heading = cam_heading.slerp(k.heading, 1.0 - exp(-(4.0 if not k.drifting else 2.6) * dt)).normalized()
 	var back := Input.is_action_pressed("look_back") and not Game.autotest
@@ -1166,20 +1183,24 @@ func _update_camera(dt: float) -> void:
 	var fwd := (cam_look - camera.global_position).normalized()
 	var cup := (Vector3.UP + fwd.cross(Vector3.UP).normalized() * (cam_roll + sroll)).normalized()
 	camera.look_at(cam_look, cup)
-	# a rival right on top of the camera would fill the screen from inside: hide it
-	for other in karts:
-		if other != k and other.model:
-			other.model.visible = other.global_position.distance_to(camera.global_position) > 2.4
-			# same for its bubble shield (radius 1.7): never let the camera sit inside it
-			if other.shield_mesh and other.shield_mesh.visible \
-					and other.shield_mesh.global_position.distance_to(camera.global_position) < 2.6:
-				other.shield_mesh.visible = false
+	_hide_near_camera()
 	# FOV: widens with speed, kicks out on a boost and eases back
 	fov_boost = maxf(fov_boost - dt * 2.0, 0.0)
 	var target_fov := 62.0 + spd * 7.0 + (7.0 if boosting else 0.0) + fov_boost * fov_boost * 5.0
 	camera.fov = lerpf(camera.fov, target_fov, 1.0 - exp(-(9.0 if target_fov > camera.fov else 3.5) * dt))
 	if spans != null:
 		_update_underwater(dt)
+
+
+func _hide_near_camera() -> void:
+	# a rival right on top of the camera would fill the screen from inside: hide it
+	for other in karts:
+		if other != player and other.model:
+			other.model.visible = other.global_position.distance_to(camera.global_position) > 2.4
+			# same for its bubble shield (radius 1.7): never let the camera sit inside it
+			if other.shield_mesh and other.shield_mesh.visible \
+					and other.shield_mesh.global_position.distance_to(camera.global_position) < 2.6:
+				other.shield_mesh.visible = false
 
 
 ## Under the water on the Horizons dive sections: thick tinted fog and a blue-green
@@ -1436,16 +1457,12 @@ func _rally_rows() -> Array:
 	return rows
 
 
-## Headline for the results card: [overline, message], read by the HUD.
-var results_heading: Array = []
-
 func _show_starway_results() -> void:
 	var rows: Array = []
 	var record := false
 	if free_drive:
 		rows = [{"place": 1, "name": player.display_name, "char": player.char_data["name"], "time": player.finish_time,
 			"player": true, "done": true, "color": player.char_data["kart"]}]
-		results_heading = ["STARWAY FREE DRIVE", "All %d stars!" % markers.size()]
 		record = Game.submit_time(player.finish_time)
 	else:
 		var all := _rally_rows()
@@ -1458,10 +1475,6 @@ func _show_starway_results() -> void:
 			if int(r["place"]) <= Game.RALLY_CUTS[-1] or r["player"]:
 				rows.append(r)
 		player.place = pp
-		var msg := "YOU WIN!" if pp == 1 else ("Podium finish!" if pp <= 3 else "Made the final eight")
-		if _out_place.has(player):
-			msg = "Out in %s place" % Game.ordinal(pp)
-		results_heading = ["STARWAY ELIMINATION RALLY", msg]
 		if player.finished:
 			record = Game.submit_time(player.finish_time)
 		Game.last_results = all

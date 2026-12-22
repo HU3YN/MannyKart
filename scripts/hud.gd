@@ -44,6 +44,7 @@ var intro_title: GridIntro
 var fade: ColorRect
 var pause_menu: Control
 var results_panel: Control
+var finish_card: FinishCard
 var loading: Control
 var center_t := 0.0
 var center_dur := 1.0
@@ -393,7 +394,12 @@ func update(dt: float) -> void:
 	lap_label.text = "LAP %d/%d" % [lap, Game.laps]
 	if race.free_drive:
 		lap_label.text = "STARS %d/%d" % [race.stars_found, race.markers.size()]
-	time_label.text = Game.format_time(race.race_time if race.state != "countdown" and race.state != "intro" else 0.0)
+	var clock: float = race.race_time
+	if p.finished:
+		clock = p.finish_time
+	elif race.state == "done":
+		clock -= race.state_t
+	time_label.text = Game.format_time(clock)
 	if p.lap_times.size() > 0:
 		var best := p.lap_times[0]
 		for t in p.lap_times:
@@ -642,6 +648,66 @@ func show_pause(on: bool) -> void:
 
 # ------------------------------------------------------------------ results
 
+func finish_shot(k: Kart, cam: Camera3D, t: float) -> void:
+	if not finish_card:
+		root.hide()
+		finish_card = FinishCard.new()
+		add_child(finish_card)
+		finish_card.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		finish_card.setup(k)
+		Game.play_sfx("grandstand", -8.)
+	var progress := smoothstep(0.,2.1,t)
+	var up := k.ground_up.lerp(Vector3.UP,.6).normalized()
+	var angle := finish_card.side * lerpf(.22,.62,progress)
+	var arm := k.heading.rotated(up,-angle)
+	cam.fov = 43.
+	cam.global_position = k.position + up * 1.64 + arm * lerpf(5.25,4.65,progress)
+	cam.look_at(k.position + up * .84 + arm.cross(up) * 1.02, up)
+	k.model.grid_gaze = Vector3(.035, -angle * .74, 0.)
+
+
+class FinishCard extends Control:
+	var side := 1.
+	var driver := ""
+	var stamp := ""
+	var trial := false
+
+	func setup(k: Kart) -> void:
+		mouse_filter = MOUSE_FILTER_IGNORE
+		side = -1. if k.lat > 0. else 1.
+		driver = k.display_name.to_upper()
+		stamp = Game.format_time(k.finish_time)
+		trial = Game.mode == "time_trial"
+		if not trial:
+			var rank := PosBadge.new()
+			add_child(rank)
+			rank.place = k.place
+			rank.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+			rank.size = Vector2(234,186)
+			rank.position = Vector2(45,size.y-427)
+		var tween := create_tween().set_parallel()
+		tween.tween_property(self,"modulate:a",1.,.18).from(0.)
+		tween.tween_property(self,"position:x",0.,.32).from(-160.).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+
+	func _draw() -> void:
+		var ink := Color("090e27")
+		var gold := Color("ffd040")
+		var y := size.y
+		draw_polygon([Vector2(0,y-595),Vector2(1100,y-595),Vector2(1100,y),Vector2(0,y)],
+				[Color(ink,0.),Color(ink,0.),Color(ink,0.),ink])
+		var font := MenuUI.RACING
+		if trial:
+			draw_string(font,Vector2(90,y-278),"TIME TRIAL",HORIZONTAL_ALIGNMENT_LEFT,-1,59,gold)
+		var px := 85
+		while font.get_string_size(driver,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x > 745:
+			px -= 1
+		var at := Vector2(81,y-183)
+		draw_string_outline(font,at,driver,HORIZONTAL_ALIGNMENT_LEFT,-1,px,13,ink)
+		draw_string(font,at,driver,HORIZONTAL_ALIGNMENT_LEFT,-1,px,Color.WHITE)
+		draw_colored_polygon([Vector2(88,y-148),Vector2(476,y-148),Vector2(454,y-65),Vector2(66,y-65)],gold)
+		draw_string(MenuUI.style_font("num",54),Vector2(76,y-87),stamp,HORIZONTAL_ALIGNMENT_CENTER,390,54,ink)
+
+
 func show_results(rows: Array, player_place: int, new_record: bool) -> void:
 	var gp: bool = Game.mode == "gp"
 	var tt: bool = Game.mode == "time_trial"
@@ -654,175 +720,26 @@ func show_results(rows: Array, player_place: int, new_record: bool) -> void:
 		for lt in race.player.lap_times:
 			best_lap = minf(best_lap, lt)
 		lap_record = Game.submit_best_lap(best_lap)
-	# Styled to match the front end (MenuUI): a shader plate panel, a display-type
-	# headline, medal badges, portraits on racer-colour halos, a gold player row and
-	# raised buttons with the gold focus ring. Rows slide in one after another.
-	var win := player_place == 1 and not tt
-	var accent: Color = MenuUI.GOLD if (player_place <= 3 or tt) else MenuUI.CYAN
+	root.hide()
+	if finish_card:
+		finish_card.hide()
 	results_panel = Control.new()
 	results_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(results_panel)
-	var dim := ColorRect.new()
-	dim.color = Color(MenuUI.DEEP, 0.5)
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	results_panel.add_child(dim)
-	if win:
-		var conf := MenuUI.Confetti.new()
-		conf.loop = false
-		conf.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		results_panel.add_child(conf)
-		conf.burst.call_deferred(90)
-	var panel := Control.new()
-	_anchor(panel, Control.PRESET_CENTER, Vector2(-560, -470), Vector2(1120, 940))
-	panel.pivot_offset = Vector2(560, 470)
+	var bg := ColorRect.new()
+	bg.color = Color("070d21")
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	results_panel.add_child(bg)
+	var panel := preload("res://scripts/ui/race_results.gd").new()
+	_anchor(panel, Control.PRESET_CENTER, Vector2(-960,-540), Vector2(1920,1080))
 	results_panel.add_child(panel)
-	var plate := MenuUI.Plate.new()
-	plate.size = Vector2(1120, 940)
-	panel.add_child(plate)
-	plate.param("radius", 30.0).param("accent", accent).param("flood", 0.0).param("sparkle", 0.0).param("glow", 0.55).param("border", 2.5)
-	plate.sel = 0.4
-	# pop the panel in
-	panel.scale = Vector2(0.85, 0.85)
-	panel.modulate.a = 0.0
-	var tw := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	tw.set_parallel(true)
-	tw.tween_property(panel, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(panel, "modulate:a", 1.0, 0.25)
-	# headline: an overline pill, then the result in big display type
-	var msg := "YOU WIN!" if player_place == 1 else ("Podium finish!" if player_place <= 3 else "Race complete")
-	if tt:
-		msg = "Time Trial complete"
-	var over := "RACE RESULTS"
-	if gp:
-		over = "%s  ·  RACE %d OF %d" % [Game.cup_name().to_upper(), Game.cup_race + 1, Game.cup_size()]
-	elif tt:
-		over = "TIME TRIAL"
-	# Starway's rally and Free Drive name their own result
-	if race and not race.results_heading.is_empty():
-		over = race.results_heading[0]
-		msg = race.results_heading[1]
-	var head := MenuUI.Painter.new()
-	head.size = Vector2(1120, 150)
-	head.pivot_offset = Vector2(560, 96)
-	head.fn = func(ci: CanvasItem, r: Rect2, _t: float) -> void:
-		var cw := MenuUI.text_width(over, 17, "caps") + 38.0
-		var px := (r.size.x - cw) * 0.5
-		MenuUI.pill(ci, Rect2(px, 26, cw, 34), accent, accent.darkened(0.5))
-		MenuUI.text(ci, Vector2(px, 49), over, 17, Color(MenuUI.DEEP, 0.92) if accent.get_luminance() > 0.5 else MenuUI.PAPER, HORIZONTAL_ALIGNMENT_CENTER, cw, "caps")
-		var hs := 82 if msg.length() < 16 else 70
-		MenuUI.pop_text(ci, Vector2(0, 138), msg, hs, accent.lerp(Color.WHITE, 0.15) if accent == MenuUI.GOLD else MenuUI.PAPER, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
-		var hw := MenuUI.text_width(msg, hs, "display")
-		for sgn in [-1.0, 1.0]:
-			MenuUI.star(ci, Vector2(r.size.x * 0.5 + sgn * (hw * 0.5 + 34.0), 108), 11.0, Color(accent, 0.95))
-	panel.add_child(head)
-	head.scale = Vector2(0.6, 0.6)
-	head.modulate.a = 0.0
-	var ht := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_parallel(true)
-	ht.tween_property(head, "scale", Vector2.ONE, 0.5).set_delay(0.12).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	ht.tween_property(head, "modulate:a", 1.0, 0.2).set_delay(0.12)
-	var y := 176.0
-	if tt:
-		# lap-by-lap breakdown instead of a field of rivals
-		var laps_list: Array = race.player.lap_times if race and race.player else []
-		for i in laps_list.size():
-			var lt: float = laps_list[i]
-			var is_best := is_equal_approx(lt, best_lap)
-			y = _result_row(panel, y, "Lap %d" % (i + 1), Game.format_time(lt), is_best, false, i)
-		var total: float = rows[0]["time"] if rows.size() > 0 else 0.0
-		y = _result_row(panel, y + 10.0, "Total", Game.format_time(total), false, true, laps_list.size())
-		var rec_text := ""
-		if new_record:
-			rec_text = "New best time!"
-		if lap_record:
-			rec_text += ("   " if rec_text != "" else "") + "New best lap!"
-		if rec_text == "":
-			rec_text = "Best time  %s     Best lap  %s" % [Game.format_time(Game.get_best_time()), Game.format_time(Game.get_best_lap())]
-		_record_line(panel, y + 8.0, rec_text, new_record or lap_record)
-	else:
-		var n := rows.size()
-		var gap := 70.0 if n <= 8 else 560.0 / n
-		var rh := gap - 8.0
-		for r in rows:
-			var is_p: bool = r["player"]
-			var place := int(r["place"])
-			var ci := _char_index(str(r.get("char", r["name"])))
-			var rc: Color = MenuUI.racer_color(Game.CHARACTERS[ci]) if ci >= 0 else (r["color"] as Color)
-			var pts_text := ""
-			if gp:
-				pts_text = "+%d" % (Game.CUP_POINTS[place - 1] if place <= Game.CUP_POINTS.size() else 0)
-			var time_text: String = Game.format_time(r["time"]) + ("" if r["done"] else "*")
-			var nm := str(r["name"])
-			var ink: Color = MenuUI.DEEP if is_p else MenuUI.PAPER
-			var draw_row := func(c: CanvasItem, rr: Rect2) -> void:
-				var cy := rr.size.y * 0.5
-				# medal badge for the podium places, a number chip for the rest
-				var bc := Vector2(44, cy)
-				var br := minf(25.0, rh * 0.42)
-				if place <= 3:
-					var mc: Color = MenuUI.PLACE_COLS[place - 1]
-					c.draw_circle(bc + Vector2(0, 3), br, Color(MenuUI.DEEP, 0.55))
-					c.draw_circle(bc, br, mc.darkened(0.25))
-					c.draw_circle(bc, br - 4.0, mc)
-					c.draw_arc(bc, br - 5.0, PI * 1.1, PI * 1.9, 16, Color(1, 1, 1, 0.6), 2.0, true)
-					MenuUI.text(c, bc + Vector2(-br, br * 0.42), str(place), int(br * 1.15), Color(MenuUI.DEEP, 0.92), HORIZONTAL_ALIGNMENT_CENTER, br * 2.0, "place")
-				else:
-					c.draw_style_box(MenuUI.box(Color(MenuUI.DEEP, 0.55) if not is_p else Color(MenuUI.DEEP, 0.25), 10), Rect2(bc - Vector2(br, br * 0.8), Vector2(br * 2.0, br * 1.6)))
-					MenuUI.text(c, bc + Vector2(-br, br * 0.4), str(place), int(br * 1.05), ink if is_p else MenuUI.PAPER2, HORIZONTAL_ALIGNMENT_CENTER, br * 2.0, "place")
-				# the racer's portrait on a halo of their colour
-				var pc := Vector2(118, cy)
-				var pr := minf(27.0, rh * 0.46)
-				c.draw_circle(pc, pr + 3.0, Color(MenuUI.DEEP, 0.5))
-				c.draw_circle(pc, pr, rc)
-				c.draw_circle(pc, pr * 0.72, rc.lerp(Color.WHITE, 0.35))
-				var tex: Texture2D = _small_portrait(ci)
-				if tex:
-					# the picture as a disc inside the halo ring, framed on the head
-					var pts := PackedVector2Array()
-					var uvs := PackedVector2Array()
-					for k in 28:
-						var d := Vector2.from_angle(TAU * k / 28.0)
-						pts.append(pc + d * (pr - 3.5))
-						uvs.append(Vector2(0.5, 0.44) + d * 0.4)
-					c.draw_colored_polygon(pts, Color.WHITE, uvs, tex)
-				else:
-					MenuUI.text(c, pc + Vector2(-pr, pr * 0.42), nm.substr(0, 1), int(pr * 1.15), MenuUI.DEEP, HORIZONTAL_ALIGNMENT_CENTER, pr * 2.0, "place")
-				var fs := int(minf(36.0, rh * 0.58))
-				var available := 268.0 if is_p else 340.0
-				while fs > 16 and MenuUI.text_width(nm, fs, "strong") > available:
-					fs -= 1
-				var base_y := cy + fs * 0.36
-				MenuUI.text(c, Vector2(166, base_y), nm, fs, ink, HORIZONTAL_ALIGNMENT_LEFT, -1, "strong")
-				if is_p:
-					var nw := MenuUI.text_width(nm, fs, "strong")
-					var yw := MenuUI.text_width("YOU", 15, "caps") + 20.0
-					MenuUI.pill(c, Rect2(166 + nw + 14, cy - 14, yw, 28), MenuUI.DEEP, Color(0, 0, 0, 0.4))
-					MenuUI.text(c, Vector2(166 + nw + 14, cy + 6), "YOU", 15, MenuUI.GOLD, HORIZONTAL_ALIGNMENT_CENTER, yw, "caps")
-				if pts_text != "":
-					MenuUI.text(c, Vector2(520, base_y), pts_text, fs, MenuUI.DEEP if is_p else MenuUI.LIME, HORIZONTAL_ALIGNMENT_LEFT, -1, "num")
-				MenuUI.text(c, Vector2(rr.size.x - 380, base_y), time_text, fs, ink if is_p else Color("ffe9b8"), HORIZONTAL_ALIGNMENT_RIGHT, 350, "num")
-			var row := MenuUI.Card.new()
-			row.kind = "primary" if is_p else "panel"
-			row.interactive = false
-			row.radius = 14.0
-			row.accent = MenuUI.GOLD if is_p else rc
-			row.tab = 0.0 if is_p else 6.0
-			row.content = draw_row
-			row.position = Vector2(50, y)
-			row.size = Vector2(1020, rh)
-			panel.add_child(row)
-			if not is_p:
-				row.plate.param("top_col", Color(0.16, 0.16, 0.4, 0.75)).param("bot_col", Color(0.07, 0.07, 0.22, 0.75)).param("shadow", 0.5).param("pattern", 0.5)
-			else:
-				row.set_selected(true)
-			row.intro(0.22 + 0.06 * place)
-			row.queue_redraw()
-			y += gap
-		if new_record:
-			_record_line(panel, y + 2.0, "New best time!", true)
+	panel.build(race, rows, player_place, new_record, lap_record)
+	var tw := create_tween()
+	tw.tween_property(panel, "modulate:a", 1., .22).from(0.)
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 30)
-	buttons.alignment = BoxContainer.ALIGNMENT_CENTER
-	buttons.position = Vector2(40, 832)
+	buttons.alignment = BoxContainer.ALIGNMENT_END
+	buttons.position = Vector2(790, 968)
 	buttons.size = Vector2(1040, 80)
 	panel.add_child(buttons)
 	var cursor := MenuUI.Cursor.new()
@@ -867,87 +784,6 @@ func _place_ring(cursor: MenuUI.Cursor, buttons: Control, list: Array[Button]) -
 	for bt in list:
 		if is_instance_valid(bt) and bt.has_focus():
 			cursor.go(Rect2(buttons.position + bt.position, bt.size).grow(7.0), 26.0)
-
-
-static var _portraits_small: Dictionary = {}
-
-
-## The front end's racer portrait, downscaled once (smoothly) for the small results
-## rows: drawing the full-size picture that small shimmers.
-static func _small_portrait(ci: int) -> Texture2D:
-	if ci < 0:
-		return null
-	if _portraits_small.has(ci):
-		return _portraits_small[ci]
-	var full: Texture2D = MenuUI.portraits.get(ci)
-	if full == null:
-		return null
-	var img := full.get_image()
-	if img == null or img.is_empty():
-		return null
-	img.resize(112, 112, Image.INTERPOLATE_LANCZOS)
-	var t := ImageTexture.create_from_image(img)
-	_portraits_small[ci] = t
-	return t
-
-
-## Which racer a results row belongs to (by name), or -1.
-func _char_index(nm: String) -> int:
-	for i in Game.CHARACTERS.size():
-		if str(Game.CHARACTERS[i].get("name", "")) == nm:
-			return i
-	return -1
-
-
-## A Time Trial row: label on the left, time on the right. best marks the best lap
-## (a lime tag); total is the gold row.
-func _result_row(panel: Control, y: float, left: String, right: String, best := false, total := false, idx := 0) -> float:
-	var draw_row := func(c: CanvasItem, rr: Rect2) -> void:
-		var ink: Color = MenuUI.DEEP if total else MenuUI.PAPER
-		var by := rr.size.y * 0.5 + 14.0
-		MenuUI.text(c, Vector2(30, by), left, 38, ink, HORIZONTAL_ALIGNMENT_LEFT, -1, "strong")
-		if best:
-			var bw := MenuUI.text_width("BEST", 15, "caps") + 22.0
-			MenuUI.pill(c, Rect2(200, rr.size.y * 0.5 - 14, bw, 28), MenuUI.LIME, MenuUI.LIME.darkened(0.5))
-			MenuUI.text(c, Vector2(200, rr.size.y * 0.5 + 6), "BEST", 15, MenuUI.DEEP, HORIZONTAL_ALIGNMENT_CENTER, bw, "caps")
-		MenuUI.text(c, Vector2(rr.size.x - 420, by), right, 38, ink if total else (MenuUI.LIME if best else Color("ffe9b8")), HORIZONTAL_ALIGNMENT_RIGHT, 390, "num")
-	var row := MenuUI.Card.new()
-	row.kind = "primary" if total else "panel"
-	row.interactive = false
-	row.radius = 14.0
-	row.tab = 0.0 if total else 6.0
-	row.accent = MenuUI.LIME if best else MenuUI.GOLD
-	row.content = draw_row
-	row.position = Vector2(150, y)
-	row.size = Vector2(820, 64)
-	panel.add_child(row)
-	if not total:
-		row.plate.param("top_col", Color(0.16, 0.16, 0.4, 0.75)).param("bot_col", Color(0.07, 0.07, 0.22, 0.75)).param("shadow", 0.5).param("pattern", 0.5)
-	row.intro(0.25 + 0.07 * idx)
-	row.queue_redraw()
-	return y + 74.0
-
-
-## A centred line under the table: a lime pill with a star for a new record, plain text otherwise.
-func _record_line(panel: Control, y: float, text: String, good: bool) -> void:
-	var p := MenuUI.Painter.new()
-	p.position = Vector2(0, y)
-	p.size = Vector2(1120, 52)
-	p.fn = func(c: CanvasItem, r: Rect2, _t: float) -> void:
-		var fs := 30
-		var tw := MenuUI.text_width(text, fs, "strong")
-		if good:
-			var w := tw + 92.0
-			var x := (r.size.x - w) * 0.5
-			MenuUI.pill(c, Rect2(x, 4, w, 44), MenuUI.LIME, MenuUI.LIME.darkened(0.55))
-			MenuUI.star(c, Vector2(x + 28, 26), 10.0, MenuUI.DEEP)
-			MenuUI.text(c, Vector2(x + 46, 37), text, fs, MenuUI.DEEP, HORIZONTAL_ALIGNMENT_LEFT, -1, "strong")
-		else:
-			MenuUI.text(c, Vector2(0, 36), text, fs - 2, MenuUI.PAPER2, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, "strong")
-	panel.add_child(p)
-	p.modulate.a = 0.0
-	var tw2 := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	tw2.tween_property(p, "modulate:a", 1.0, 0.3).set_delay(0.8)
 
 
 ## A results button in the front-end style: a shader plate (gold for the main
