@@ -85,6 +85,8 @@ Drift tips: hold drift while turning. Sparks go green, then pink, then gold; rel
 
 Drive through a floating question mark with an empty slot. The ring on the road fills as the box recharges. Press the item button once the reel stops.
 
+A red rocket warning below the reel shows the distance to a rocket closing in from behind. The beeps get faster as it approaches. If you hold a Flux Magnet, the warning turns green when you can catch the rocket. With a Bubble Shield active, the display shows protection time instead. The rim turns amber in the last two seconds.
+
 | Item | How to use it |
 |---|---|
 | Pulse Pop | Spin rivals within 7 metres. A Bubble Shield blocks the wave. |

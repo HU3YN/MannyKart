@@ -229,6 +229,9 @@ func _warm_up() -> void:
 	sh.visibility_aabb = AABB(Vector3(-8, -6, -8), Vector3(16, 12, 16))
 	rig.add_child(sh)
 	spots.append(sh)
+	var wave := _make_wave(Color.WHITE, false)
+	rig.add_child(wave)
+	spots.append(wave)
 	for kind in ["rocket", "goo"]:
 		var pr := Projectile.new()
 		rig.add_child(pr)
@@ -883,24 +886,36 @@ func fire_magnet(from: Kart) -> void:
 		Game.play_sfx("spark" if caught else "boost", -2., 1.28)
 
 
-# Short-lived rings sit in the road plane and cost nothing out of sight.
+# A pulse expands from the point of use. Flux collapses onto the moving
+# kart, which can travel ten metres before the animation ends.
 func _wave(from: Kart, radius: float, tint: Color, inward: bool) -> void:
 	if from.position.distance_squared_to(player.position) > 70. * 70.:
 		return
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = tint
-	var ring := U.mesh_node(U.torus(.94, 1.), mat, from.position + from.ground_up * .58)
-	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	ring.basis = Basis.looking_at(from.heading, from.ground_up)
-	add_child(ring)
-	var extent := Vector3(radius, 2.8, radius)
+	var ring := _make_wave(tint, inward)
+	if inward:
+		from.add_child(ring)
+		ring.position.y = .38
+	else:
+		add_child(ring)
+		ring.position = from.position + from.ground_up * .38
+		ring.basis = Basis.looking_at(from.heading, from.ground_up)
+	var extent := Vector3(radius, 1., radius)
 	ring.scale = extent if inward else Vector3.ONE
 	var tween := ring.create_tween().set_parallel()
-	tween.tween_property(ring, "scale", Vector3.ONE if inward else extent, .33)
-	tween.tween_property(mat, "albedo_color:a", 0., .21).set_delay(.12)
+	tween.tween_property(ring, "scale", Vector3.ONE if inward else extent, .36)
+	tween.tween_property(ring.material_override, "shader_parameter/opacity", 0., .17).set_delay(.19)
 	tween.chain().tween_callback(ring.queue_free)
+
+
+func _make_wave(tint: Color, inward: bool) -> MeshInstance3D:
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/item_wave.gdshader")
+	mat.set_shader_parameter("tint", tint)
+	mat.set_shader_parameter("inward", inward)
+	mat.set_shader_parameter("opacity", 1.)
+	var ring := U.mesh_node(Items.wave_mesh(), mat)
+	ring.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return ring
 
 
 func spawn_rocket(from: Kart) -> void:

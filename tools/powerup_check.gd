@@ -108,12 +108,54 @@ func _run() -> void:
 	rocket.position = p.position - p.heading * 16.
 	_check(not r.magnet_target(p, rocket), "Magnet beyond range")
 	rocket.position = p.position - p.heading * 8.
+	_check(own._body.get_child(0).mesh == goo._body.get_child(0).mesh, "Goo mesh should be shared")
+	for shot in [goo, rocket]:
+		var mesh: Mesh = shot._body.get_child(0).mesh
+		_check(mesh.get_surface_count() == 1, "Expected one surface per hazard")
+		_check(mesh.surface_get_format(0) & Mesh.ARRAY_FORMAT_COLOR != 0, "Missing hazard paint")
+	_check(g._sfx.has("incoming"), "Missing rocket warning sound")
+	var status = r.hud.item_status
+	r.state = "race"
+	rocket.target = p
+	rocket.heading = p.heading
+	status.step(r, p, .016)
+	_check(status.visible and is_equal_approx(status.range_m, 8.), "Missing rocket alert")
+	rocket.position += p.ground_up * 6.
+	_check(not rocket.closing_on(p), "Rocket on overpass")
+	rocket.position = p.position + p.heading * 4.
+	_check(not rocket.closing_on(p), "Rocket has passed")
+	rocket.position = p.position - p.heading * 8.
+	rocket.heading = -p.heading
+	_check(not rocket.closing_on(p), "Rocket travelling away")
+	rocket.heading = p.heading
+	rocket.target = rival
+	_check(not rocket.closing_on(p), "Rocket aimed at another driver")
+	rocket.target = p
+	p.hit_guard = .2
+	status.step(r, p, .016)
+	_check(not status.visible and status.cue_time == 0., "Warning during hit protection")
+	p.hit_guard = 0.
+	p.shield_time = 1.4
+	p._update_effects(.01)
+	status.step(r, p, .016)
+	_check(status.visible and status.protected and status.range_m == 0., "Missing shield timer")
+	_check(p.shield_mesh.visible and status.cue_time == 0., "Shield warning should be silent")
+	p.shield_time = 0.
 	var cpu = rival.controller
 	rival.item = "magnet"
 	cpu._items(rival, .5, r)
 	_check(rival.in_item, "AI ignored nearby hazard")
 	p.item = "magnet"
+	p.frozen = false
+	rocket.position = p.position - p.heading * 15.
+	status.step(r, p, .016)
+	_check(status.visible and not status.can_catch, "Magnet prompt too early")
+	rocket.position = p.position - p.heading * 8.
+	status.step(r, p, .016)
+	_check(status.can_catch, "Missing magnet prompt")
 	p._use_item()
+	status.step(r, p, .016)
+	_check(not status.visible, "Alert persisted after magnet")
 	_check(goo.dead and rocket.dead and not own.dead, "Wrong hazards absorbed")
 	_check(is_equal_approx(p.boost_hi_time, 1.75), "Wrong magnet boost")
 	r._update_projectiles(.01)

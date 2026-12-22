@@ -145,7 +145,7 @@ var _music_tw: Tween
 var _duck_tw: Tween
 
 const GRID_CUES := ["ui_paint", "ui_lock", "ui_grid"]
-const SFX_NAMES := GRID_CUES + ["beep", "go", "item_get", "tick", "boost", "spark", "hit", "bump", "lap",
+const SFX_NAMES := GRID_CUES + ["incoming", "beep", "go", "item_get", "tick", "boost", "spark", "hit", "bump", "lap",
 	"final_lap", "finish", "rocket", "goo", "shield", "pop", "menu_move", "menu_select", "menu_back",
 	"ui_toggle", "ui_start", "whoosh", "ui_whoosh", "ident", "boot_sting", "rev", "box", "hop",
 	"engine", "engine_low", "engine_high", "skid", "wind", "dirt", "waves"]
