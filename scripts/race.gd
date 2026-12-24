@@ -175,6 +175,15 @@ func _build() -> void:
 	add_child(camera)
 	camera.make_current()
 	_snap_camera()
+	if Game.ultra_lighting():
+		var water := builder.root.get_node_or_null("Water") as MeshInstance3D
+		if not water:
+			water = builder.root.get_node_or_null("Oasis") as MeshInstance3D
+		if water:
+			var reflection := preload("res://scripts/tracks/race_day/water_mirror.gd").new()
+			reflection.name = "WaterReflection"
+			add_child(reflection)
+			reflection.setup(camera, builder.root, water, env)
 	if OS.is_debug_build() or Game.autotest:
 		print("[race] track length %.0f m, %d samples, %d item boxes" % [track.length, track.n, item_boxes.size()])
 
@@ -295,9 +304,9 @@ func _build_environment() -> void:
 	_fog_dry_density = th["fog_density"]
 	env.ambient_light_energy = th["ambient"]
 	if th["stars"] > 0.0:
-		env.glow_intensity = 0.7
-		env.glow_bloom = 0.08
-		env.glow_hdr_threshold = 1.0
+		env.glow_intensity = .43
+		env.glow_bloom = 0.
+		env.glow_hdr_threshold = 1.15
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -308,8 +317,6 @@ func _build_environment() -> void:
 	sun.shadow_enabled = true
 	sun.shadow_bias = 0.03
 	sun.shadow_normal_bias = 1.2
-	sun.shadow_blur = 1.0
-	sun.light_angular_distance = 0.5
 	# soft broad highlights, no glossy hotspots: the world reads as satin, not wet
 	sun.light_specular = 0.4
 	add_child(sun)

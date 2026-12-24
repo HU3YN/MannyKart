@@ -14,7 +14,7 @@ static func install(parent: Node3D, env: Environment) -> void:
 	env.ambient_light_color = Color("c0d6ff")
 	env.ambient_light_energy = .52
 	env.fog_aerial_perspective = .13
-	env.ssr_enabled = Game.graphics >= 1
+	env.ssr_enabled = Game.screen_effects()
 	env.ssr_max_steps = 48 if Game.graphics == 2 else 32
 	var polar := ShaderMaterial.new()
 	polar.shader = preload("res://assets/tracks/platinum/frostlight/polar.gdshader")

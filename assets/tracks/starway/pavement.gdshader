@@ -1,4 +1,5 @@
 shader_type spatial;
+#include "res://shaders/pavement.gdshaderinc"
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 varying vec3 world;
 void vertex(){
@@ -32,4 +33,5 @@ void fragment(){
 	EMISSION=paint*(.41*snow+city)*(stripe+trim+run*.82*near+shoulder*.064*glaze);
 	ROUGHNESS=mix(.78,.15+.31*glaze,max(city,snow));
 	SPECULAR=.44;
+	pavement_detail(world.xz, mat3(VIEW_MATRIX), near * (1. - .72 * max(city,snow)), NORMAL, ROUGHNESS, AO);
 }

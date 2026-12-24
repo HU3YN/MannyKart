@@ -10,6 +10,8 @@
 shader_type spatial;
 render_mode diffuse_burley;
 
+#include "res://shaders/caustics.gdshaderinc"
+#include "res://shaders/pavement.gdshaderinc"
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 uniform vec3 base_color : source_color = vec3(0.30, 0.31, 0.36);
 uniform vec3 line_color : source_color = vec3(0.97, 0.96, 0.92);
@@ -312,22 +314,6 @@ void fragment() {
 		ROUGHNESS = .54+.23*grout+g1*.08;
 		SPECULAR = .39;
 	}
-	if ((vale || riviera) && COLOR.b > .001) {
-		float water = COLOR.b;
-		// Two moving wave fields focus light into branching caustics.
-		vec2 q = p*.84;
-		vec3 w = vec3(q, TIME*.53);
-		mat3 warp = mat3(vec3(-2.,-1.,2.),vec3(3.,-2.,1.),vec3(1.,2.,2.));
-		w = warp*w*.51;
-		float d = length(fract(w)-.5);
-		w = warp*w*.42;
-		d = min(d,length(fract(w)-.5));
-		w = warp*w*.34;
-		d = min(d,length(fract(w)-.5));
-		float light = pow(min(d, .61),6.) * 9.;
-		ALBEDO *= mix(vec3(1.),vec3(.18,.84,1.),water);
-		EMISSION += water*vec3(.11,.85,1.)*(.028+light*(.27+n2*.68));
-	}
 	// Satin ice, crosswind scuffs and soft powder at the shoulders.
 	if (palace) {
 		float frostline = smoothstep(.55,.97,lat+(n2-.5)*.18+(g1-.5)*.07);
@@ -353,5 +339,12 @@ void fragment() {
 		ROUGHNESS = mix(ROUGHNESS,.19+.08*g1,film*.88);
 		ROUGHNESS = mix(ROUGHNESS,.32,max(paint,dpaint)*.64);
 		SPECULAR = mix(SPECULAR,.58,film);
+	}
+	pavement_detail(wpos.xz, mat3(VIEW_MATRIX), near * (1. - .68 * max(paint,dpaint)) * (1. - .6 * frost), NORMAL, ROUGHNESS, AO);
+	// Blue vertex channel carries submersion for every dive course.
+	if (COLOR.b > .001) {
+		float light = caustics(wpos.xz,TIME) * (1. - smoothstep(20.,75.,dist));
+		ALBEDO *= mix(vec3(1.), vec3(.28,.84,.96), COLOR.b);
+		EMISSION += COLOR.b * vec3(.17,.83,1.) * (.023 + light * (.14 + n2*.21));
 	}
 }

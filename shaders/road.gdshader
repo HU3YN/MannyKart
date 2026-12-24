@@ -10,6 +10,7 @@
 shader_type spatial;
 render_mode diffuse_burley;
 
+#include "res://shaders/pavement.gdshaderinc"
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 uniform vec3 base_color : source_color = vec3(0.30, 0.31, 0.36);
 uniform vec3 line_color : source_color = vec3(0.97, 0.96, 0.92);
@@ -267,4 +268,5 @@ void fragment() {
 		ROUGHNESS = mix(ROUGHNESS,.32,max(paint,dpaint)*.64);
 		SPECULAR = mix(SPECULAR,.58,film);
 	}
+	pavement_detail(wpos.xz, mat3(VIEW_MATRIX), near * (1. - .68 * max(paint,dpaint)) * (1. - .6 * frost), NORMAL, ROUGHNESS, AO);
 }

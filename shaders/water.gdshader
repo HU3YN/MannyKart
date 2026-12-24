@@ -3,6 +3,9 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 
+#include "res://shaders/caustics.gdshaderinc"
+uniform sampler2D planar_tex : filter_linear, repeat_disable;
+uniform bool planar = false;
 uniform sampler2D depth_tex : hint_depth_texture, filter_linear;
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
@@ -54,25 +57,42 @@ void fragment() {
 	float b1 = nz(uv1 + vec2(0.01, 0.0));
 	float b2 = nz(uv2 + vec2(0.0, 0.01));
 	float b3 = nz(uv3 + vec2(0.006, 0.006));
-	float ripple = mix(3.0, 0.6, frozen) * (1.0 - smoothstep(150.0, 900.0, dist) * 0.6);
+	float ripple = mix(1.2, 0.38, frozen) * (1.0 - smoothstep(150.0, 900.0, dist) * 0.6);
 	nrm = normalize(nrm + vec3((a1 - b1) * ripple + (a3 - b3) * ripple * 0.7, 0.0, (a2 - b2) * ripple - (a3 - b3) * ripple * 0.5));
 	NORMAL = normalize((VIEW_MATRIX * vec4(nrm, 0.0)).xyz);
 
 	// water depth below the surface
 	float depth = texture(depth_tex, SCREEN_UV).r;
+	#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	depth = depth * 2. - 1.;
+	#endif
 	vec4 upos = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, depth, 1.0);
-	vec3 scene_pos = upos.xyz / upos.w;
+	vec3 scene_pos = upos.xyz / max(upos.w,.00001);
 	float thickness = max(VERTEX.z - scene_pos.z, 0.0);
 
 	vec2 refr_uv = SCREEN_UV + nrm.xz * 0.02 * clamp(thickness, 0.0, 1.0);
 	vec3 refr = textureLod(screen_tex, refr_uv, 0.0).rgb;
 	float k = clamp(exp(-thickness / clarity), 0.0, 1.0);
 	vec3 body = mix(deep_color, shallow_color, clamp(exp(-thickness / 9.0), 0.0, 1.0));
+	// Caustics follow the submerged ground as the camera moves.
+	if (thickness < 12. && frozen < .5) {
+		vec3 floor_pos = (INV_VIEW_MATRIX * vec4(scene_pos, 1.)).xyz;
+		float light = caustics(floor_pos.xz,t) * smoothstep(.08,.6,thickness);
+		refr += (refr + vec3(.05,.21,.23)) * light * .54;
+	}
 	vec3 col = mix(body, refr * shallow_color * 1.4, k * 0.75);
 
 	// fresnel: grazing angles pick up the sky colour
 	float fres = pow(1.0 - clamp(dot(normalize(NORMAL), VIEW), 0.0, 1.0), 4.0);
-	col = mix(col, sky_color, fres * 0.65);
+	vec3 reflected = sky_color;
+	if (planar) {
+		vec2 uv = vec2(SCREEN_UV.x,1.-SCREEN_UV.y);
+		vec2 edge = min(uv,1.-uv);
+		float fade = smoothstep(0.,.05,min(edge.x,edge.y));
+		uv += clamp(nrm.xz,vec2(-.4),vec2(.4)) * mix(.037,.006,frozen);
+		reflected = mix(sky_color, texture(planar_tex, uv).rgb, fade);
+	}
+	col = mix(col, reflected, min(.78, fres*.66 + (planar ? .18 : 0.)));
 
 	// shore foam: bands that roll in, plus a thin bright line at the waterline
 	float fn = nz(p * 0.25 + vec2(t * 0.03));
@@ -96,11 +116,11 @@ void fragment() {
 	}
 
 	ALBEDO = col;
-	ROUGHNESS = mix(mix(0.04, 0.6, foam), 0.12, frozen);
+	ROUGHNESS = mix(mix(0.21, 0.6, foam), 0.18, frozen);
 	METALLIC = 0.0;
-	SPECULAR = 0.65;
+	SPECULAR = 0.28;
 	ALPHA = 1.0;
 	// sparkle: tiny bright glints on wave crests
 	float g = nz(p * 0.9 + vec2(t * 0.05, -t * 0.04)) * nz(p * 1.3 - vec2(t * 0.06, t * 0.03));
-	EMISSION = vec3(1.0, 0.95, 0.85) * smoothstep(0.42, 0.5, g) * 2.5 * (1.0 - foam);
+	EMISSION = vec3(1.0, 0.95, 0.85) * smoothstep(0.475, 0.57, g) * 1.12 * (1.0 - foam) * (1. - smoothstep(30.,160.,dist));
 }
