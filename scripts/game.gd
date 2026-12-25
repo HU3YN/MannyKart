@@ -6,7 +6,13 @@ const RIVALS := 7         # racers beside the player in a normal race (8 karts)
 ## Keep existing saved character IDs stable. Only the picker sorts the All Stars first.
 const GUESTS := preload("res://scripts/drivers/marquee.gd").GUESTS
 const ALL_STARS := preload("res://scripts/drivers/all_stars.gd").RACERS
-const CHARACTERS: Array[Dictionary] = BASE_RACERS + GUESTS + ALL_STARS
+const TOUR_RACERS: Array[Dictionary] = [
+	{"name":"Remy", "weight":"medium", "kart":Color("07889c"), "body":Color("ba6c40"), "accent":Color("ffc478"), "trait":"pilot", "tagline":"Flies the mail across the bay before breakfast."},
+	{"name":"Lumi", "weight":"light", "kart":Color("7870cf"), "body":Color("9bc4ee"), "accent":Color("a1fff5"), "trait":"wings", "tagline":"Silent on the wing. Loud on the podium."},
+	{"name":"Bram", "weight":"heavy", "kart":Color("136554"), "body":Color("cf813f"), "accent":Color("f8c46d"), "trait":"antlers", "tagline":"Keeps his medals on his antlers."},
+	{"name":"Zuzu", "weight":"medium", "kart":Color("d63159"), "body":Color("d75a30"), "accent":Color("ffebcd"), "trait":"beanie", "tagline":"Knits a new lucky hat for every cup."},
+]
+const CHARACTERS: Array[Dictionary] = BASE_RACERS + GUESTS + ALL_STARS + TOUR_RACERS
 const BASE_RACERS: Array[Dictionary] = [
 	{"name": "Juke",   "body": Color("3c3f4a"), "kart": Color("ff7a1c"), "accent": Color("f6eedc"), "trait": "cap",      "weight": "medium", "tagline": "All style, all smile, all the way to first."},
 	{"name": "Vela",   "body": Color("b9b1e6"), "kart": Color("c6f23a"), "accent": Color("2e3270"), "trait": "antennae", "weight": "light",  "tagline": "Lights up the night. Leaves you in the dark."},

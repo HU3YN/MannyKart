@@ -1,4 +1,4 @@
-"""Build the twelve original Grand Prix designs with jointed racing suits.
+"""Build the Grand Prix designs with jointed racing suits.
 From the project root: blender -b --python-exit-code 1 -P tools/drivers/tailor.py
 Optionally append -- Juke Vela to export a subset. Dimensions in metres after fitting.
 """
@@ -12,8 +12,8 @@ import bpy
 from mathutils import Matrix, Vector
 
 selected_names = set(sys.argv[sys.argv.index("--") + 1 :]) if "--" in sys.argv else set()
-names = "Juke Vela Brick Riva Sorrel Pella Marlo Cedar Pip Mochi Rook Sol".split()
-colors = "fc7124 8970cc 6c36ae 348adb 159c95 e33347 ffc332 2c965d ffad13 f2689f 454acd b5312a".split()
+names = "Juke Vela Brick Riva Sorrel Pella Marlo Cedar Pip Mochi Rook Sol Remy Lumi Bram Zuzu".split()
+colors = "fc7124 8970cc 6c36ae 348adb 159c95 e33347 ffc332 2c965d ffad13 f2689f 454acd b5312a 08869b 7773d9 166b5f d22e55".split()
 cream = "fff1da"
 skin = "ffc49f"
 gold = "f0c779"
@@ -816,12 +816,96 @@ def guests(key, suit, face):
                 b(x, face_point(muzzle, x, z), z, 0.01, 0.007, 0.011, ink_color, label="Freckle")
 
 
+def tour_driver(key, suit, coat):
+    """Distinct silhouettes even from the chase camera."""
+    for d in (-1, 1):
+        if key == "remy":
+            b(.386*d, -.173, 1.907, .126, .084, .124, coat, label="Ear")
+            b(.393*d, -.109, 1.915, .081, .036, .081, "673629", label="Ear lining")
+            # Brass goggles on the forehead. One continuous leather strap at the back.
+            x = .147*d
+            rod((x, -.043, 2.012), (x, .092, 2.012), .139, navy, "rubber")
+            ring((x, .09, 2.012), .114, .021, (pi/2, 0, 0), gold, "metal")
+            b(x, .093, 2.012, .104, .037, .104, suit, "paint", "Glass")
+            b(x-.034, .128, 2.045, .034, .006, .012, cream, label="Lens glint")
+            for z in range(2):
+                sweep("Whisker", [(d*.138,.253,1.568), (d*.251,.235,1.561-z*.025),
+                                    (d*.367,.197,1.589-z*.061)], .008, cream, [1,.84,.12])
+        if key == "lumi":
+            # Two overlapping heart-shaped facial discs, scalloped flight feathers.
+            pad = b(.173*d, .114, 1.697, .217, .056, .222, cream, label="Facial disc")
+            pad.rotation_euler.z = -.46*d
+            for j in range(3):
+                tuft = b(d*(.277+j*.037), -.25, 2.001-j*.048, .09, .087, .196-j*.018,
+                         cream if j != 1 else suit, label="Plume")
+                tuft.rotation_euler.y = d*(.73+j*.26)
+                plume = b(d*(.081+j*.111), -.575+j*.034, 1.74-j*.035,
+                          .082, .039, .146, cream if j==0 else suit, label="Feather")
+                plume.rotation_euler.y = d*.36
+        if key == "bram":
+            ear = b(.417*d,-.212,1.906,.096,.078,.197,coat,label="Ear")
+            ear.rotation_euler.y = 1.09*d
+            b(.448*d,-.156,1.921,.062,.046,.14,cream,label="Lining").rotation_euler.y = 1.09*d
+            sweep("Antler",[(d*.21,-.236,1.96),(d*.26,-.238,2.108),(d*.409,-.227,2.18),
+                            (d*.457,-.194,2.322)],.049,"673629",[1.3,1,.89,.58])
+            sweep("Antler",[(d*.29,-.238,2.12),(d*.26,-.218,2.22),(d*.284,-.20,2.307)],
+                  .045,"673629",[1,.8,.5])
+            for x, y, z in [(0.457,-.194,2.322),(.284,-.20,2.307)]:
+                b(d*x,y,z,.032,.032,.035,gold,"metal","Antler tip")
+            for j in range(3):
+                b(d*(.086+.066*j),-.521+j*.019,1.927-j*.025,.028,.035,.04,cream,label="Dapple")
+        if key == "zuzu":
+            for layer, color in enumerate((cream, navy)):
+                ear = b(.326*d,-.24+.067*layer,1.989,.129-layer*.046,.085-layer*.044,
+                        .186-layer*.052,color,label="Ear")
+                ear.rotation_euler.y = .52*d
+            for j in range(2):
+                tuft = b(d*.377,-.106,1.637-j*.089,.168-j*.031,.093,.077,
+                         cream,label="Ruff")
+                tuft.rotation_euler.y = .25*d
+            b(d*.209,-.463,1.83,.167,.103,.23,navy,label="Hood")
+        if key == "zuzu":
+            b(d*.19,.113,1.839,.064,.027,.032,cream,label="Brow").rotation_euler.z = -.42*d
+        if key not in ("lumi", "bram"):
+            b(d*.073,.19,1.576,.128,.081,.086,cream,label="Muzzle")
+    if key == "remy":
+        ring((0,-.238,1.976),.357,.045,(0,0,0),navy,"rubber")
+        rod((-.068,.029,2.019),(.068,.029,2.019),.024,gold,"metal")
+    if key == "lumi":
+        b(0,.207,1.613,.069,.083,.055,sun,"paint","Beak")
+        b(0,.223,1.58,.043,.044,.041,sun,label="Beak")
+        gem(0,.087,1.972,.073,gold,4)
+    elif key == "bram":
+        muzzle = contour("Muzzle", (0,.154,1.558), (.213,.172,.154), snout, .92, "fec483")
+        b(0,.305,1.607,.099,.047,.054,"673629","rubber","Nose")
+        ink(muzzle, "Smile", 0, 1.534, [(-.113,.006),(-.047,-.009),(.023,-.008),(.121,.037)],.011,ink_color)
+        for d in (-1,1):
+            for j in range(3):
+                x=d*(.103+j*.024)
+                b(x,face_point(muzzle,x,1.58),1.58,.009,.007,.008,"673629",label="Freckle")
+    else:
+        b(0,.26,1.625,.071,.042,.046,ink_color,"rubber","Nose")
+        sweep("Smile",[(-.095,.266,1.562),(-.043,.267,1.541),(0,.257,1.558),
+                       (.043,.267,1.541),(.095,.266,1.562)],.009,ink_color,[.4,1,1,1,.4])
+    if key == "zuzu":
+        for j in range(4):
+            b(0,-.275,2.02+j*.044,.254-j*.032,.254-j*.032,.082,suit,label="Knit cap")
+        b(0,-.275,2.243,.098,.098,.098,cream,label="Plume")
+    if key == "bram":
+        for j in range(3):
+            b((j-1)*.102,-.008,1.966,.069,.056,.094,cream,label="Dapple").rotation_euler.y=(j-1)*.32
+
+
 def new_driver(key, suit):
     human = key in ("juke", "sorrel", "riva", "vela")
     royal = key in ("riva", "vela")
     beast = key in ("brick", "cedar")
     # Face width, height, complexion, hair and scarf colour.
     w, h, base_color, hair, contrast = {
+        "remy": (.443, .404, "ba6c40", navy, "fb643c"),
+        "lumi": (.458, .427, "9bc4ee", navy, sun),
+        "bram": (.466, .435, "cf813f", navy, gold),
+        "zuzu": (.48, .39, "c44325", navy, navy),
         "juke": (0.431, 0.426, "f1ad78", "522c27", navy),
         "vela": (0.402, 0.398, skin, "9982e4", "46318a"),
         "brick": (0.497, 0.435, "484191", "ff632d", sun),
@@ -874,11 +958,16 @@ def new_driver(key, suit):
         x = d * w * (0.38 if human else 0.426)
         z = base + (0.069 if beast else 0.026)
         y = face_point(face, x, z)
+        if key == "lumi":
+            y += .038
+        if key == "zuzu":
+            b(x,y-.026,z-.016,.107,.048,.137,navy,label="Mask").rotation_euler.z = -.36*d
+            y += .021
         if key == "riva" and d < 0:
             wink(face, d, x, z)
         else:
-            rx = 0.043 if human else 0.052
-            if beast or key in ("rook", "sol"):
+            rx = .067 if key == "lumi" else .043 if human else .052
+            if beast or key in ("rook", "sol", "zuzu", "bram", "remy"):
                 b(x, y, z, rx * 1.38, 0.023, 0.087, cream, label="Eye rim").rotation_euler.z = -d * 0.36
             iris = b(
                 x,
@@ -892,7 +981,7 @@ def new_driver(key, suit):
             )
             iris.rotation_euler.z = -d * 0.36
             b(x - 0.011, y + 0.036, z + 0.024, 0.012, 0.007, 0.014, cream, label="Catchlight")
-        if key not in ("pella", "riva"):
+        if key not in ("pella", "riva", "lumi", "zuzu"):
             tilt = 0.044 if key == "brick" else -0.013
             ink(
                 face,
@@ -942,6 +1031,8 @@ def new_driver(key, suit):
             0.011,
             ink_color,
         )
+    elif key in ("remy", "lumi", "bram", "zuzu"):
+        tour_driver(key, suit, base_color)
     elif key not in ("marlo", "rook", "sol"):
         level = 1.534 if key == "juke" else 1.574
         ink(
@@ -967,7 +1058,7 @@ def new_driver(key, suit):
         berry(suit)
     elif key == "marlo":
         duck(suit)
-    else:
+    elif key in ("pip", "mochi", "rook", "sol"):
         guests(key, suit, face)
 
 
@@ -1126,8 +1217,8 @@ for name, p in zip(names, colors):
     parts = list(parent.children)
     head_parts = [o for o in parts if o.location.z > 1.34]
     peak = max((o.matrix_world @ Vector(pt)).z for o in head_parts for pt in o.bound_box)
-    heavy = key in ("cedar", "brick", "sol")
-    small = key in ("pella", "riva", "vela", "pip", "mochi")
+    heavy = key in ("cedar", "brick", "sol", "bram")
+    small = key in ("lumi", "pella", "riva", "vela", "pip", "mochi")
     span = 0.66 if heavy else 0.535 if small else 0.59
     body_fit = Matrix.Diagonal((span, 0.66, 0.76, 1)) @ Matrix.Translation((0, 0.22, -0.53))
     neck = Vector((0, -0.22, 1.37))
