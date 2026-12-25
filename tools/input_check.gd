@@ -214,6 +214,21 @@ func _run() -> void:
 	_p("Enter on Choose course")
 	await _tap(KEY_DOWN)
 	_p("Down on track grid")
+	var slot: int = menu.sel
+	await _tap(KEY_V)
+	if not menu._poster or menu._poster.course != g.track_index:
+		_finish(false)
+		return
+	await _tap(KEY_RIGHT)
+	if menu._poster.course != g.track_index or menu.sel == slot:
+		_finish(false)
+		return
+	await _mouse(menu._poster, MOUSE_BUTTON_WHEEL_UP)
+	await _tap(KEY_ESCAPE)
+	if menu._poster or menu.screen != "track" or menu.sel != slot:
+		_finish(false)
+		return
+	_p("Returned from course preview")
 	await _tap(KEY_ESCAPE)
 	_p("Esc from track")
 	menu._select(menu.items.size() - 1)
@@ -222,6 +237,10 @@ func _run() -> void:
 	_p("Right on track")
 	var course: int = g.track_index
 	if menu.screen != "track" or not studio_ok or paint < 0 or chassis.is_empty():
+		_finish(false)
+		return
+	await _tap(KEY_V)
+	if not menu._poster or menu._poster.course != course:
 		_finish(false)
 		return
 	_key(KEY_ENTER, true)

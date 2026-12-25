@@ -701,7 +701,7 @@ func preview_card(on: bool) -> void:
 		_fx.hide_now()
 
 
-func start_race() -> void:
+func start_race(preview_elapsed := -1.) -> void:
 	# Direct launches and saved Free Drive selections must obey the same rules as the picker.
 	if mode in ["duel", "pure", "sprint", "turbo"] and track_index == FREE_DRIVE_TRACK:
 		track_index = STARWAY_TRACK
@@ -712,7 +712,10 @@ func start_race() -> void:
 	if autotest or get_tree().current_scene == null:
 		get_tree().change_scene_to_file("res://scenes/race.tscn")
 		return
-	transition(func() -> void: get_tree().change_scene_to_file("res://scenes/race.tscn"), race_card(), 1.6)
+	var card := race_card()
+	if preview_elapsed >= 0.:
+		card.preview_elapsed = preview_elapsed
+	transition(func() -> void: get_tree().change_scene_to_file("res://scenes/race.tscn"), card, 1.6)
 
 
 ## Back to the menus. screen: "main" (default), "title", "track", "standings" or "podium".

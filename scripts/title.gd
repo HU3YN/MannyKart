@@ -77,6 +77,8 @@ const PhotoMode := preload("res://scripts/garage/photo_mode.gd")
 var _photo: PhotoMode
 var _studio_return := "kart"
 var _studio_row := 0
+const CoursePoster := preload("res://scripts/ui/course_poster.gd")
+var _poster: CoursePoster
 
 
 func _ready() -> void:
@@ -296,6 +298,8 @@ func _build_ui() -> void:
 # ------------------------------------------------------------------ screen plumbing
 
 func _goto(name: String, dir := 1, instant := false) -> void:
+	if _poster:
+		_close_preview()
 	var old := cur
 	if old:
 		old.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -422,6 +426,9 @@ func _select(i: int) -> void:
 func _move(d: String) -> void:
 	if items.is_empty():
 		return
+	if _poster:
+		_browse_preview(-1 if d in ["ui_left", "ui_up"] else 1)
+		return
 	if cols == 1 and d in ["ui_left", "ui_right"]:
 		if on_side.is_valid():
 			on_side.call(-1 if d == "ui_left" else 1)
@@ -470,6 +477,8 @@ func _flecks(at: Vector2, tint: Color) -> void:
 
 
 func _accept(pos := Vector2(-1, -1)) -> void:
+	if _poster and Game.is_transitioning():
+		return
 	if on_accept.is_valid():
 		match screen:
 			"track": Game.play_sfx("ui_grid", -4.)
@@ -481,7 +490,7 @@ func _accept(pos := Vector2(-1, -1)) -> void:
 		if sel < items.size():
 			var c := items[sel] as MenuUI.Card
 			c.punch()
-			if screen in ["main","kart","racer","rival","track"]:
+			if not _poster and screen in ["main","kart","racer","rival","track"]:
 				_flecks(c.home + Vector2(c.size.x-12,14),c.accent)
 		on_accept.call(sel, pos)
 
@@ -489,12 +498,20 @@ func _accept(pos := Vector2(-1, -1)) -> void:
 func _back() -> void:
 	if Game.is_transitioning() or _lock > 0.0:
 		return
+	if _poster:
+		_toggle_preview()
+		return
 	if on_back.is_valid():
 		Game.play_sfx("menu_back", -6.0)
 		on_back.call()
 
 
 func _input(e: InputEvent) -> void:
+	if screen == "track" and ((e is InputEventKey and e.pressed and not e.echo and e.physical_keycode == KEY_V)
+			or (e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_RIGHT_STICK)):
+		_toggle_preview()
+		get_viewport().set_input_as_handled()
+		return
 	if screen == "studio" and _lock <= 0.0 and not Game.is_transitioning():
 		if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_RIGHT and e.pressed:
 			_back()
@@ -591,6 +608,9 @@ func _process(dt: float) -> void:
 	var fp := ((vs - Vector2(W, H)) * 0.5).round()
 	if frame.position != fp:
 		frame.position = fp
+	if _poster:
+		_poster.position = -fp
+		_poster.size = vs
 	backdrop.dip = stage.dip
 	match screen:
 		"title":
@@ -1462,6 +1482,60 @@ func _screen_paint() -> void:
 
 # ------------------------------------------------------------------ track select
 
+func _course_help() -> void:
+	var action := "Start the cup" if Game.mode == "gp" else "Race"
+	if _poster:
+		_help([["arrows", "Browse"], ["Enter", action, _accept], ["Esc", "Back"]])
+	else:
+		_help([["arrows", "Move"], ["V", "Preview", _toggle_preview], ["Enter", action], ["Esc", "Back"]])
+
+
+func _toggle_preview() -> void:
+	if screen != "track" or _lock > 0. or Game.is_transitioning():
+		return
+	if _poster:
+		_close_preview()
+		Game.play_sfx("menu_back", -6.)
+		return
+	_poster = CoursePoster.new()
+	_poster.browse.connect(_browse_preview)
+	frame.add_child(_poster)
+	frame.move_child(_poster, help.get_index())
+	cur.hide()
+	_refresh_preview()
+	_course_help()
+	MenuUI.ui_sfx("ui_whoosh", -15.)
+	_poster.modulate.a = 0.
+	_poster.create_tween().tween_property(_poster, "modulate:a", 1., .2)
+
+
+func _close_preview() -> void:
+	_poster.hide()
+	_poster.queue_free()
+	_poster = null
+	cur.show()
+	_course_help()
+
+
+func _browse_preview(step: int) -> void:
+	if not _poster or Game.is_transitioning():
+		return
+	_select(wrapi(sel + step, 0, items.size()))
+	_refresh_preview()
+	Game.play_sfx("menu_move", -8.)
+
+
+func _refresh_preview() -> void:
+	var data := Game.race_card()
+	if Game.mode == "gp":
+		# Inspect any round without changing the cup's starting track or standings.
+		var tracks := Game.cup_tracks(Game.cup_of(Game.track_index))
+		data.track = tracks[sel]
+		data.title = Game.TRACK_NAMES[data.track]
+		data.mode = "Grand Prix   /   Race %d of %d" % [sel + 1, tracks.size()]
+	_poster.setup(data, true)
+
+
 func _course_line(i: int) -> String:
 	if i == Game.FREE_DRIVE_TRACK:
 		return "Free exploration   /   12 stars"
@@ -1497,7 +1571,7 @@ func _screen_track() -> void:
 	else:
 		context += "  ·  %d / %d" % [page + 1, Game.CUPS.size()]
 	_header(context, "Choose a cup" if gp else "Choose a track")
-	_help([["arrows", "Move"], ["Enter", "Start the cup" if gp else "Race"], ["Esc", "Back"]])
+	_course_help()
 	# Fill the page with two or three full-height covers for the shorter cups.
 	var tall := ids.size() <= 3
 	cols = ids.size() if tall else 2
@@ -1590,7 +1664,9 @@ func _screen_track() -> void:
 			Game.start_cup(page)
 		else:
 			Game.track_index = ids[slot]
-		Game.start_race()
+		# A cup always starts on its first round, even when inspecting a later one.
+		var same_course := _poster != null and _poster.course == Game.track_index
+		Game.start_race(_poster.elapsed if same_course else -1.)
 
 
 ## Cup name and numbered tabs above the track grid, and arrows at its sides that turn the page.
