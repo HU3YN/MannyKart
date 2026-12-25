@@ -45,6 +45,8 @@ var intro_title: GridIntro
 var fade: ColorRect
 var pause_menu: Control
 var results_panel: Control
+const FinishParty := preload("res://scripts/ui/finish_party.gd")
+var finish_party: FinishParty
 var finish_card: FinishCard
 var loading: Control
 var center_t := 0.0
@@ -657,15 +659,25 @@ func finish_shot(k: Kart, cam: Camera3D, t: float) -> void:
 		add_child(finish_card)
 		finish_card.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		finish_card.setup(k)
+		if DisplayServer.get_name() != "headless":
+			finish_party = FinishParty.new()
+			race.add_child(finish_party)
+			finish_party.setup(race.track, k)
 		Game.play_sfx("grandstand", -8.)
-	var progress := smoothstep(0.,2.1,t)
-	var up := k.ground_up.lerp(Vector3.UP,.6).normalized()
-	var angle := finish_card.side * lerpf(.22,.62,progress)
-	var arm := k.heading.rotated(up,-angle)
-	cam.fov = 43.
-	cam.global_position = k.position + up * 1.64 + arm * lerpf(5.25,4.65,progress)
-	cam.look_at(k.position + up * .84 + arm.cross(up) * 1.02, up)
-	k.model.grid_gaze = Vector3(.035, -angle * .74, 0.)
+	# Drop to driver height for the cut, then pull in alongside the driver.
+	# Leave the lower left free for the classification and the official time.
+	var progress := smoothstep(0., 2.1, t)
+	var up := k.ground_up.lerp(Vector3.UP, .6).normalized()
+	var angle := finish_card.side * lerpf(.17, .67, progress)
+	var arm := k.heading.rotated(up, -angle)
+	var tall: bool = k.char_data.get("chassis", "") in ["titan", "rig"]
+	var distance := lerpf(5.1, 4.74, progress) + (.42 if tall else 0.)
+	cam.fov = lerpf(41., 39.5, progress)
+	cam.global_position = k.position + up * lerpf(1.24, 1.48, progress) + arm * distance
+	cam.look_at(k.position + up * (.94 if not tall else 1.07) + arm.cross(up) * (.90 - .18 * progress), up)
+	k.model.grid_gaze = Vector3(.035, -angle * .78, 0.)
+	if finish_party:
+		finish_party.pose(k, t, arm, up)
 
 
 class FinishCard extends Control:
@@ -725,6 +737,9 @@ func show_results(rows: Array, player_place: int, new_record: bool) -> void:
 	root.hide()
 	if finish_card:
 		finish_card.hide()
+	if finish_party:
+		finish_party.queue_free()
+		finish_party = null
 	results_panel = Control.new()
 	results_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(results_panel)

@@ -114,13 +114,41 @@ func _roadster() -> void:
 	_box(0,.33,.06,.9,.18,2.42,dark,.08)
 	_box(0,.5,-.06,.94,.31,2.4,paint,.15,0,Vector2(.7,1))
 	_box(0,.64,-.81,.77,.45,1.11,paint,.19,0,Vector2(.8,1))
-	_box(0,.62,-1.36,.53,.49,.095,alloy,.046)
-	_box(0,.62,-1.408,.436,.416,.04,black,.02)
-	for i in range(-5,6):
-		_box(i*.036,.62,-1.435,.014,.366,.018,alloy,.006)
-	_rod(Vector3(0,.871,-1.14),Vector3(0,.871,-.38),.014,gold)
+	# A deep, arched radiator with bronze surround, individual ribs and a
+	# racing roundel. Its number uses the same marker as the rear plate.
+	var grille := PackedVector3Array()
+	var widths := PackedFloat32Array()
+	for j in 41:
+		var t := TAU * j / 40.
+		grille.append(Vector3(.261 * signf(cos(t)) * pow(absf(cos(t)),.64),
+				.575 + .208 * signf(sin(t)) * pow(absf(sin(t)),.76), -1.405))
+		widths.append(.03)
+	batch.add(K.tube(grille, widths, 10, false),gold)
+	_box(0,.575,-1.364,.518,.411,.116,black,.055)
+	for i in range(-6,7):
+		var x := i * .038
+		var h := .375 * pow(1. - pow(absf(x)/.26,3.),.46)
+		_rod(Vector3(x,.575-h*.5,-1.424),Vector3(x,.575+h*.5,-1.424),.008,alloy)
 	for d in [-1,1]:
-		_lamp(d*.416,.724,-1.181,.12,beam)
+		_rod(Vector3(.089*d,.871,-1.13),Vector3(.089*d,.871,-.38),.008,gold)
+		# Buckled bonnet straps and suspension visible behind the lamps.
+		_box(.201*d,.852,-.686,.047,.034,.315,leather,.016)
+		_box(.201*d,.872,-.722,.067,.023,.058,gold,.009)
+		_rod(Vector3(.31*d,.52,-1.09),Vector3(.568*d,.315,-1.052),.019,alloy)
+		_rod(Vector3(.31*d,.42,-.838),Vector3(.56*d,.328,-1.038),.019,alloy)
+		_rod(Vector3(.33*d,.61,-1.13),Vector3(.495*d,.314,-1.085),.02,gold)
+	_box(0,.863,-.75,.16,.016,.756,trim,.006)
+	var tilt := -.48
+	var center := Vector3(0,.88,-1.216)
+	var axis := Vector3.UP.rotated(Vector3.RIGHT,tilt)
+	_oval(0,.777,-1.121,.558,.26,.594,paint,tilt)
+	batch.add(K.cyl(.188,.188,.018,40),gold,K.TA(center,axis))
+	batch.add(K.cyl(.177,.177,.019,40),enamel,K.TA(center+axis*.005,axis))
+	body.plate.append(K.T(center+axis*.002,Vector3(-PI*.5-tilt,PI,0),Vector3(.31,.19,1)))
+	for d in [-1,1]:
+		_rod(Vector3(d*.30,.634,-1.11), Vector3(d*.431,.697,-1.19), .029, gold)
+		_rod(Vector3(d*.431,.697,-1.154), Vector3(d*.431,.697,-1.283), .122, gold)
+		_lamp(d*.431,.697,-1.296,.106,beam)
 		_box(d*.515,.287,.04,.29,.07,1.07,alloy)
 		_box(d*.441,.55,.05,.091,.16,1.14,trim,.04)
 		for j in 5:

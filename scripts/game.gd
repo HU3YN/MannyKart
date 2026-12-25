@@ -7,7 +7,7 @@ const RIVALS := 7         # racers beside the player in a normal race (8 karts)
 const GUESTS := preload("res://scripts/drivers/marquee.gd").GUESTS
 const ALL_STARS := preload("res://scripts/drivers/all_stars.gd").RACERS
 const TOUR_RACERS: Array[Dictionary] = [
-	{"name":"Remy", "weight":"medium", "kart":Color("07889c"), "body":Color("ba6c40"), "accent":Color("ffc478"), "trait":"pilot", "tagline":"Flies the mail across the bay before breakfast."},
+	{"name":"Remy", "weight":"medium", "chassis":"mistral", "kart":Color("036b76"), "body":Color("ba6c40"), "accent":Color("ffc478"), "trait":"pilot", "tagline":"Flies the mail across the bay before breakfast."},
 	{"name":"Lumi", "weight":"light", "kart":Color("7870cf"), "body":Color("9bc4ee"), "accent":Color("a1fff5"), "trait":"wings", "tagline":"Silent on the wing. Loud on the podium."},
 	{"name":"Bram", "weight":"heavy", "kart":Color("136554"), "body":Color("cf813f"), "accent":Color("f8c46d"), "trait":"antlers", "tagline":"Keeps his medals on his antlers."},
 	{"name":"Zuzu", "weight":"medium", "kart":Color("d63159"), "body":Color("d75a30"), "accent":Color("ffebcd"), "trait":"beanie", "tagline":"Knits a new lucky hat for every cup."},
@@ -784,7 +784,7 @@ func player_cdata(ci := -1) -> Dictionary:
 	if ci < 0:
 		ci = player_character
 	var c: Dictionary = CHARACTERS[ci].duplicate()
-	c["chassis"] = kart_chassis if kart_chassis != "" else c["weight"]
+	c["chassis"] = kart_chassis if kart_chassis != "" else c.get("chassis", c["weight"])
 	if kart_paint >= 0 and kart_paint < PAINTS.size():
 		c["kart"] = PAINTS[kart_paint]
 	if kart_trim >= 0:
