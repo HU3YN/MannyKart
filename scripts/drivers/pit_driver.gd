@@ -15,6 +15,7 @@ var thrust := 0.0
 var dizzy := 0.0
 var jolt := 0.0
 var cheer := 0.0
+var finish_age := 0.
 var hop := 0.0
 var squash := 0.0
 var gold := 0.0
@@ -40,13 +41,22 @@ class Arm:
 
 	# Equal-length two-link IK. The outward/downward elbow pole stays on the
 	# same side of the wheel. Stretch the knit slightly at maximum reach.
-	func solve(seat_inv: Transform3D, torso: Transform3D) -> void:
+	func solve(seat_inv: Transform3D, torso: Transform3D, lift: float, pump: float) -> void:
 		var target := seat_inv * grip.global_transform
-		palm.transform = Transform3D(target.basis * rest, target.origin)
 		var a := torso * shoulder
 		var b := target.origin
+		var wrist := target.basis * rest
+		var outward := Vector3(side, -.62, 0.)
+		if lift > 0.:
+			# Sweep around the cheek before curling the glove up. Keep the
+			# elbow outside the torso as the wrist rises past the shoulder.
+			var raised := a + Vector3(.35, .31 + .13 * pump, -.115)
+			b = b.lerp(raised, lift) + Vector3(.09, .035, -.10) * sin(PI * lift)
+			wrist = wrist.slerp(Basis.from_euler(Vector3(1.05, -.4, -.3)), lift)
+			outward = outward.lerp(Vector3(.62, -.8, .35), lift)
+		palm.transform = Transform3D(wrist, b)
 		var delta := b - a
-		var pole := Vector3(side, -0.62, 0.0).slide(delta.normalized()).normalized()
+		var pole := outward.slide(delta.normalized()).normalized()
 		var bend := sqrt(maxf(.004, .29*.29 - delta.length_squared()*.25))
 		var elbow := (a + b)*.5 + pole*bend
 		upper.transform = segment(a, elbow)
@@ -54,7 +64,7 @@ class Arm:
 
 	func segment(a: Vector3, b: Vector3) -> Transform3D:
 		var z := a - b
-		var aim := Basis.looking_at(-z.normalized(), Vector3.UP)
+		var aim := Basis.looking_at(-z.normalized(), Vector3.FORWARD if absf(z.normalized().y) > .999 else Vector3.UP)
 		aim.z *= z.length()/.29
 		return Transform3D(aim, a)
 
@@ -97,13 +107,13 @@ func rig_attached(model: KartModel) -> void:
 	arms.append(Arm.new(self,"R",model.grip_r,1.0))
 	_pose_arms()
 
-func _pose_arms() -> void:
+func _pose_arms(lift := 0., pump := 0.) -> void:
 	if not is_inside_tree():
 		return
 	var inv := global_transform.affine_inverse()
 	var pose := jacket.transform.translated_local(-waist)
 	for arm in arms:
-		arm.solve(inv, pose)
+		arm.solve(inv, pose, lift if arm.side > 0. else 0., pump)
 
 func driver_update(s: DriverState, dt: float) -> void:
 	var previous := state
@@ -149,7 +159,22 @@ func driver_update(s: DriverState, dt: float) -> void:
 	for i in soft.size():
 		var wiggle := sin(t*4.2+phase+i)*.056
 		soft[i].rotation = Vector3(wiggle-.17*thrust+spring*3.,bank*.57,-bank*.53+wiggle)
-	_pose_arms()
+	# Only release a grip after the car has crossed the line. The left
+	# glove stays locked to the steering wheel throughout the celebration.
+	finish_age = finish_age + dt if s.finished and s.is_player else 0.
+	var lift := smoothstep(.83, 1.32, finish_age) * (1. - smoothstep(2.36, 2.88, finish_age))
+	var pump := .5 + .5 * cos((finish_age - 1.38) * 7.3)
+	if s.place > 3:
+		pump *= .38
+	if lift > 0.:
+		jacket.rotation.z += lift * .055
+		jacket.position.y += lift * pump * .025
+		head.rotation.z -= lift * .10
+		head.rotation.x += lift * .06 * pump
+		eyes.scale.y = lerpf(eyes.scale.y, 1., lift)
+	if s.finished:
+		head.rotation.y = lerpf(head.rotation.y, kart_model.grid_gaze.y, smoothstep(.9, 1.22, finish_age))
+	_pose_arms(lift, pump)
 	hop = move_toward(hop,0.,dt*3.9)
 	squash *= exp(-dt*11.)
 	jolt *= exp(-dt*8.)
