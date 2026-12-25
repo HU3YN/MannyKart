@@ -62,6 +62,21 @@ func _bay() -> void:
 			_put(2,Vector3.UP*10.,Vector3.ONE*.81,BRASS_EDGE)
 	for i in [144,804,1425,2230]:
 		_flying(i,true,1.)
+	for i in [td.n - 22, td.n - 7, 10]:
+		for side in [-1, 1]:
+			if _site(i, side * 24., 7.):
+				_palm(side)
+	# Prebuild the finish flypast with the track, outside the shot itself.
+	var plane := Node3D.new()
+	plane.name = "BayFlypast"
+	plane.hide()
+	b.root.add_child(plane)
+	var fixed := chunks
+	chunks = {}
+	frame = Transform3D.IDENTITY
+	_seaplane()
+	_flush(plane)
+	chunks = fixed
 
 
 func _palm(side: int) -> void:

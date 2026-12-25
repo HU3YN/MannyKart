@@ -29,10 +29,10 @@ static func course(index: int) -> Dictionary:
 		d.control.append(Vector4(p[0]*.91,p[1]*.91,p[2]*.78,10.75 if day else 10.2))
 	th.road_cracks = .03
 	if day:
-		th.merge({"sky_top":Color("1268b5"),"sky_mid":Color("7fcee4"),"sky_horizon":Color("ffdcab"),
+		th.merge({"sunburst":true,"sky_top":Color("165bb6"),"sky_mid":Color("66a9eb"),"sky_horizon":Color("ffead4"),
 			"sun_rot":Vector3(-33,42,0),"sun_energy":1.44,"sun_color":Color("ffecd5"),"ambient":.67,
 			"fog":Color("ffe3bf"),"fog_density":.0015,"g1":Color("288872"),"g2":Color("9fc765"),
-			"road":Color("655361"),"line":Color("fff7d9"),"barrier_a":Color("037579"),"barrier_b":Color("ffdf99")},true)
+			"road":Color("605862"),"line":Color("fff7d9"),"barrier_a":Color("e65848"),"barrier_b":Color("fff1d9")},true)
 		d.crossings = [["glide",332,180,18],["jump",938,87,9],["cannon",1697,158,24]]
 		d.item_rows = [.061,.249,.521,.812]
 		d.boost_pads = [[.035,-3],[.296,3],[.45,-3],[.57,3],[.91,-3]]

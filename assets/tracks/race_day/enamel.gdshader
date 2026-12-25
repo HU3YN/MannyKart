@@ -3,6 +3,7 @@ render_mode diffuse_burley;
 
 uniform vec3 livery : source_color = vec3(.04,.68,.88);
 uniform float glow;
+uniform bool sunburst = false;
 varying flat float slot;
 varying vec3 local_pos;
 
@@ -43,6 +44,15 @@ void fragment() {
 		float x = local_pos.x + local_pos.y * .5;
 		paint += vec3(.007,.012,.033) * smoothstep(-.1,.1,sin(x * 8.)) *
 				(1. - smoothstep(.09,.38,fwidth(x)));
+	}
+	if (sunburst) {
+		if (slot == 1.) {
+			paint = vec3(1.,.81,.60);
+			lit = .47;
+		} else if (slot == 3.) {
+			paint = vec3(1.,.52,.075);
+			lit = .34;
+		}
 	}
 	ALBEDO = paint * occlusion;
 	ROUGHNESS = roughness;
