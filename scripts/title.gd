@@ -16,6 +16,8 @@ const MAIN_ITEMS := [
 	["time_trial", "Time Trial", "Chase your fastest lap.", "clock", Color("63e5bb")],
 	["duel", "Duel", "Pick one rival. Settle it on the track.", "duel", Color("ff7266")],
 	["pure", "Pure Race", "Eight karts. No items.", "speed", Color("c2a1ff")],
+	["sprint", "Last Dash", "Start eighth. One lap to take the lead.", "dash", Color("ffa36b")],
+	["turbo", "Turbo Rush", "Every box holds a boost.", "turbo", Color("70eee6")],
 	["options", "Options", "", "gear", Color("bbcae1")],
 	["quit", "Quit", "", "exit", Color("bbcae1")],
 ]
@@ -700,8 +702,8 @@ func _screen_main() -> void:
 	for i in MAIN_ITEMS.size():
 		var it: Array = MAIN_ITEMS[i]
 		var small := not Game.MODE_NAMES.has(it[0])
-		var h := 66. if small else 100.
-		var y := 226. + (590. + (i - 5) * 80. if small else i * 115.)
+		var h := 54. if small else 81.
+		var y := 218. + (i * 91. if not small else Game.MODE_NAMES.size() * 91. + (i - Game.MODE_NAMES.size()) * 64.)
 		var acc: Color = it[4]
 		var draw_mode := func(ci: CanvasItem, r: Rect2) -> void:
 			var u := (ci as MenuUI.Card).sel_t
@@ -711,14 +713,14 @@ func _screen_main() -> void:
 			MenuUI.icon(ci, it[3], center, 19 if small else 27, icon_col, 2)
 			ci.draw_line(Vector2(103, 14), Vector2(85, r.size.y - 14), Color(icon_col,.36), 2., true)
 			var tx := 122. + 13. * u
-			MenuUI.text(ci, Vector2(tx, 44 if small else 51), it[1], 28 if small else 47, ink,
+			MenuUI.text(ci, Vector2(tx, 36 if small else 40), it[1], 26 if small else 40, ink,
 				HORIZONTAL_ALIGNMENT_LEFT, -1, "strong" if small else "display")
 			if not small:
-				MenuUI.text(ci, Vector2(tx, 83), it[2], 22, MenuUI.NIGHT if u > .47 else MenuUI.PAPER2,
+				MenuUI.text(ci, Vector2(tx, 68), it[2], 21, MenuUI.NIGHT if u > .47 else MenuUI.PAPER2,
 					HORIZONTAL_ALIGNMENT_LEFT, -1, "strong")
 				for j in 3:
 					var x := r.size.x - 142 + j*21 + u*18
-					ci.draw_line(Vector2(x, 84), Vector2(x+21, 16), Color(icon_col,.08+.06*j), 12., true)
+					ci.draw_line(Vector2(x, 69), Vector2(x+21, 12), Color(icon_col,.08+.06*j), 12., true)
 			MenuUI.chevron(ci, Vector2(r.size.x-44+u*8,center.y), 10., 1., icon_col, 4.)
 		var c := _add_card(Vector2(LEFT,y),Vector2(690,h),"panel",draw_mode,true,acc)
 		c.plate.param("sparkle",0.).param("pattern",0.).param("glow",.24).param("radius",11.)
@@ -1418,14 +1420,15 @@ func _screen_track() -> void:
 	if gp:
 		context += "  ·  %d races" % ids.size()
 	elif Game.FREE_DRIVE_TRACK not in ids:
-		context += "  ·  %d lap%s" % [Game.laps, "" if Game.laps == 1 else "s"]
+		var display_laps := 1 if Game.mode == "sprint" else Game.laps
+		context += "  ·  %d lap%s" % [display_laps, "" if display_laps == 1 else "s"]
 	else:
 		context += "  ·  %d / %d" % [page + 1, Game.CUPS.size()]
 	_header(context, "Choose a cup" if gp else "Choose a track")
 	_help([["arrows", "Move"], ["Enter", "Start the cup" if gp else "Race"], ["Esc", "Back"]])
-	# The last GP page excludes Free Drive. Give its three rounds a full-height triptych.
-	var tall := ids.size() == 3
-	cols = 3 if tall else 2
+	# Fill the page with two or three full-height covers for the shorter cups.
+	var tall := ids.size() <= 3
+	cols = ids.size() if tall else 2
 	_cup_pager(page)
 	var gap := 32.0
 	var cw := (1688.0 - gap * (cols - 1)) / cols

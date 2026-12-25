@@ -310,6 +310,14 @@ static func icon(ci: CanvasItem, kind: String, c: Vector2, s: float, col: Color,
 			chevron(ci, c + Vector2(0.62, 0) * s, s * 0.32, 1.0, col, w)
 		"back":
 			chevron(ci, c, s * 0.5, -1.0, col, w)
+		"dash":
+			ci.draw_arc(c,s*.81,-PI*.32,PI*1.32,32,col,w,true)
+			ci.draw_polyline(PackedVector2Array([c+Vector2(-.24,-.16)*s,c+Vector2(.06,-.44)*s,c+Vector2(.06,.41)*s]),col,w,true)
+		"turbo":
+			var bolt := PackedVector2Array()
+			for v in [Vector2(-.07,-.9),Vector2(.64,-.9),Vector2(.1,-.13),Vector2(.65,-.13),Vector2(-.42,.97),Vector2(-.13,.15),Vector2(-.68,.15)]:
+				bolt.append(c+v*s)
+			ci.draw_colored_polygon(bolt,col)
 		"speed":
 			for k in n:
 				chevron(ci, c + Vector2((k - (n - 1) * 0.5) * 0.48, 0) * s, s * 0.5, 1.0, col, w * 1.2)
@@ -382,6 +390,8 @@ static func track_color(ti: int) -> Color:
 	if ti == Game.FREE_DRIVE_TRACK: return TEAL
 	if ti == 30: return Color("ff786d")
 	if ti == 31: return Color("78eaff")
+	if ti == 32: return Color("ffc569")
+	if ti == 33: return Color("73efda")
 	return TRACK_COLS[ti % TRACK_COLS.size()]
 
 

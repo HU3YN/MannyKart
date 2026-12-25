@@ -1,6 +1,6 @@
 # Manny Kart
 
-Race through 31 courses or hunt for stars in Starway Free Drive. Manny Kart is an original arcade kart racer for Windows and macOS, built with Godot 4.7. Pair any of the 32 drivers with one of 15 vehicles.
+Race through 33 courses or hunt for stars in Starway Free Drive. Manny Kart is an original arcade kart racer for Windows and macOS, built with Godot 4.7. Pair any of the 32 drivers with one of 15 vehicles.
 
 Manny Manifold leads the opening lap on a fresh install. Returning players keep their driver, garage favorites, photos and records in the original Starlight Circuit save folder.
 
@@ -52,8 +52,12 @@ Use the numbered tabs to jump to a cup, or move left or right at the edge of the
 - **Time Trial** lets you chase your best lap without other karts.
 - **Duel** lets you choose one of the other 31 drivers as your computer-controlled rival. Pick your driver first, then choose your opponent. Item boxes are active.
 - **Pure Race** puts eight karts on the grid without item boxes. Drift boosts, boost pads and rings still work.
+- **Last Dash** starts you in eighth with one lap to take the lead. The game restores your usual lap count when you leave.
+- **Turbo Rush** puts boosts in every box. Save a Twin Turbo charge for your next exit. The last three karts can also find Mega Jelly.
 
-Duel and Pure Race each keep their own records. Both offer 31 courses, including Starway as a regular race. For the 24-kart rally or Free Drive, choose Single Race.
+Duel, Pure Race, Last Dash and Turbo Rush each keep separate records. All four offer 33 courses, including Starway as a regular race. For the 24-kart rally or Free Drive, choose Single Race.
+
+The ninth tab opens the **Grand Tour Cup**. Fly past the seaplanes, palms and seaside hotels of Aurelia Bay, then dive beneath the lanterns of Moonpetal Lake. Each race also appears in the individual course picker.
 
 Choose your speed class and bot difficulty, then pick your driver and kart. Navigate with the arrow keys, D-pad, stick or mouse. Press Enter, Space or A to confirm and Esc, Backspace or B to go back. During a race, press F4 to toggle the speed meter and race strip.
 

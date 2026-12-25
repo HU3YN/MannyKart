@@ -6,6 +6,7 @@ extends CanvasLayer
 
 const TITLE_FONT := preload("res://assets/fonts/LilitaOne-Regular.ttf")
 const BODY_FONT := preload("res://assets/fonts/Fredoka-SemiBold.ttf")
+const TURBO_REEL := ["jelly", "twin", "mega"]
 const REEL := ["rocket", "goo", "jelly", "shield", "mega", "pulse", "magnet", "twin"]
 const ITEM_ACCENT := {
 	"rocket": Color(0.35, 0.95, 1.0), "goo": Color(0.8, 0.45, 1.0), "jelly": Color(0.45, 1.0, 0.65),
@@ -508,11 +509,12 @@ func _update_item(p: Kart, dt: float) -> void:
 	# reel: starts fast and eases to a stop exactly on the item that was rolled
 	var accent: Color = ITEM_ACCENT.get(_shown_item, Color(0.35, 0.9, 1.0))
 	if p.roulette > 0.0:
+		var reel := TURBO_REEL if Game.mode == "turbo" else REEL
 		if not _rolling:
 			_rolling = true
 			_reel_x = 0.0
-			var res := REEL.find(p.roulette_result)
-			_reel_base = posmod((res if res >= 0 else 0) - 14, REEL.size())
+			var res := reel.find(p.roulette_result)
+			_reel_base = posmod((res if res >= 0 else 0) - 14, reel.size())
 			_icon_s = 0.6
 			_icon_v = 0.0
 		var tau := clampf(1.0 - p.roulette / 1.4, 0.0, 1.0)
@@ -522,8 +524,8 @@ func _update_item(p: Kart, dt: float) -> void:
 		var vel := (nx - _reel_x) / maxf(dt, 0.001)
 		_reel_x = nx
 		var i0 := int(floor(_reel_x))
-		item_icon.item = REEL[(_reel_base + i0) % REEL.size()]
-		item_icon.item2 = REEL[(_reel_base + i0 + 1) % REEL.size()]
+		item_icon.item = reel[(_reel_base + i0) % reel.size()]
+		item_icon.item2 = reel[(_reel_base + i0 + 1) % reel.size()]
 		item_icon.scroll = _reel_x - i0
 		item_icon.ghost = clampf(vel / 25.0, 0.0, 1.0)
 		_spin = minf(_spin + dt * 6.0, 1.0)
