@@ -190,7 +190,9 @@ static func metal(col: Color, rough := 0.15) -> Look:
 static func shared_material() -> ShaderMaterial:
 	if _mat == null:
 		_mat = ShaderMaterial.new()
-	var scatter := Game.ultra_lighting()
+	# SceneTree review scripts compile before autoload names are available.
+	var game := (Engine.get_main_loop() as SceneTree).root.get_node_or_null("Game")
+	var scatter: bool = game != null and game.ultra_lighting()
 	var target := SCATTER if scatter else SHADER
 	if _mat.shader != target:
 		_mat.shader = target
@@ -859,6 +861,14 @@ static func tyre_geo(r: float, w: float, style: String) -> Array:
 
 static func design(nm: String) -> Dictionary:
 	match nm:
+		"Remy":
+			return {"species":"pilot", "num":"42", "rim":"turbine", "rim_col":Color("fac378"), "wing":"wing", "exhaust":"triple", "decal":"chevron", "second":Color("fff2d4")}
+		"Lumi":
+			return {"species":"bird", "num":"38", "rim":"star", "rim_col":Color("a1fff5"), "wing":"fan", "exhaust":"twin", "decal":"star", "second":Color("f2f1ff")}
+		"Bram":
+			return {"species":"stag", "num":"76", "rim":"six", "rim_col":Color("e8b44a"), "wing":"wing", "exhaust":"twin", "decal":"chevron", "second":Color("f8c46d")}
+		"Zuzu":
+			return {"species":"panda", "num":"53", "rim":"spokes5", "rim_col":Color("ffebcd"), "wing":"wing", "exhaust":"triple", "decal":"bolt", "second":Color("212043")}
 		"Vela":
 			return {"species": "bird", "num": "1", "rim": "star", "rim_col": Color("2b2f6e"), "wing": "fan", "exhaust": "twin", "decal": "star", "second": Color("2b2f6e"), "frame": Color("2b2f6e")}
 		"Riva":

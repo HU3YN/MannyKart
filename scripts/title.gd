@@ -938,16 +938,16 @@ func _screen_racer(rival := false) -> void:
 		context += "  ·  %s %s" % [Game.BOT_LEVELS[Game.bot_level]["name"], "bot" if Game.mode == "duel" else "bots"]
 	_header(context, "Choose your rival" if rival else "Choose your racer")
 	_help([["arrows", "Move"], ["Enter", "Select"], ["Esc", "Back"]])
-	# Display the All Stars first, followed by the four guests and the base cast.
+	# All Stars, Grand Tour, guests, then the original eight.
 	# Menu slots are independent of the stable IDs used for settings and results.
 	var guests := Game.BASE_RACERS.size()
 	var stars := guests + Game.GUESTS.size()
 	var order := range(stars, Game.CHARACTERS.size()) + range(guests, stars) + range(guests)
 	if rival:
 		order.erase(Game.player_character)
-	cols = 7
-	var gap := 12.0
-	var tw := 124.0
+	cols = 8
+	var gap := 10.0
+	var tw := 109.0
 	var th := 140.0
 	var width := cols * tw + (cols - 1) * gap
 	var count := MenuUI.add_label(cur, "", 28, Vector2(LEFT + width - 192, 104), Vector2(190, 64), MenuUI.GOLD, HORIZONTAL_ALIGNMENT_RIGHT, "num", true)
@@ -962,7 +962,7 @@ func _screen_racer(rival := false) -> void:
 			ci.draw_arc(center,52,PI*.93,PI*1.88,30,Color(rc,.78),3.,true)
 			var tex: Texture2D = MenuUI.portraits.get(i)
 			if tex:
-				var ps := 114.0 + 9.0 * card.sel_t
+				var ps := 108.0 + 7.0 * card.sel_t
 				ci.draw_texture_rect(tex, Rect2((r.size.x - ps) * 0.5, 110 - ps, ps, ps), false)
 			else:
 				MenuUI.pop_text(ci, Vector2(0, 78), ch.name.left(1), 56, rc, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)

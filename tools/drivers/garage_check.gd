@@ -26,9 +26,9 @@ func _run() -> void:
 	change_scene_to_file("res://scenes/title.tscn")
 	await scene_changed
 	var menu = current_scene
-	var expected: Array = game.ALL_STARS + game.GUESTS + game.BASE_RACERS
-	_check(menu.items.size() == 28 and menu.cols == 7, "Expected four rows of seven")
-	_check(menu.sel == 20, "Existing Juke save moved to a different driver")
+	var expected: Array = game.ALL_STARS + game.TOUR_RACERS + game.GUESTS + game.BASE_RACERS
+	_check(menu.items.size() == 32 and menu.cols == 8, "Expected four rows of eight")
+	_check(menu.sel == 24, "Existing Juke save moved to a different driver")
 	var seen := {}
 	var photos := {}
 	var opponents := {}

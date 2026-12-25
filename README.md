@@ -1,6 +1,6 @@
 # Manny Kart
 
-Race through 31 courses or hunt for stars in Starway Free Drive. Manny Kart is an original arcade kart racer for Windows and macOS, built with Godot 4.7. Pair any of the 28 drivers with one of 15 vehicles.
+Race through 31 courses or hunt for stars in Starway Free Drive. Manny Kart is an original arcade kart racer for Windows and macOS, built with Godot 4.7. Pair any of the 32 drivers with one of 15 vehicles.
 
 Manny Manifold leads the opening lap on a fresh install. Returning players keep their driver, garage favorites, photos and records in the original Starlight Circuit save folder.
 
@@ -8,7 +8,7 @@ Manny Manifold leads the opening lap on a fresh install. Returning players keep 
 
 ## Choose your racer
 
-The first 16 slots feature the All Stars. Manny, Lou, Princess, Duchess, Porto, Skids and Baron fill the first row. Banana, Shelby, Boo, Axle, Hush, Pippa and Otto follow. Vince and Stella start the third row. Pip, Mochi, Rook, Sol and the original eight complete the grid.
+The top two rows hold the 16 All Stars. In the third row, meet Remy the seaplane pilot, Lumi the snowy owl, Bram the stag and Zuzu the red panda alongside Pip, Mochi, Rook and Sol. The original eight racers complete the grid.
 
 Select a driver to see their full name, signature kart and stats. Changing drivers brings up their default vehicle with its saved favorite or the driver's signature setup.
 
@@ -50,7 +50,7 @@ Use the numbered tabs to jump to a cup, or move left or right at the edge of the
 - **Single Race** pits you against seven rivals on a regular circuit. Pick Starway Rally for a one-lap elimination race that narrows the field from 24 to 16 to eight. Choose Starway Free Drive to explore the side roads and find 12 stars.
 - **Grand Prix** awards points across a cup. The first seven cups have four races each. The Starway Cup takes you through Starway in a regular race, past the koi and underwater gates of Koi Gardens, then through the two cannons of Orbit Arcade.
 - **Time Trial** lets you chase your best lap without other karts.
-- **Duel** lets you choose one of the other 27 drivers as your computer-controlled rival. Pick your driver first, then choose your opponent. Item boxes are active.
+- **Duel** lets you choose one of the other 31 drivers as your computer-controlled rival. Pick your driver first, then choose your opponent. Item boxes are active.
 - **Pure Race** puts eight karts on the grid without item boxes. Drift boosts, boost pads and rings still work.
 
 Duel and Pure Race each keep their own records. Both offer 31 courses, including Starway as a regular race. For the 24-kart rally or Free Drive, choose Single Race.
