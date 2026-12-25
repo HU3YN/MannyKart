@@ -12,6 +12,8 @@ static func grade(env: Environment, sun: DirectionalLight3D, pos: Vector3) -> vo
 	sky.set_shader_parameter("cloud_cover", .44-.33*city)
 	sky.set_shader_parameter("stars",maxf(city,snow*.64))
 	env.fog_light_color = Color("ffe8c6").lerp(Color("afc9fd"),snow).lerp(Color("7748ad"),city)
+	if env.volumetric_fog_enabled:
+		env.volumetric_fog_albedo = env.fog_light_color
 	env.fog_density = .00084+city*.0011+snow*.00038
 	env.tonemap_exposure = .91
 	env.adjustment_contrast = 1.035

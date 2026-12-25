@@ -1007,9 +1007,9 @@ func make_environment(sky_mat: Material) -> Environment:
 	env.tonemap_exposure = 1.05
 	env.tonemap_white = 6.0
 	env.glow_enabled = true
-	env.glow_intensity = 0.55
+	env.glow_intensity = 0.4
 	env.glow_strength = 1.0
-	env.glow_bloom = 0.04
+	env.glow_bloom = 0.0
 	env.glow_hdr_threshold = 1.15
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
 	env.set_glow_level(0, 0.0)
@@ -1063,40 +1063,63 @@ func make_camera_attributes(far_dist: float, transition: float) -> CameraAttribu
 	return ca
 
 
+func ultra_lighting() -> bool:
+	return graphics == 2 and RenderingServer.get_current_rendering_method() == "forward_plus"
+
+
+func screen_effects() -> bool:
+	return ultra_lighting() or (graphics == 1 and not light_gpu() and RenderingServer.get_current_rendering_method() == "forward_plus")
+
+
 func apply_graphics(env: Environment, sun: DirectionalLight3D = null) -> void:
 	# Low = fastest, High = default (smooth on a modern card), Ultra = extras.
 	var g := graphics
-	env.ssao_enabled = g >= 1
-	env.ssao_radius = 1.2
-	env.ssao_intensity = 1.5
+	var forward := RenderingServer.get_current_rendering_method() == "forward_plus"
+	var ultra := ultra_lighting()
+	env.ssao_enabled = screen_effects()
+	env.ssao_radius = .85
+	env.ssao_intensity = 1.25
 	env.ssao_power = 1.35
 	env.ssao_detail = 0.5
 	# a touch of contact darkening in direct sun too (wheels, props on the ground)
 	env.ssao_light_affect = 0.12
-	env.ssil_enabled = g >= 2
+	env.ssil_enabled = ultra
 	env.ssil_radius = 3.0
 	env.ssil_intensity = 0.6
-	env.ssr_enabled = g >= 2
+	env.ssr_enabled = ultra
 	env.ssr_max_steps = 32
 	env.ssr_fade_in = 0.2
 	env.ssr_fade_out = 2.0
 	env.sdfgi_enabled = false
-	env.volumetric_fog_enabled = false
+	env.volumetric_fog_enabled = ultra and sun != null
 	env.glow_enabled = true
 	if sun:
 		sun.shadow_enabled = true
+		# PCF on the laptop path. Only Ultra pays for angular contact shadows.
+		sun.shadow_blur = 1.1 if g > 0 else 1.
+		sun.light_angular_distance = .62 if ultra else 0.
+		sun.directional_shadow_blend_splits = ultra
+		if ultra:
+			# Short near-field scatter. The course grade owns aerial perspective.
+			env.volumetric_fog_density = .00085
+			env.volumetric_fog_length = 85.
+			env.volumetric_fog_albedo = env.fog_light_color
+			env.volumetric_fog_anisotropy = .35
+			env.volumetric_fog_sky_affect = .0
+			env.volumetric_fog_temporal_reprojection_enabled = false
 		sun.directional_shadow_max_distance = 70.0 if g == 0 else (120.0 if g == 1 else 180.0)
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if g < 2 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	var vp := get_viewport()
 	if vp:
 		vp.msaa_3d = Viewport.MSAA_DISABLED if g == 0 else (Viewport.MSAA_2X if g == 1 else Viewport.MSAA_4X)
-		vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if g == 0 else Viewport.SCREEN_SPACE_AA_DISABLED
+		vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if g == 0 and forward else Viewport.SCREEN_SPACE_AA_DISABLED
 		if light_gpu() and g == 1:
 			# Laptops: on the OpenGL renderer 2x MSAA more than doubled the frame (723 ms
 			# against 339 ms a frame on the software test renderer, Sunset Lagoon at
-			# 1280x720). FXAA smooths the same edges for a fraction of the cost.
+			# 1280x720). Use FXAA where the renderer supports it.
 			vp.msaa_3d = Viewport.MSAA_DISABLED
-			vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
+			if forward:
+				vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 		vp.scaling_3d_mode = scaling_mode()
 		vp.scaling_3d_scale = base_3d_scale()
 

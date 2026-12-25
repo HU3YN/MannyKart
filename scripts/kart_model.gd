@@ -109,6 +109,7 @@ static var _mat: ShaderMaterial
 ## Per-material shading for every kart and racer surface (enamel paint,
 ## soft cloth, skin and fur, metal glints, matte tyres); the vertex format is described there.
 const SHADER := preload("res://shaders/kart_model.gdshader")
+const SCATTER := preload("res://shaders/driver_scatter.gdshader")
 
 
 ## Surface kinds: each one has its own light signature and fine detail in
@@ -189,7 +190,10 @@ static func metal(col: Color, rough := 0.15) -> Look:
 static func shared_material() -> ShaderMaterial:
 	if _mat == null:
 		_mat = ShaderMaterial.new()
-		_mat.shader = SHADER
+	var scatter := Game.ultra_lighting()
+	var target := SCATTER if scatter else SHADER
+	if _mat.shader != target:
+		_mat.shader = target
 	return _mat
 
 

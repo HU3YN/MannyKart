@@ -13,7 +13,7 @@ static func install(parent: Node3D, env: Environment) -> void:
 	env.glow_intensity = .31
 	env.glow_bloom = .0
 	env.glow_hdr_threshold = .94
-	env.ssr_enabled = Game.graphics >= 1
+	env.ssr_enabled = Game.screen_effects()
 	env.ssr_max_steps = 64 if Game.graphics == 2 else 42
 	env.ssr_fade_in = .12
 	env.ssr_fade_out = 1.65

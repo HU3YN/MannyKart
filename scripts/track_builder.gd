@@ -130,6 +130,8 @@ func _shader_mat(path: String) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = load(path)
 	m.set_shader_parameter("noise_tex", noise_tex)
+	if path.ends_with("/road.gdshader") or path.ends_with("/pavement.gdshader"):
+		m.set_shader_parameter("pavement", preload("res://assets/tracks/surface/asphalt.png"))
 	return m
 
 
