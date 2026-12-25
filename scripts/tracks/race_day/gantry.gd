@@ -19,7 +19,13 @@ static func install(parent: Node3D, span: float, theme: Dictionary, key: int,
 	enamel.shader = ENAMEL
 	enamel.set_shader_parameter("livery", color)
 	enamel.set_shader_parameter("glow", clampf(theme.glow, 0., 1.))
-	var scene := (load(CANOPY) as PackedScene).instantiate()
+	var canopy := CANOPY
+	if theme.get("sunburst", false):
+		canopy = "res://assets/tracks/race_day/bay.glb"
+		color = Color("cf4936")
+		enamel.set_shader_parameter("livery", color)
+		enamel.set_shader_parameter("sunburst", true)
+	var scene := (load(canopy) as PackedScene).instantiate()
 	parent.add_child(scene)
 	for part in scene.find_children("*", "MeshInstance3D", true, false):
 		part.material_override = enamel
