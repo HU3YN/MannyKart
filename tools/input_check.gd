@@ -106,10 +106,32 @@ func _run() -> void:
 	var s0: int = menu.sel
 	await _hold(KEY_DOWN, 1.0)
 	_p("Held Down 1.0s from %d (repeats)" % s0)
-	# Options: change laps, go back with Esc
-	menu._select(5)
+	# Follow the actions when new mode cards move Options down the list.
+	var actions: Array = menu.MAIN_ITEMS.map(func(card): return card[0])
+	for mode in ["sprint", "turbo"]:
+		if not actions.has(mode):
+			_finish(false)
+			return
+		menu._select(actions.find(mode))
+		await _tap(KEY_ENTER)
+		_p("Enter on " + mode)
+		if menu.screen != "class" or g.mode != mode:
+			_finish(false)
+			return
+		await _tap(KEY_ESCAPE)
+		if menu.screen != "main" or menu.sel != actions.find(mode):
+			_finish(false)
+			return
+	var options := actions.find("options")
+	if options < 0:
+		_finish(false)
+		return
+	menu._select(options)
 	await _tap(KEY_ENTER)
 	_p("Enter on Options")
+	if menu.screen != "options":
+		_finish(false)
+		return
 	var laps0: int = g.laps
 	await _tap(KEY_RIGHT)
 	print("[menu] Right on Laps: %d -> %d" % [laps0, g.laps])
@@ -122,20 +144,20 @@ func _run() -> void:
 	await _tap(KEY_SPACE)
 	_p("Space on title")
 	# Single Race
-	menu._select(1)
+	menu._select(actions.find("single"))
 	await _tap(KEY_ENTER)
 	_p("Enter on Single Race (mode=%s)" % g.mode)
 	await _tap(KEY_RIGHT)
 	_p("Right on class")
 	await _tap(KEY_ESCAPE)
 	_p("Esc from class")
-	await _mouse(menu.items[5])
+	await _mouse(menu.items[options])
 	_p("Mouse over Options card")
-	await _mouse(menu.items[1], MOUSE_BUTTON_LEFT)
+	await _mouse(menu.items[actions.find("single")], MOUSE_BUTTON_LEFT)
 	_p("Mouse click on Single Race")
 	await _mouse(menu.items[0], MOUSE_BUTTON_RIGHT)
 	_p("Right-click on class")
-	menu._select(1)   # the mouse may now hover another card
+	menu._select(actions.find("single"))   # the mouse may now hover another card
 	await _tap(KEY_ENTER)
 	_p("Enter on Single Race again")
 	await _tap(KEY_LEFT)
