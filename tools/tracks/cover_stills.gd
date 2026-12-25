@@ -65,6 +65,8 @@ func _shot(id: int, course: Dictionary) -> Array:
 		28: return [1000, 26, 40, 5, 66]
 		30: return [56, 5, 40, 3, 61]
 		31: return [1070, 6, 48, 3, 60]
+		32: return [77, 5.8, 48, 8, 55]
+		33: return [64, 4.5, 45, 7, 61]
 	var angle: int = ANGLE.get(id, 0)
 	if angle == 0:
 		return [57, 5.6, 44, 1, 59]

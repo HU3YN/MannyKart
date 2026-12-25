@@ -105,6 +105,8 @@ func _set_card(c: Dictionary) -> void:
 		var tips := TIPS.duplicate()
 		if Game.mode in ["pure","time_trial"]:
 			tips[2] = "Cut close to the inside curb and straighten up early for the exit."
+		elif Game.mode == "turbo":
+			tips[2] = "Save the second Twin Turbo charge for the next corner exit."
 		elif Game.mode == "duel":
 			tips[2] = "Look back before dropping goo. A tight corner gives your rival less room to dodge."
 		_tip = tips[(int(card.track) + Time.get_ticks_msec() / 1000) % tips.size()]

@@ -58,7 +58,7 @@ const TRACK_NAMES := ["Sunset Lagoon", "Redrock Canyon", "Frostpeak Pass", "Midn
 	# track 28: Starway Rally, one lap through Honeybell, Frostlight and Riviera
 	"Starway Rally",
 	# track 29: the same world with no race, its inner roads open, twelve stars to find
-	"Starway Free Drive", "Koi Gardens", "Orbit Arcade"]
+	"Starway Free Drive", "Koi Gardens", "Orbit Arcade"] + preload("res://scripts/tracks/tour/courses.gd").NAMES
 ## The classic tracks keep ids 0-3; Horizons proposal slot N is track 4 + N.
 const CLASSIC_TRACKS := 4
 const STARWAY_TRACK := 28
@@ -77,6 +77,7 @@ const CUPS := [
 	{"name": "Wayfarer Cup", "tracks": [20, 21, 22, 23]},
 	{"name": "Marquee Cup", "tracks": [24, 25, 26, 27]},
 	{"name": "Starway Cup", "tracks": [28, 29, 30, 31]},
+	{"name": "Grand Tour Cup", "tracks": [32, 33]},
 ]
 
 const Fleet := preload("res://scripts/garage/fleet.gd")
@@ -96,7 +97,7 @@ const PAINT_NAMES := ["Cherry", "Tangerine", "Sunny", "Lime", "Teal", "Sky Blue"
 	"Merlot", "Coral", "Apricot", "Ivory", "Emerald", "Pine", "Mint", "Lagoon", "Glacier", "Indigo", "Lilac", "Dragonfruit", "Titanium", "Onyx"]
 const CUP_POINTS := [15, 12, 10, 8, 6, 4, 2, 1]
 const MODE_NAMES := {"gp": "Grand Prix", "single": "Single Race", "time_trial": "Time Trial",
-	"duel": "Duel", "pure": "Pure Race"}
+	"duel": "Duel", "pure": "Pure Race", "sprint": "Last Dash", "turbo": "Turbo Rush"}
 
 var track_index := 0
 var player_character := BASE_RACERS.size() + GUESTS.size()  # Manny, first All Star
@@ -385,11 +386,11 @@ func save_settings() -> void:
 ## Records use track, class and laps. Single Race and Grand Prix share the legacy key.
 func best_time_key(track := -1) -> String:
 	var ti := track_index if track < 0 else track
-	var record_laps := 1 if ti == FREE_DRIVE_TRACK or (ti == STARWAY_TRACK and mode == "single") else laps
+	var record_laps := 1 if mode == "sprint" or ti == FREE_DRIVE_TRACK or (ti == STARWAY_TRACK and mode == "single") else laps
 	var k := "%d_%s_%d" % [ti, SPEED_CLASSES[speed_class]["name"], record_laps]
 	match mode:
 		"time_trial": return "tt_" + k
-		"duel", "pure": return mode + "_" + k
+		"duel", "pure", "sprint", "turbo": return mode + "_" + k
 	return k
 
 
@@ -682,6 +683,8 @@ func race_card() -> Dictionary:
 		m = "%s  ·  RACE %d OF %d" % [cup_name().to_upper(), cup_race + 1, cup_size()]
 	elif mode == "duel":
 		m = "DUEL   /   VS %s   /   %d LAP%s" % [str(CHARACTERS[valid_opponent()].name).to_upper(), laps, "" if laps == 1 else "S"]
+	elif mode == "sprint":
+		m = "LAST DASH   /   START IN EIGHTH   /   1 LAP"
 	elif is_free_drive():
 		m = "FREE DRIVE  ·  FIND THE 12 STARS"
 	elif is_rally():
@@ -700,7 +703,7 @@ func preview_card(on: bool) -> void:
 
 func start_race() -> void:
 	# Direct launches and saved Free Drive selections must obey the same rules as the picker.
-	if mode in ["duel", "pure"] and track_index == FREE_DRIVE_TRACK:
+	if mode in ["duel", "pure", "sprint", "turbo"] and track_index == FREE_DRIVE_TRACK:
 		track_index = STARWAY_TRACK
 	if mode == "duel":
 		duel_opponent = valid_opponent()
@@ -923,7 +926,7 @@ func cup_size() -> int:
 ## Free Drive is available in Single Race and Time Trial only.
 func cup_tracks(cup: int) -> Array:
 	var t: Array = (CUPS[cup]["tracks"] as Array).duplicate()
-	if mode in ["gp", "duel", "pure"]:
+	if mode in ["gp", "duel", "pure", "sprint", "turbo"]:
 		t.erase(FREE_DRIVE_TRACK)
 	return t
 
@@ -957,6 +960,8 @@ static func track_def(ti: int) -> Dictionary:
 		var sw: Dictionary = load("res://scripts/tracks/starway/route.gd").course(ti == FREE_DRIVE_TRACK)
 		sw["starway"] = true
 		return sw
+	if ti in [32, 33]:
+		return preload("res://scripts/tracks/tour/courses.gd").course(ti - 32)
 	if ti in [30, 31]:
 		return preload("res://scripts/tracks/finale/courses.gd").course(ti - 30)
 	var d: Dictionary = TracksExtra.horizons_proposal(ti - CLASSIC_TRACKS)

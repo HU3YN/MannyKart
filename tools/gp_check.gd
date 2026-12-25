@@ -1,7 +1,7 @@
 extends SceneTree
 ## Enter a Grand Prix through the menus, race every round with an AI driver,
 ## then verify standings, awards and the return to the main menu.
-## godot --headless --path . --fixed-fps 60 -s tools/gp_check.gd -- [--starway]
+## godot --headless --path . --fixed-fps 60 -s tools/gp_check.gd -- [--starway | --tour]
 
 var g
 var _saved := ""
@@ -63,6 +63,8 @@ func _run() -> void:
 	g.menu_screen = "main"
 	g.mode = "gp"
 	g.track_index = g.STARWAY_TRACK if "--starway" in OS.get_cmdline_user_args() else 0
+	if "--tour" in OS.get_cmdline_user_args():
+		g.track_index = 32
 	var courses: Array = g.cup_tracks(g.cup_of(g.track_index))
 	change_scene_to_file("res://scenes/title.tscn")
 	var menu = await _wait_scene("screen")

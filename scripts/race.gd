@@ -13,6 +13,14 @@ var def: Dictionary
 var karts: Array[Kart] = []
 var player: Kart
 var item_boxes: Array[ItemBox] = []
+var _item_rows: Array[PickupRow] = []
+var _nearby: Array[Kart] = []
+
+class PickupRow:
+	var center: Vector3
+	var reach_squared := 0.
+	var boxes: Array[ItemBox] = []
+
 var projectiles: Array[Projectile] = []
 var goos: Array = []
 var hud: HUD
@@ -135,7 +143,7 @@ func _build() -> void:
 	def = Game.track_def(Game.track_index)
 	free_drive = def.get("explore", false)
 	rally = Game.is_rally() and not free_drive
-	if rally or free_drive:
+	if rally or free_drive or Game.mode == "sprint":
 		Game.lock_laps(1)
 	track = TrackData.new()
 	track.build(def["control"])
@@ -158,6 +166,7 @@ func _build() -> void:
 		box.basis = Basis.looking_at(track.fwd[row], track.up[row])
 		add_child(box)
 		item_boxes.append(box)
+	_index_item_rows()
 	if rally:
 		_spawn_rally()
 	else:
@@ -328,7 +337,7 @@ func _spawn_karts() -> void:
 	var order: Array[int] = Game.race_rivals()
 	order.shuffle()
 	# player starts at the back of the grid's front half (alone on the grid in Time Trial)
-	order.insert(mini(5, order.size()), Game.player_character)
+	order.insert(order.size() if Game.mode == "sprint" else mini(5, order.size()), Game.player_character)
 	for slot in order.size():
 		var ci := order[slot]
 		var k := Kart.new()
@@ -394,11 +403,15 @@ func _unhandled_key_input(e: InputEvent) -> void:
 
 
 func _frame_guard(delta: float) -> void:
-	_avg_ms = lerpf(_avg_ms, delta * 1000.0, 0.05)
+	# Smooth over elapsed time, not a fixed number of frames. A single stall
+	# during a window change should not reduce the next straight's resolution.
+	var sample_dt := minf(delta, .05)
+	var blend := 1. - exp(-sample_dt / .32)
+	_avg_ms = lerpf(_avg_ms, sample_dt * 1000., blend)
 	var vp := get_viewport()
 	var gpu := RenderingServer.viewport_get_measured_render_time_gpu(vp.get_viewport_rid())
 	if gpu > 0.0:
-		_gpu_ms = gpu if _gpu_ms <= 0.0 else lerpf(_gpu_ms, gpu, 0.05)
+		_gpu_ms = gpu if _gpu_ms <= 0.0 else lerpf(_gpu_ms, minf(gpu, 50.), blend)
 	var sc := vp.scaling_3d_scale
 	if _fps_label and _fps_label.visible:
 		_fps_label.text = "%d fps  %.1f ms  GPU %.1f ms  3D res %d%%" % [Engine.get_frames_per_second(), _avg_ms, _gpu_ms, int(round(sc * 100.0))]
@@ -413,22 +426,24 @@ func _frame_guard(delta: float) -> void:
 	# GPU timing, a slow patch on the CPU side (or a one-off hitch) leaves the picture
 	# alone; without it (some drivers), fall back to frame time alone.
 	var timed := _gpu_ms > 0.0
-	var slow := _avg_ms > 20.0 and (not timed or _gpu_ms > 14.0)
+	var slow := (_avg_ms > 18. and _gpu_ms > 15.5) if timed else _avg_ms > 20.
 	# step back up when the next step's GPU cost (scales with pixel count) fits easily;
 	# frame time can't be the test because v-sync holds it at the refresh rate
 	var up := sc + 0.1
 	var fast := (_gpu_ms * (up * up) / maxf(sc * sc, 0.01) < 11.0) if timed else _avg_ms < 12.0
 	if slow:
-		_slow_t += delta
+		_slow_t += sample_dt
 		_fast_t = 0.0
 	elif fast and _avg_ms < 19.0:
-		_fast_t += delta
+		_fast_t += sample_dt
 		_slow_t = 0.0
 	else:
 		_slow_t = 0.0
 		_fast_t = 0.0
-	# below ~50 fps for 1.5 s: drop 3D resolution a step (down to 60%)
-	if _slow_t > 1.5 and sc > 0.61:
+	# Recover sooner under sustained GPU pressure. Keep the conservative
+	# time-only fallback for devices without trustworthy GPU timestamps.
+	var delay := (.45 if _gpu_ms > 24. else .95) if timed else 1.5
+	if _slow_t > delay and sc > 0.61:
 		if Time.get_ticks_msec() / 1000.0 - _guard_raised_t < 10.0:
 			_guard_lock = true
 		vp.scaling_3d_mode = Game.scaling_mode()
@@ -759,14 +774,41 @@ func _check_pads(dt: float) -> void:
 					Game.play_sfx("boost", -2.0)
 
 
-func _check_boxes(dt: float) -> void:
+# Static lane groups retain the original box order. Use a conservative sphere
+# around each group so jumps, shortcuts and underwater pickups still work.
+func _index_item_rows() -> void:
+	_item_rows.clear()
+	var row: PickupRow
 	for box in item_boxes:
-		if not box.active:
-			box.recharge(dt)
-			if not box.active:
-				continue
+		if not row or row.center.distance_squared_to(box.position) > 24. * 24.:
+			row = PickupRow.new()
+			row.center = box.position
+			_item_rows.append(row)
+		row.boxes.append(box)
+	for group in _item_rows:
+		var middle := Vector3.ZERO
+		for box in group.boxes:
+			middle += box.position
+		group.center = middle / group.boxes.size()
+		for box in group.boxes:
+			var extent := group.center.distance_to(box.position) + sqrt(5.5) + .01
+			group.reach_squared = maxf(group.reach_squared, extent * extent)
+
+
+func _check_boxes(dt: float) -> void:
+	for row in _item_rows:
+		_nearby.clear()
 		for k in karts:
-			if k.position.distance_squared_to(box.position) < 5.5:
+			if k.position.distance_squared_to(row.center) < row.reach_squared:
+				_nearby.append(k)
+		for box in row.boxes:
+			if not box.active:
+				box.recharge(dt)
+				if not box.active:
+					continue
+			for k in _nearby:
+				if k.position.distance_squared_to(box.position) >= 5.5:
+					continue
 				if k.finished or _out_place.has(k) or not k.give_item_from_box():
 					continue
 				box.take()
@@ -777,6 +819,8 @@ func _check_boxes(dt: float) -> void:
 
 
 func _update_projectiles(dt: float) -> void:
+	if projectiles.is_empty():
+		return
 	for p in projectiles:
 		if p.dead:
 			continue
@@ -795,14 +839,17 @@ func _update_projectiles(dt: float) -> void:
 				if p.kind == "rocket" and k.position.distance_to(player.position) < 40.0:
 					Game.play_sfx("pop", -2.0)
 				break
-	var keep: Array[Projectile] = []
+	# Stable compaction avoids a new array every substep.
+	var live := 0
 	for p in projectiles:
 		if p.dead:
 			goos.erase(p)
 			p.queue_free()
 		else:
-			keep.append(p)
-	projectiles = keep
+			projectiles[live] = p
+			live += 1
+	if live < projectiles.size():
+		projectiles.resize(live)
 
 
 func _update_places() -> void:
@@ -834,6 +881,12 @@ const BACK := [["mega", 25], ["rocket", 22], ["jelly", 12], ["shield", 6], ["pul
 
 
 func roll_item(k: Kart) -> String:
+	if Game.mode == "turbo":
+		# Tailenders always get an extended or split boost. Leaders can still bank a twin.
+		var roll := randi_range(0, 99)
+		if k.place >= 6:
+			return "mega" if roll < 55 else "twin"
+		return "twin" if roll < (25 if k.place <= 2 else 60) else "jelly"
 	var frac := float(k.place - 1) / float(maxi(karts.size() - 1, 1))
 	var table := FRONT if frac < .15 else (MID if frac < .6 else BACK)
 	var r := randi() % 100
