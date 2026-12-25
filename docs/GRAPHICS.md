@@ -6,7 +6,7 @@ Choose **High** for a laptop. It detects integrated GPUs and the Compatibility r
 | --- | --- |
 | Pavement | Procedural FastNoiseLite variation and a seamless linear map for the small stones. Red and green encode the normal in the road plane, blue carries roughness and alpha carries occlusion. The same map serves the circuit, Horizons and Starway roads. |
 | Contact and rim light | Material occlusion on road and racers, baked model shading in the showroom and a Fresnel fabric rim. High on discrete Forward+ hardware and Ultra add screen-space ambient occlusion during races. |
-| Drivers | Ultra adds a skin diffusion pass on close-up faces, fading out between 5 and 16 metres. The default shader keeps soft wrap lighting without the diffusion pass. |
+| Drivers | Ultra adds a single-pass approximation of subsurface scattering on close-up faces. It integrates a five-tap Gaussian over local curvature, fading out between 5 and 16 metres. The default shader keeps soft wrap lighting. |
 | Shadows and fog | Filtered directional shadows on all presets. Ultra adds angular contact shadows and near-field volumetric fog. Each course keeps control of its own distant haze and colour. |
 | Water | Depth-dependent moving caustics in shallow water and on submerged dive lanes. Ultra reflects track scenery with a separate mirrored camera over horizontal water and ice. Curved dive ribbons keep their own wave shader. The reflection switches off underwater, below 85% dynamic resolution and after results. |
 | Colour | ACES filmic tone mapping and thresholded glow keep highlights separate from the underlying colour grade. |

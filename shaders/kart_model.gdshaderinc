@@ -127,8 +127,32 @@ vec3 bump(vec3 n, vec3 p, float h) {
 	return abs(det) > 1e-14 ? normalize(nn) : n;
 }
 
+#ifdef DRIVER_SCATTER
+// Single-pass approximation to subsurface diffusion on a curved surface.
+// Integrate irradiance over a Gaussian arc in the plane of the light. Longer
+// red scattering distance warms the light boundary. Five weights sum to one.
+varying float skin_curve;
+vec3 skin_diffusion(float cosine, float curvature) {
+	vec3 sigma = vec3(.037, .021, .014) * curvature;
+	vec3 c = cos(sigma);
+	vec3 s = sin(sigma);
+	float tangent = sqrt(max(0., 1. - cosine*cosine));
+	vec3 one = max(c*cosine+s*tangent, vec3(0.)) + max(c*cosine-s*tangent, vec3(0.));
+	vec3 c2 = 2.*c*c-1.;
+	vec3 s2 = 2.*s*c;
+	vec3 two = max(c2*cosine+s2*tangent, vec3(0.)) + max(c2*cosine-s2*tangent, vec3(0.));
+	return vec3(.4026 * max(cosine,0.)) + .2442 * one + .0545 * two;
+}
+#endif
+
 void fragment() {
 	int k = int(v_kind + 0.5);
+	#ifdef DRIVER_SCATTER
+	// Estimate inverse radius from the smooth mesh before fine surface bump.
+	float span = length(dFdx(VERTEX)) + length(dFdy(VERTEX));
+	float bend = length(dFdx(NORMAL)) + length(dFdy(NORMAL));
+	skin_curve = min(14., bend / max(span,.00001)) * (1. - smoothstep(5.,16.,length(VERTEX)));
+	#endif
 	vec3 c = COLOR.rgb;
 	int si = int(v_slot + 0.5);
 	float sat = mix(saturation, soft_saturation, v_soft);
@@ -311,10 +335,6 @@ void fragment() {
 	SPECULAR = spec_env;
 	AO = mix(fill_floor, 1.0, smoothstep(-0.65, 0.55, ny)) * fill_all * cav;
 	AO_LIGHT_AFFECT = 0.0;
-#ifdef DRIVER_SCATTER
-	// Keep the helmet, eyes, paint and distant drivers out of the diffusion profile.
-	SSS_STRENGTH = k == K_SKIN ? .17 * (1. - smoothstep(5., 16., length(VERTEX))) : 0.;
-#endif
 	// velvet: grazing angles glow faintly with their own colour, like light caught in fuzz
 	float nv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	float fr = pow(1.0 - nv, 3.0);
@@ -377,6 +397,14 @@ void light() {
 	vec3 hue = mix(ALBEDO / mx, vec3(1.0, 0.55, 0.45), k == K_SKIN ? 0.32 : 0.2);
 	float band = d_wrap * (1.0 - d_wrap) * 4.0 * (1.0 - d_lam * 0.6);
 	DIFFUSE_LIGHT += lc * (diff + band * att_soft * mix(0.1, 0.42, soft) * hue);
+
+	#ifdef DRIVER_SCATTER
+	if (k == K_SKIN && skin_curve > .001 && LIGHT_IS_DIRECTIONAL) {
+		// Replace a portion of the direct diffuse response. Keep the existing
+		// shadow attenuation and the specular lobe separate from diffusion.
+		DIFFUSE_LIGHT += lc * ATTENUATION * .52 * (skin_diffusion(ndl, skin_curve) - d_lam);
+	}
+	#endif
 
 	// A soft bounce for moonlit courses. Use the directional key to scale
 	// it out at daylight levels. No extra light or shadow pass per kart.
