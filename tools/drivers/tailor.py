@@ -866,11 +866,33 @@ def tour_driver(key, suit, coat):
             b(d*.209,-.463,1.83,.167,.103,.23,navy,label="Hood")
         if key == "zuzu":
             b(d*.19,.113,1.839,.064,.027,.032,cream,label="Brow").rotation_euler.z = -.42*d
-        if key not in ("lumi", "bram"):
+        if key == "remy":
+            # Separate cheeks leave a soft crease under the nose.
+            b(d*.081,.193,1.588,.14,.082,.082,cream,label="Muzzle")
+            for j in range(3):
+                b(d*(.11+j*.025),.268-j*.007,1.585-.017*(j%2),.008,.006,.009,brown,label="Freckle")
+            # Narrow leather headband buckles and curved reflections in the lenses.
+            b(d*.31,-.016,1.996,.025,.045,.063,gold,"metal","Buckle")
+            sweep("Sky reflection",[(d*.147+q,.12,2.01-(.077-5.5*q*q)) for q in (-.066,-.032,0,.038,.071)],
+                  .008,cream,[.2,.6,.84,.7,.15])
+        elif key not in ("lumi", "bram"):
             b(d*.073,.19,1.576,.128,.081,.086,cream,label="Muzzle")
     if key == "remy":
-        ring((0,-.238,1.976),.357,.045,(0,0,0),navy,"rubber")
-        rod((-.068,.029,2.019),(.068,.029,2.019),.024,gold,"metal")
+        ring((0,-.322,1.976),.357,.045,(0,0,0),navy,"rubber")
+        rod((-.036,.116,2.018),(.036,.116,2.018),.018,gold,"metal")
+        # Three windswept locks behind the brass rims.
+        for j in range(3):
+            x = -.14 + j*.11
+            strand("Forelock", [(x,-.16,2.002),(x+.045,-.143,2.096),
+                                 (x+.11,-.17,2.164+.038*(j==1)),(x+.204,-.216,2.128+.054*(j==1))],
+                   .064, brown if j!=1 else coat, .95)
+        b(0,.168,1.506,.186,.07,.11,cream,label="Muzzle")
+        contour("Smile", (0,.22,1.505), (.135,.034,.09),
+                [(-.92,.24,.42,0),(-.78,.50,.74,0),(-.42,.74,.92,0),
+                 (.07,.94,1,0),(.6,1,.81,0),(.38,.66,.55,0),(.38,.24,.36,0)], .92, ink_color)
+        b(0,.249,1.46,.063,.009,.022,"f47063","mouth","Smile tongue")
+        b(0,.263,1.632,.076,.045,.047,ink_color,"rubber","Nose")
+        b(.017,.302,1.65,.022,.005,.006,cream,label="Nose highlight")
     if key == "lumi":
         b(0,.207,1.613,.069,.083,.055,sun,"paint","Beak")
         b(0,.223,1.58,.043,.044,.041,sun,label="Beak")
@@ -883,7 +905,7 @@ def tour_driver(key, suit, coat):
             for j in range(3):
                 x=d*(.103+j*.024)
                 b(x,face_point(muzzle,x,1.58),1.58,.009,.007,.008,"673629",label="Freckle")
-    else:
+    elif key != "remy":
         b(0,.26,1.625,.071,.042,.046,ink_color,"rubber","Nose")
         sweep("Smile",[(-.095,.266,1.562),(-.043,.267,1.541),(0,.257,1.558),
                        (.043,.267,1.541),(.095,.266,1.562)],.009,ink_color,[.4,1,1,1,.4])
@@ -1209,6 +1231,11 @@ for name, p in zip(names, colors):
     )
 
     new_driver(key, p)
+    if key == "remy":
+        sweep("Zipper",[(0,.027,.85),(0,.034,.976),(0,.022,1.16)],.012,gold,[.7,1,1])
+        for d in (-1,1):
+            sweep("Jacket piping",[(d*.21,.006,1.13),(d*.167,.008,1.047),(d*.142,.014,.871)],
+                  .016,cream,[.8,1,1])
     finish_details(key)
     for side in (-1, 1):
         b(side * 0.17, 0.14, 0.62, 0.145, 0.35, 0.14, torso_color, label="Trouser leg")
