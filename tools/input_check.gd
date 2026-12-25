@@ -106,27 +106,47 @@ func _run() -> void:
 	var s0: int = menu.sel
 	await _hold(KEY_DOWN, 1.0)
 	_p("Held Down 1.0s from %d (repeats)" % s0)
-	# Follow the actions when new mode cards move Options down the list.
-	var actions: Array = menu.MAIN_ITEMS.map(func(card): return card[0])
-	for mode in ["sprint", "turbo"]:
-		if not actions.has(mode):
+	# Check each visible group and return focus, including both navigation routes.
+	var classic := ["gp", "single", "time_trial", "options", "quit"]
+	var arcade := ["duel", "pure", "sprint", "turbo", "options", "quit"]
+	var action := func(card): return card[0]
+	menu._select(0)
+	for group in [classic, arcade]:
+		if group == arcade:
+			await _hold(KEY_RIGHT, 0.6)
+		if menu.main_entries.map(action) != group or menu.items.size() != group.size():
 			_finish(false)
 			return
-		menu._select(actions.find(mode))
-		await _tap(KEY_ENTER)
-		_p("Enter on " + mode)
-		if menu.screen != "class" or g.mode != mode:
-			_finish(false)
-			return
-		await _tap(KEY_ESCAPE)
-		if menu.screen != "main" or menu.sel != actions.find(mode):
-			_finish(false)
-			return
-	var options := actions.find("options")
-	if options < 0:
+		for i in group.size() - 2:
+			menu._select(i)
+			await _tap(KEY_ENTER)
+			_p("Enter on " + group[i])
+			if menu.screen != "class" or g.mode != group[i]:
+				_finish(false)
+				return
+			await _tap(KEY_ESCAPE)
+			if menu.screen != "main" or menu.sel != i or menu.main_entries.map(action) != group:
+				_finish(false)
+				return
+	await _tap(KEY_LEFT)
+	if menu.main_entries.map(action) != classic:
 		_finish(false)
 		return
-	menu._select(options)
+	await _mouse(menu.cur.get_node("Arcade"), MOUSE_BUTTON_LEFT)
+	if menu.main_entries.map(action) != arcade:
+		_finish(false)
+		return
+	await _mouse(menu.cur.get_node("Classic"), MOUSE_BUTTON_LEFT)
+	var options := classic.find("options")
+	await _tap(KEY_UP)
+	await _tap(KEY_RIGHT)
+	if menu.main_entries.map(action) != classic or menu.sel != classic.find("quit"):
+		_finish(false)
+		return
+	await _tap(KEY_LEFT)
+	if menu.sel != options:
+		_finish(false)
+		return
 	await _tap(KEY_ENTER)
 	_p("Enter on Options")
 	if menu.screen != "options":
@@ -144,7 +164,7 @@ func _run() -> void:
 	await _tap(KEY_SPACE)
 	_p("Space on title")
 	# Single Race
-	menu._select(actions.find("single"))
+	menu._select(classic.find("single"))
 	await _tap(KEY_ENTER)
 	_p("Enter on Single Race (mode=%s)" % g.mode)
 	await _tap(KEY_RIGHT)
@@ -153,11 +173,11 @@ func _run() -> void:
 	_p("Esc from class")
 	await _mouse(menu.items[options])
 	_p("Mouse over Options card")
-	await _mouse(menu.items[actions.find("single")], MOUSE_BUTTON_LEFT)
+	await _mouse(menu.items[classic.find("single")], MOUSE_BUTTON_LEFT)
 	_p("Mouse click on Single Race")
 	await _mouse(menu.items[0], MOUSE_BUTTON_RIGHT)
 	_p("Right-click on class")
-	menu._select(actions.find("single"))   # the mouse may now hover another card
+	menu._select(classic.find("single"))   # the mouse may now hover another card
 	await _tap(KEY_ENTER)
 	_p("Enter on Single Race again")
 	await _tap(KEY_LEFT)
@@ -227,7 +247,7 @@ func _run() -> void:
 
 func _finish(ok: bool) -> void:
 	if not ok:
-		push_error("Single race menu flow failed")
+		push_error("Menu flow failed on %s at row %d" % [menu.screen, menu.sel])
 	print("[menu] done")
 	quit(0 if ok else 1)
 

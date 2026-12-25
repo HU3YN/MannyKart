@@ -9,15 +9,22 @@ extends Node3D
 const W := 1920.0
 const H := 1080.0
 const DIRS := ["ui_up", "ui_down", "ui_left", "ui_right"]
+const MAIN_GROUPS := ["Classic", "Arcade"]
 ## [destination, title, description, badge, colour]
-const MAIN_ITEMS := [
-	["gp", "Grand Prix", "Win the cup on points.", "gp", Color("ffca46")],
-	["single", "Single Race", "Race, rally or explore Starway.", "race", Color("51d6ff")],
-	["time_trial", "Time Trial", "Chase your fastest lap.", "clock", Color("63e5bb")],
-	["duel", "Duel", "Pick one rival. Settle it on the track.", "duel", Color("ff7266")],
-	["pure", "Pure Race", "Eight karts. No items.", "speed", Color("c2a1ff")],
-	["sprint", "Last Dash", "Start eighth. One lap to take the lead.", "dash", Color("ffa36b")],
-	["turbo", "Turbo Rush", "Every box holds a boost.", "turbo", Color("70eee6")],
+const MAIN_MODES := [
+	[
+		["gp", "Grand Prix", "Win the cup on points.", "gp", Color("ffca46")],
+		["single", "Single Race", "Race, rally or explore Starway.", "race", Color("51d6ff")],
+		["time_trial", "Time Trial", "Chase your fastest lap.", "clock", Color("63e5bb")],
+	],
+	[
+		["duel", "Duel", "Pick one rival. Settle it on the track.", "duel", Color("ff7266")],
+		["pure", "Pure Race", "Eight karts. No items.", "speed", Color("c2a1ff")],
+		["sprint", "Last Dash", "Start eighth. One lap to take the lead.", "dash", Color("ffa36b")],
+		["turbo", "Turbo Rush", "Every box holds a boost.", "turbo", Color("70eee6")],
+	],
+]
+const MAIN_UTILITIES := [
 	["options", "Options", "", "gear", Color("bbcae1")],
 	["quit", "Quit", "", "exit", Color("bbcae1")],
 ]
@@ -36,6 +43,7 @@ const TITLE_WM_MAX_W := 776.0
 const TITLE_WM_LEFT := LEFT + 54.0
 const TITLE_WM_BOTTOM := 874.0
 
+static var _main_page := 0
 static var _main_sel := 0
 static var _booted := false
 
@@ -48,6 +56,7 @@ var help: MenuUI.HelpBar
 var confetti: MenuUI.Confetti
 var screen := ""
 var items: Array = []
+var main_entries: Array = []
 var cols := 1
 var sel := 0
 var on_accept: Callable
@@ -418,6 +427,12 @@ func _move(d: String) -> void:
 			on_side.call(-1 if d == "ui_left" else 1)
 		return
 	var n := items.size()
+	# Options and Quit share one row. Enter that row on Options, never Quit.
+	if screen == "main":
+		var modes: int = MAIN_MODES[_main_page].size()
+		_select(wrapi(mini(sel, modes) + (1 if d == "ui_down" else -1), 0, modes + 1))
+		Game.play_sfx("menu_move", -8.)
+		return
 	var r := sel / cols
 	var c := sel % cols
 	var rows := ceili(float(n) / cols)
@@ -699,40 +714,73 @@ func _screen_main() -> void:
 	_ground("side", MenuUI.GOLD, 0.5)
 	_header(Branding.title_case(), "Let’s race!")
 	_help([["arrows", "Move"], ["Enter", "Select"], ["Esc", "Back"]])
-	for i in MAIN_ITEMS.size():
-		var it: Array = MAIN_ITEMS[i]
-		var small := not Game.MODE_NAMES.has(it[0])
-		var h := 54. if small else 81.
-		var y := 218. + (i * 91. if not small else Game.MODE_NAMES.size() * 91. + (i - Game.MODE_NAMES.size()) * 64.)
-		var acc: Color = it[4]
-		var draw_mode := func(ci: CanvasItem, r: Rect2) -> void:
-			var u := (ci as MenuUI.Card).sel_t
-			var ink := MenuUI.NIGHT if u > .47 else MenuUI.PAPER
-			var center := Vector2(54, r.size.y * .5)
-			var icon_col := acc.lerp(MenuUI.NIGHT, u)
-			MenuUI.icon(ci, it[3], center, 19 if small else 27, icon_col, 2)
-			ci.draw_line(Vector2(103, 14), Vector2(85, r.size.y - 14), Color(icon_col,.36), 2., true)
-			var tx := 122. + 13. * u
-			MenuUI.text(ci, Vector2(tx, 36 if small else 40), it[1], 26 if small else 40, ink,
-				HORIZONTAL_ALIGNMENT_LEFT, -1, "strong" if small else "display")
-			if not small:
-				MenuUI.text(ci, Vector2(tx, 68), it[2], 21, MenuUI.NIGHT if u > .47 else MenuUI.PAPER2,
-					HORIZONTAL_ALIGNMENT_LEFT, -1, "strong")
-				for j in 3:
-					var x := r.size.x - 142 + j*21 + u*18
-					ci.draw_line(Vector2(x, 69), Vector2(x+21, 12), Color(icon_col,.08+.06*j), 12., true)
-			MenuUI.chevron(ci, Vector2(r.size.x-44+u*8,center.y), 10., 1., icon_col, 4.)
-		var c := _add_card(Vector2(LEFT,y),Vector2(690,h),"panel",draw_mode,true,acc)
-		c.plate.param("sparkle",0.).param("pattern",0.).param("glow",.24).param("radius",11.)
-		c.radius = 11.
-		c.pop = 1.026
-	sel = clampi(_main_sel, 0, MAIN_ITEMS.size() - 1)
+	# Keep the stage, heading and utility buttons alive when changing tabs.
+	var pages := []
+	for page in MAIN_GROUPS.size():
+		var tab := MenuUI.Painter.new()
+		tab.name = MAIN_GROUPS[page]
+		tab.position = Vector2(LEFT + page * 345, 224)
+		tab.size = Vector2(345, 72)
+		tab.mouse_filter = Control.MOUSE_FILTER_STOP
+		tab.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		tab.fn = func(ci: CanvasItem, r: Rect2, _t: float) -> void:
+			var active := page == _main_page
+			var ink := MenuUI.GOLD if active else MenuUI.PAPER2
+			MenuUI.text(ci, Vector2(0, 45), MAIN_GROUPS[page].to_upper(), 33, ink, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, "caps")
+			MenuUI.chevron(ci, Vector2(22 if page == 0 else r.size.x - 22, 33), 9., -1. if page == 0 else 1., ink, 4.)
+			ci.draw_rect(Rect2(0, 68, r.size.x, 5), MenuUI.GOLD if active else MenuUI.HAIR)
+		tab.gui_input.connect(func(e: InputEvent) -> void:
+			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and _lock <= 0.0 and not Game.is_transitioning():
+				on_page.call(page - _main_page))
+		cur.add_child(tab)
+		var modes: Array = MAIN_MODES[page]
+		var cards := []
+		var pitch := 528. / modes.size()
+		for i in modes.size():
+			var card := _mode_card(modes[i], Vector2(LEFT, 338 + i * pitch), Vector2(690, pitch - 26))
+			cards.append(card)
+		pages.append({"tab": tab, "cards": cards})
+	var utilities := []
+	for i in MAIN_UTILITIES.size():
+		utilities.append(_mode_card(MAIN_UTILITIES[i], Vector2(LEFT + i * 357, 892), Vector2(333, 76), true))
+
+	var show_page := func() -> void:
+		for i in pages.size():
+			pages[i].tab.queue_redraw()
+			for card in pages[i].cards:
+				card.visible = i == _main_page
+				if not card.visible:
+					card.set_selected(false)
+		items = pages[_main_page].cards + utilities
+		main_entries = MAIN_MODES[_main_page] + MAIN_UTILITIES
+	show_page.call()
+	sel = _main_sel
+	on_page = func(step: int) -> void:
+		if step == 0:
+			return
+		_main_page = wrapi(_main_page + step, 0, MAIN_GROUPS.size())
+		show_page.call()
+		for i in MAIN_MODES[_main_page].size():
+			items[i].intro(.025 * i)
+		_select(0)
+		Game.play_sfx("menu_move", -8.)
+	on_side = func(step: int) -> void:
+		held = ""  # One tab per press, even on a held stick.
+		var mode_count: int = MAIN_MODES[_main_page].size()
+		if sel < mode_count:
+			on_page.call(step)
+			return
+		var target := mode_count if step < 0 else mode_count + 1
+		if sel != target:
+			_select(target)
+			Game.play_sfx("menu_move", -8.)
 	on_move = func(i: int) -> void:
-		backdrop.set_accent(MAIN_ITEMS[i][4])
+		if main_entries[i][0] != "quit":
+			_main_sel = i
+		backdrop.set_accent(main_entries[i][4])
 	on_back = func() -> void: _goto("title", -1)
 	on_accept = func(i: int, _p: Vector2) -> void:
-		_main_sel = i
-		var action: String = MAIN_ITEMS[i][0]
+		var action: String = main_entries[i][0]
 		match action:
 			"options": _goto("options")
 			"quit":
@@ -741,6 +789,30 @@ func _screen_main() -> void:
 			_:
 				Game.mode = action
 				_goto("class")
+
+
+func _mode_card(it: Array, pos: Vector2, sz: Vector2, small := false) -> MenuUI.Card:
+	var acc: Color = it[4]
+	var draw_mode := func(ci: CanvasItem, r: Rect2) -> void:
+		var u := (ci as MenuUI.Card).sel_t
+		var ink := MenuUI.NIGHT if u > .47 else MenuUI.PAPER
+		var mid := r.size.y * .5
+		var icon_col := acc.lerp(MenuUI.NIGHT, u)
+		if small:
+			MenuUI.icon(ci, it[3], Vector2(62, mid), 20, icon_col, 2)
+			MenuUI.text(ci, Vector2(109, mid + 11), it[1], 31, ink, HORIZONTAL_ALIGNMENT_LEFT, -1, "strong")
+			return
+		MenuUI.icon(ci, it[3], Vector2(68, mid), 33, icon_col, 2)
+		var tx := 134. + 10. * u
+		MenuUI.text(ci, Vector2(tx, mid - 1), it[1], 46, ink, HORIZONTAL_ALIGNMENT_LEFT, -1, "display")
+		MenuUI.text(ci, Vector2(tx, mid + 34), it[2], 24, MenuUI.NIGHT if u > .47 else MenuUI.PAPER2, HORIZONTAL_ALIGNMENT_LEFT, -1, "strong")
+		if u > 0.:
+			MenuUI.chevron(ci, Vector2(r.size.x - 54 + u * 10, mid), 13., 1., Color(ink, u), 5.)
+	var c := _add_card(pos, sz, "ghost" if small else "panel", draw_mode, true, acc)
+	c.radius = 16.
+	c.plate.param("sparkle", 0.).param("pattern", 0.).param("glow", .2).param("radius", c.radius)
+	c.pop = 1.025
+	return c
 
 
 # ------------------------------------------------------------------ options
