@@ -34,11 +34,12 @@ func _run() -> void:
 	change_scene_to_file("res://scenes/title.tscn")
 	await scene_changed
 	var menu = current_scene
-	for index in [3, 4]:
-		var duel: bool = index == 3
-		var mode := "duel" if duel else "pure"
+	for mode in ["duel", "pure"]:
+		var duel: bool = mode == "duel"
 		menu._goto("main", 1, true)
-		menu._select(index)
+		if menu._main_page == 0:
+			menu._move("ui_right")
+		menu._select(menu.main_entries.map(func(card): return card[0]).find(mode))
 		menu._accept()
 		_check(game.mode == mode and menu.screen == "class", "Mode selection " + mode)
 		menu._accept()
@@ -48,7 +49,7 @@ func _run() -> void:
 		var own: Dictionary = game.player_cdata()
 		menu._accept()
 		if duel:
-			_check(menu.screen == "rival" and menu.items.size() == 27, "Expected 27 rivals")
+			_check(menu.screen == "rival" and menu.items.size() == game.CHARACTERS.size() - 1, "Expected one entry per rival")
 			for i in menu.items.size():
 				menu._select(i)
 				_check(menu.stage.current.racer_name != own.name, "Duplicate driver in Duel")
