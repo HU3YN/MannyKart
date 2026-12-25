@@ -47,6 +47,8 @@ Select **Open folder** after saving to see the PNG at the game's current render 
 
 Use the numbered tabs to jump to a cup, or move left or right at the edge of the grid. Each card shows a view from the course, its outline and the special sections along the route.
 
+Click **Preview**, press V or click the right stick to inspect a course full screen. The route highlights glides in mint, jumps in orange, dives in blue and cannons in pink. Browse the cup with the arrows or mouse wheel. Press Esc or B to return to the grid, or Enter or A to race. Grand Prix always starts with the first round.
+
 - **Single Race** pits you against seven rivals on a regular circuit. Pick Starway Rally for a one-lap elimination race that narrows the field from 24 to 16 to eight. Choose Starway Free Drive to explore the side roads and find 12 stars.
 - **Grand Prix** awards points across a cup. The first seven cups have four races each. The Starway Cup takes you through Starway in a regular race, past the koi and underwater gates of Koi Gardens, then through the two cannons of Orbit Arcade.
 - **Time Trial** lets you chase your best lap without other karts.

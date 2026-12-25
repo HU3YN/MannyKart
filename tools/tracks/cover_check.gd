@@ -33,9 +33,24 @@ func _run() -> void:
 			game.track_index = ids[0]
 			menu._goto("track", 1, true)
 			_check(menu.items.size() == count, "Missing cards on %s %d" % [mode, page])
+			# The preceding page turn briefly locks input while it slides in.
+			while menu._lock > 0.:
+				await process_frame
+			menu._select(0)
+			menu._toggle_preview()
 			for slot in ids.size():
 				var id: int = ids[slot]
-				menu._select(slot)
+				if slot > 0:
+					menu._move("ui_right")
+				var art_view = menu._poster
+				_check(art_view != null and art_view.course == id, "Preview mismatch on %s %d" % [mode, id])
+				if not art_view:
+					quit(1)
+					return
+				_check(art_view.spans.size() == game.track_def(id).get("crossings", []).size(), "Missing feature on %d" % id)
+				_check(art_view.route.size() > 2 and art_view.route[0] == art_view.route[-1], "Broken route on %d" % id)
+				if mode == "gp":
+					_check(game.track_index == ids[0], "Preview changed starting round")
 				if mode != "gp":
 					_check(game.track_index == id, "Wrong selection on %s %d" % [mode, id])
 				if mode != "single":
@@ -47,6 +62,11 @@ func _run() -> void:
 				if art:
 					covers[art.resource_path] = true
 				_check(ui._stills.size() <= 12, "Cover cache exceeded three pages")
+			menu._move("ui_right")
+			_check(menu.sel == 0, "Preview did not wrap within the cup")
+			menu._move("ui_left")
+			menu._back()
+			_check(not menu._poster and menu.sel == ids.size() - 1, "Lost preview focus")
 			menu._move("ui_right")
 			_check(game.cup_of(game.track_index) == (page + 1) % game.CUPS.size(), "Next page failed")
 			menu._move("ui_left")

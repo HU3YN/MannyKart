@@ -430,6 +430,8 @@ static func draw_cover(ci: CanvasItem, tex: Texture2D, r: Rect2, zoom := 1.0, pa
 	ci.draw_texture_rect_region(tex, r, src, mod)
 
 
+const OUTLINE_STEP := 6.0
+
 ## Track outline in 0..1 (aspect kept, centred), from the real spline.
 static func track_outline(ti: int) -> PackedVector2Array:
 	if _outlines.has(ti):
@@ -440,7 +442,7 @@ static func track_outline(ti: int) -> PackedVector2Array:
 	var raw := PackedVector2Array()
 	var mn := Vector2(INF, INF)
 	var mx := Vector2(-INF, -INF)
-	for i in range(0, td.n, 6):
+	for i in range(0, td.n, roundi(OUTLINE_STEP / TrackData.STEP)):
 		var v := Vector2(td.pts[i].x, td.pts[i].z)
 		raw.append(v)
 		mn = mn.min(v)
@@ -943,6 +945,7 @@ class HelpBar extends Control:
 	signal back_pressed
 	var entries: Array = []
 	var _back_rect := Rect2()
+	var _actions: Array = []
 	var _a := 0.0
 
 	func _init() -> void:
@@ -950,6 +953,8 @@ class HelpBar extends Control:
 
 	func set_entries(e: Array) -> void:
 		entries = e
+		_actions.clear()
+		_back_rect = Rect2()
 		_a = 0.0
 		modulate.a = 0.0
 		queue_redraw()
@@ -962,9 +967,17 @@ class HelpBar extends Control:
 			set_process(false)
 
 	func _gui_input(e: InputEvent) -> void:
-		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT and _back_rect.has_point(e.position):
+		if not e is InputEventMouseButton or not e.pressed or e.button_index != MOUSE_BUTTON_LEFT:
+			return
+		if _back_rect.has_point(e.position):
 			back_pressed.emit()
 			accept_event()
+			return
+		for action in _actions:
+			if action[0].has_point(e.position):
+				accept_event()
+				action[1].call()
+				return
 
 	func _draw() -> void:
 		var ks := 15
@@ -978,6 +991,7 @@ class HelpBar extends Control:
 			total += w
 		var x := size.x - total + 24.0
 		_back_rect = Rect2()
+		_actions.clear()
 		var cy := size.y * 0.5
 		for i in entries.size():
 			var en: Array = entries[i]
@@ -996,8 +1010,11 @@ class HelpBar extends Control:
 			var lx := x + cap_w + 12.0
 			MenuUI.text(self, Vector2(lx, cy + 8.5), en[1], ls, Color(MenuUI.DEEP, 0.8), HORIZONTAL_ALIGNMENT_LEFT, -1, "strong")
 			MenuUI.text(self, Vector2(lx, cy + 6.5), en[1], ls, MenuUI.PAPER, HORIZONTAL_ALIGNMENT_LEFT, -1, "strong")
+			var hit := Rect2(x - 6, 0, widths[i][1] - 12, size.y)
 			if en[1] == "Back":
-				_back_rect = Rect2(x - 6, 0, widths[i][1], size.y)
+				_back_rect = hit
+			elif en.size() > 2:
+				_actions.append([hit, en[2]])
 			x += widths[i][1]
 
 
