@@ -24,6 +24,8 @@
 uniform vec4 slot_cols[8];
 uniform bool showcase = false;
 uniform int paint_finish = 0;
+uniform bool harbor_light = false;
+uniform sampler2D port : source_color, filter_linear_mipmap, repeat_enable;
 // colour richness (applied in linear light, greys and whites unchanged)
 uniform float saturation : hint_range(0.0, 2.0) = 1.07;
 uniform float slot_saturation : hint_range(0.0, 2.0) = 1.13;
@@ -227,8 +229,11 @@ void fragment() {
 		float amp = 0.35 + 0.65 * smoothstep(-0.4, 0.6, clump);
 		float s = (s1 * kf * 0.55 + s2 * kf2 * 0.45) * amp;
 		float lock = sin(th * 33. + 2.8 * wav) * keep(6.2832 * rxz / 33., px) * detail;
-		hgt = s * .00056 + lock * .00045;
-		tone = s * .105 + lock * .061 + clump * .089 * keep(.05, px) * detail;
+		// Broader, combed guard hairs stay readable from a chase camera.
+		float nap = sin(th*55. + 4.*wav + 1.8*sin(2.*th+op.y*19.));
+		nap *= keep(TAU*rxz/55.,px)*amp*detail;
+		hgt = s * .00056 + lock * .00045 + nap*.00054;
+		tone = s * .15 + nap*.16 + lock * .097 + clump * .089 * keep(.05, px) * detail;
 		cav = 1.0 - 0.05 * max(-s, 0.0);
 		vec3 up = vec3(0.0, 1.0, 0.0);
 		vec3 rad = normalize(vec3(op.x, 0.0, op.z) + vec3(1e-4, 0.0, 0.0));
@@ -347,6 +352,38 @@ void fragment() {
 		vec3 tint = mix(vec3(.68,.81,1.), lin, .39);
 		float strength = showcase ? .124 : .109;
 		EMISSION += tint * strength * (ribbon + .75*fr) * (.55+.45*up) * (1.+grain);
+	}
+	// A local clearcoat reflection uses the same bearing as the sky.
+	// Only nearby gloss, brass and clearcoat sample the harbor. Select a
+	// coarser mip as the kart recedes to keep the skyline stable in motion.
+	if (harbor_light && (k == K_METAL || k == K_GLOSS || (k == K_PAINT && paint_finish != 1))) {
+		float near_mask = 1. - smoothstep(8.,22.,length(VERTEX));
+		if (near_mask > .001) {
+			vec3 dir = mat3(INV_VIEW_MATRIX) * reflect(-VIEW,NORMAL);
+			float u = fract(atan(dir.x,dir.z)*(3./TAU)+.235)*.953;
+			float v = clamp(.719 - dir.y*.87, .014, .978);
+			float lod = clamp(log2(1.+px*480.), 1.35, 5.);
+			vec3 sky = textureLod(port,vec2(u,v),lod).rgb;
+			if (u < .047) {
+				vec3 overlap = textureLod(port,vec2(u+.953,v),lod).rgb;
+				sky = mix(overlap,sky,smoothstep(.002,.045,u));
+			}
+			float light = smoothstep(-.10,.06,dir.y);
+			float clouds = smoothstep(.57,.93,dot(sky,vec3(.28,.58,.14)));
+			vec3 reflected = sky * (.56+.63*clouds);
+			reflected = mix(vec3(.105,.084,.074),reflected,light);
+			// The dark underside of the wheel arches and the pavement are
+			// visible between the bright bands on the turned metalwork.
+			if (k == K_METAL) {
+				ALBEDO *= mix(1.,.55+.26*light,near_mask);
+				EMISSION += lin * reflected * .46 * near_mask;
+			} else {
+				float amount = k == K_GLOSS ? .09 : .19;
+				amount *= (1.+fr*1.45) * (.42+.58*up);
+				ALBEDO *= 1. - .12*near_mask;
+				EMISSION += reflected * amount * near_mask;
+			}
+		}
 	}
 	// At close range show the curved glass around the light. A headlamp
 	// shouldn't read as a white disc when the camera catches its reflector.
