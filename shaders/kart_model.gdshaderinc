@@ -385,6 +385,35 @@ void fragment() {
 			}
 		}
 	}
+	if (harbor_light) {
+		// Keep a warm reflected edge on the down-sun side. The bounce
+		// is strongest on fibres and chrome, weakest on matte paint.
+		float edge = 1. - nv;
+		float near_kart = 1. - smoothstep(10.,23.,length(VERTEX));
+		float lift = (1.-smoothstep(.22,.9,ny)) * smoothstep(-1.,-.42,ny);
+		vec3 sand = vec3(1.,.661,.39);
+		if (k == K_FUR || k == K_FABRIC || k == K_SKIN) {
+			float fibers = k == K_FUR ? .78 : .33;
+			float velvet = edge*edge*near_kart*fibers*(.31+.69*up);
+			EMISSION += sand*velvet*(.39+.5*lin) + lin*sand*lift*.094;
+			ALBEDO *= mix(.84,1.,smoothstep(-.62,.47,ny));
+		} else if (k == K_TREAD || k == K_WALL || k == K_RUBBER) {
+			ALBEDO *= vec3(1.21,1.04,.92)*(.74+.42*up);
+			// Dust on the ridges catches light off the pavement. Retain
+			// dark grooves and a soft falloff towards the contact patch.
+			float shoulder = smoothstep(-.95,.35,ny);
+			float high = k == K_TREAD ? smoothstep(.969,.996,v_aux) : .42;
+			float bounce = (.19+.81*shoulder)*(.46+.54*high)*cav;
+			float road = OUTPUT_IS_SRGB ? .143 : .033;
+			EMISSION += near_kart*(vec3(1.,.833,.727)*road*bounce + vec3(.16,.147,.149)*edge*edge*up);
+			ROUGHNESS = .77;
+			SPECULAR = .21;
+		} else if (k == K_METAL || k == K_PAINT) {
+			float polish = k==K_METAL ? .48 : (paint_finish == 1 ? .0 : .153);
+			float heel = smoothstep(.15,.51,edge)*(1.-smoothstep(.58,.95,edge));
+			EMISSION += (sand * (.25*lift + heel*.47 + edge*edge*.64)) * polish * near_kart;
+		}
+	}
 	// At close range show the curved glass around the light. A headlamp
 	// shouldn't read as a white disc when the camera catches its reflector.
 	if (k == K_GLOW) {

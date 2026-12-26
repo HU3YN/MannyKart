@@ -1258,6 +1258,12 @@ func set_harbor_reflection(port: Texture2D) -> void:
 	if _kmat:
 		_kmat.set_shader_parameter("harbor_light",true)
 		_kmat.set_shader_parameter("port",port)
+		# Rig pieces normally share the showroom material. Give them this
+		# kart's light probe without altering the material on other courses.
+		if driver_rig:
+			for piece in driver_rig.find_children("*","MeshInstance3D",true,false):
+				if piece.material_override == shared_material():
+					piece.material_override = _kmat
 	if _wheel_defs.size() < 4 or _contact:
 		return
 	var mat := ShaderMaterial.new()
