@@ -173,7 +173,7 @@ func _roundel(p: Vector3, rot: Vector3, r: float) -> void:
 func _roadster() -> void:
 	_coachwork()
 	_roundel(Vector3(0,.926,-1.096),Vector3(-1.166,PI,0),.199)
-	var strap := K.L(Color("6e3522"), .48, 0., 0., .08, 0., K.K_PLASTIC)
+	var strap := K.L(Color("86432d"), .48, 0., 0., .08, 0., K.K_PLASTIC)
 	var grille := PackedVector3Array()
 	var widths := PackedFloat32Array()
 	for j in 49:
@@ -237,24 +237,33 @@ func _roadster() -> void:
 		_rod(Vector3(.445*d,.249,-.51),Vector3(.521*d,.239,.58),.033,alloy)
 		_rod(Vector3(.453*d,.326,-.51),Vector3(.529*d,.316,.58),.028,alloy)
 		_rod(Vector3(.392*d,.687,-.065),Vector3(.393*d,.683,.565),.033,strap)
-		# Chestnut bonnet straps conform to the changing crown of the hood.
+		# The bonnet belt runs across the crown and wraps down both flanks.
+		# Follow the body normals so the buckle and punched brass studs stay flush.
 		var belt := K.Geo.new()
-		for index in range(3,9):
-			for side in [-1,1]:
-				var pt := _panel(index,d*.49+side*.068)
-				var normal := (_panel(index+1,d*.49)-_panel(index-1,d*.49)).cross(
-						_panel(index,d*.50)-_panel(index,d*.48)).normalized()
-				var ix := belt.add(pt+normal*.009,normal)
-				if index>3 and side>0:
-					belt.quad(ix-3,ix-2,ix,ix-1)
+		var center := PackedVector3Array()
+		var normals := PackedVector3Array()
+		for j in 29:
+			var a := d*j*.0625
+			var along := (_panel(6,a)-_panel(4,a)).normalized()
+			var normal := along.cross(_panel(5,a+.005)-_panel(5,a-.005)).normalized()
+			var p := _panel(5,a)+normal*.019
+			center.append(p)
+			normals.append(normal)
+			var ix := belt.add(p-along*.046,normal)
+			belt.add(p+along*.046,normal)
+			if j:
+				belt.quad(ix-2,ix-1,ix+1,ix)
 		batch.add(belt.arrays(),strap)
-		var clasp := _panel(6,d*.49)+Vector3(d*.006,.021,0)
-		for sign_x: int in [-1,1]:
-			var tip := Vector3(sign_x*.035,-sign_x*d*.014,0)
-			_rod(clasp+tip-Vector3.BACK*.05,clasp+tip+Vector3.BACK*.05,.009,gold)
-			var buckle := clasp+Vector3.BACK*sign_x*.05
-			_rod(buckle-tip,buckle+tip,.009,gold)
-		_rod(clasp,clasp+Vector3.BACK*.055,.007,gold)
+		var top := center[8]+normals[8]*.012
+		var foot := center[13]+normals[13]*.012
+		for sign_z: int in [-1,1]:
+			var offset := Vector3.BACK*sign_z*.055
+			_rod(top+offset,foot+offset,.009,gold)
+		for point in [top,foot]:
+			_rod(point-Vector3.BACK*.055,point+Vector3.BACK*.055,.009,gold)
+		_rod(top,center[11]+normals[11]*.017,.006,gold)
+		for index in [15,18,21,24]:
+			_rod(center[index],center[index]+normals[index]*.009,.011,gold)
 		# Rear cowl cooling louvres set into the downward slope.
 		for v in 4:
 			var t := .045*v

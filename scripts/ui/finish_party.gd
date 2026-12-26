@@ -43,6 +43,9 @@ func setup(track: TrackData, k: Kart) -> void:
 	if k.race and k.race.builder:
 		flypast = k.race.builder.root.get_node_or_null("BayFlypast")
 		if flypast:
+			fill.light_color = Color("ffdfbe")
+			fill.light_energy = .49
+			fill.light_specular = .32
 			flypast.reparent(self)
 			line_frame = Transform3D(track.basis_at(0), track.point_at(0, 0.))
 			flypast.show()
@@ -53,5 +56,5 @@ func pose(k: Kart, seconds: float, forward: Vector3, up: Vector3) -> void:
 	fill.position = k.position + forward * 1.65 + up * 2.65
 	if flypast:
 		var bank := Basis(Vector3.BACK, .15 - .16 * seconds) * Basis(Vector3.RIGHT, .24)
-		var pos := Vector3(-38. + 20. * seconds, 14. + 3.35 * seconds, 19.)
-		flypast.global_transform = line_frame * Transform3D(bank.scaled(Vector3.ONE * .34), pos)
+		var pos := Vector3(-21. + 10. * seconds, 8.45 + 1.9 * seconds, -7.)
+		flypast.global_transform = line_frame * Transform3D(bank.scaled(Vector3.ONE * .19), pos)
