@@ -165,7 +165,7 @@ void fragment() {
 		vec3 stone_c = mix(c * 1.1, sc2, 0.3 + 0.7 * bare);
 		vec3 binder = c * 0.8;
 		vec3 cl = mix(binder, stone_c, top);
-		c = mix(c, cl, close * grain_amount);
+		c = mix(c, cl, close * grain_amount * .46);
 		stone_h = (st.x * 0.8 + st2.x * 0.3) * close;
 	}
 	float gk = near * grain_amount;
@@ -216,7 +216,7 @@ void fragment() {
 	col *= 1.0 - fdrift * smoothstep(0.28, 0.22, fb) * 0.5 * near;
 
 	// ---- bump from screen-space derivatives (no extra texture taps)
-	float hgt = (g2 * 0.6 + g1 * 0.4) * near * 0.6 + stone_h * 0.9 - hair * 0.4 - seal * 0.15 + paint * 0.15;
+	float hgt = (g2 * 0.6 + g1 * 0.4) * near * 0.6 + stone_h * .47 - hair * 0.4 - seal * 0.15 + paint * 0.15;
 	vec3 dpdx = dFdx(VERTEX);
 	vec3 dpdy = dFdy(VERTEX);
 	float hx = dFdx(hgt);
@@ -225,7 +225,7 @@ void fragment() {
 	vec3 r2 = cross(NORMAL, dpdx);
 	float det = dot(dpdx, r1);
 	vec3 grad = sign(det) * (hx * r1 + hy * r2);
-	float bs = 0.006 + 0.03 * near;
+	float bs = .0038 + .009 * near;
 	NORMAL = normalize(abs(det) * NORMAL - grad * bs);
 
 	// ---- night: warm light pools under the lamp arms, with a soft sheen only there
@@ -237,7 +237,7 @@ void fragment() {
 
 	ALBEDO = col;
 	// matte, dry asphalt; stone tops a touch smoother; tar seals and paint satin
-	float rough = 0.86 + (g1 - 0.5) * 0.08 * near - rline * 0.06 * mid;
+	float rough = 0.77 + (g1 - 0.5) * 0.08 * near - rline * 0.06 * mid;
 	rough -= stone_h * 0.08;
 	rough = mix(rough, 0.6, seal * 0.8);
 	rough = mix(rough, 0.68, max(paint, dpaint));

@@ -18,14 +18,19 @@ static func balance(world: Node3D, course: Dictionary) -> void:
 		return
 	var night: bool = course.theme.stars > .5
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("a7baff") if night else Color("dee7ff")
-	env.ambient_light_energy = .47 if night else .46
+	env.ambient_light_color = Color("a7baff") if night else Color("ccdcff")
+	env.ambient_light_energy = .47 if night else .405
 	env.adjustment_contrast = .95 if night else .98
 	env.adjustment_saturation = 1.03
 	env.adjustment_color_correction = null
 	env.glow_intensity = .34
 	env.glow_bloom = 0.
-	key.light_energy = course.theme.sun_energy * (.96 if night else .54)
+	key.light_energy = course.theme.sun_energy * (.96 if night else .49)
+	if not night:
+		key.light_color = key.light_color.lerp(Color("ffe1bc"),.32)
+		key.shadow_blur = 1.52 if Game.graphics else 1.
+		env.adjustment_saturation = .99
+		env.adjustment_contrast = 1.035
 	if course.theme.get("sunburst",false):
 		# Keep shade cool. Raking sun brings out the fluting and casts
 		# palm shadows across the road without another shadow map.

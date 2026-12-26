@@ -9,6 +9,7 @@ const JADE := "007f80"
 const LINEN := "ffefce"
 const CORAL := "bf413a"
 const FANS := preload("res://shaders/bay_fans.gdshader")
+var compact := false
 var b: TrackBuilder
 var rng := RandomNumberGenerator.new()
 var frame := Transform3D.IDENTITY
@@ -132,7 +133,9 @@ func _swag(z: float) -> void:
 # UV.x selects jersey tint. UV.y weights the wave from shoulder to paw.
 func _oval(mesh: MB, center: Vector3, size: Vector3, swatch: String, dye := 0., wave := 0., sides := 8) -> void:
 	var color := Color(swatch).srgb_to_linear()
-	var rows := maxi(4,sides/2)
+	if compact:
+		sides = 9 if sides >= 12 else 6
+	var rows := maxi(3 if compact else 4,sides/2)
 	for j in rows+1:
 		var t := PI*(float(j)/rows-.5)
 		for k in sides:
