@@ -28,6 +28,7 @@ class Arm:
 	var grip: Marker3D
 	var side: float
 	var shoulder: Vector3
+	var pilot := false
 	var rest: Basis
 
 	func _init(rig: DriverRig, suffix: String, marker: Marker3D, sign_x: float) -> void:
@@ -36,6 +37,7 @@ class Arm:
 		palm = rig.get_node("Wob_Palm" + suffix)
 		grip = marker
 		shoulder = upper.position
+		pilot = rig.kart_model.racer_name == "Remy"
 		side = sign_x
 		rest = rig.kart_model.wheel_anchor.basis.inverse()
 
@@ -51,13 +53,16 @@ class Arm:
 			# Sweep around the cheek before curling the glove up. Keep the
 			# elbow outside the torso as the wrist rises past the shoulder.
 			var raised := a + Vector3(.39, .36 + .115 * pump, -.06)
+			if pilot:
+				raised = a + Vector3(.46, .42 + .164 * pump, -.22)
 			b = b.lerp(raised, lift) + Vector3(.09, .035, -.10) * sin(PI * lift)
 			wrist = wrist.slerp(Basis.from_euler(Vector3(1.05, -.4, -.3)), lift)
 			outward = outward.lerp(Vector3(.62, -.8, .35), lift)
 		palm.transform = Transform3D(wrist, b)
 		var delta := b - a
 		var pole := outward.slide(delta.normalized()).normalized()
-		var bend := sqrt(maxf(.004, .29*.29 - delta.length_squared()*.25))
+		var reach := .37 if pilot else .29
+		var bend := sqrt(maxf(.004, reach*reach - delta.length_squared()*.25))
 		var elbow := (a + b)*.5 + pole*bend
 		upper.transform = segment(a, elbow)
 		lower.transform = segment(elbow, b)
@@ -169,7 +174,7 @@ func driver_update(s: DriverState, dt: float) -> void:
 	if lift > 0.:
 		jacket.rotation.z += lift * .055
 		jacket.position.y += lift * pump * .025
-		head.rotation.z -= lift * .10
+		head.rotation.z -= lift * (.205 if kart_model.racer_name == "Remy" else .10)
 		head.rotation.x += lift * .06 * pump
 		eyes.scale.y = lerpf(eyes.scale.y, 1., lift)
 	if s.finished:
