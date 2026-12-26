@@ -26,3 +26,12 @@ static func balance(world: Node3D, course: Dictionary) -> void:
 	env.glow_intensity = .34
 	env.glow_bloom = 0.
 	key.light_energy = course.theme.sun_energy * (.96 if night else .54)
+	if course.theme.get("sunburst",false):
+		# Keep shade cool. Raking sun brings out the fluting and casts
+		# palm shadows across the road without another shadow map.
+		env.ambient_light_color = Color("d4ddff")
+		env.ambient_light_energy = .405
+		env.adjustment_saturation = .995
+		env.adjustment_contrast = 1.02
+		key.light_energy = .825
+		key.light_specular = .31

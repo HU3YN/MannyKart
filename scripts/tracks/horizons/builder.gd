@@ -579,7 +579,10 @@ func _build_scenery() -> void:
 			_scenery_night()
 		_:
 			_scenery_tropical()
-	_build_grandstand()
+	if th.get("sunburst",false):
+		preload("res://scripts/tracks/tour/sun_deck.gd").new().build(self)
+	else:
+		_build_grandstand()
 	_build_chevrons()
 	_build_bunting()
 	_build_billboards()
