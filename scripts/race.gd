@@ -306,6 +306,9 @@ func _build_environment() -> void:
 	sky_mat.set_shader_parameter("sun_tint", th["sun_tint"])
 	sky_mat.set_shader_parameter("cloud_cover", th["clouds"])
 	sky_mat.set_shader_parameter("stars", th["stars"])
+	if th.get("sunburst", false):
+		sky_mat.set_shader_parameter("coast", true)
+		sky_mat.set_shader_parameter("port", load("res://assets/tracks/tour/port.webp"))
 	env = Game.make_environment(sky_mat)
 	env.fog_light_color = th["fog"]
 	env.fog_density = th["fog_density"]

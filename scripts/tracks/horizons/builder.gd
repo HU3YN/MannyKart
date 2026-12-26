@@ -353,7 +353,8 @@ func _build_terrain() -> void:
 		relief_n.frequency = 0.0042
 	_build_far_field()
 	# Splat track influence onto nearby grid vertices.
-	var reach := TrackData.SHOULDER + 34.0
+	var bay := bool(th.get("sunburst", false))
+	var reach := TrackData.SHOULDER + (20.0 if bay else 34.0)
 	var i := 0
 	while i < td.n:
 		var c := td.pts[i]
@@ -392,7 +393,12 @@ func _build_terrain() -> void:
 		for xi in gx:
 			var wx := origin.x + xi * GRID
 			var k := zi * gx + xi
+			# Low sea cliffs outside the barriers open sight lines across the
+			# water. The original spline and collision surface remain intact.
 			var h := natural_height(wx, wz, _far_dist(wx, wz))
+			if bay:
+				var cape := smoothstep(70., 172., -wx) * smoothstep(18., 110., wz)
+				h = lerpf(-6., minf(h, 14.), cape)
 			var d := near_d[k]
 			if d < 1e8:
 				var wd2 := wall_d[k]
@@ -403,6 +409,12 @@ func _build_terrain() -> void:
 					h = lerpf(track_h[k] + 0.1, h, t)
 			heights[k] = h - ravine[k]
 	_terrain_meshes()
+
+
+# Avoid placing the generic offshore rocks in front of the painted port.
+func _build_islands() -> void:
+	if not th.get("sunburst", false):
+		super()
 
 
 func _density() -> float:
@@ -567,6 +579,8 @@ func _build_scenery() -> void:
 	_build_arches()
 	if th["scenery"] != "night":
 		_build_street_lamps()
+	if th.get("sunburst", false):
+		return # The bay has its own panoramic horizon.
 	var bd = HorizonBackdrop.new()
 	bd.build(root, th, def["island_center"], noise_tex, def.get("seed", 1))
 

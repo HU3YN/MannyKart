@@ -9,6 +9,8 @@ uniform vec3 ground_color : source_color = vec3(0.45, 0.62, 0.78);
 uniform vec3 sun_tint : source_color = vec3(1.0, 0.93, 0.78);
 uniform float cloud_cover = 0.5;
 uniform float stars = 0.0;
+uniform bool coast = false;
+uniform sampler2D port : source_color, filter_linear_mipmap, repeat_enable;
 
 float hash(vec2 p) {
 	p = fract(p * vec2(123.34, 456.21));
@@ -55,7 +57,22 @@ void sky() {
 		sun *= 0.25;
 	}
 	// clouds on a virtual plane
-	if (y > 0.0) {
+	if (coast) {
+		// Overlap the two strips of open water. Keep the distant
+		// shoreline continuous when the camera turns through north.
+		float u = fract(atan(d.x, d.z) * (3. / 6.2831853) + .235) * .953;
+		float v = clamp(.719 - asin(clamp(y,-1.,1.)) * 1.23, .003, .997);
+		float lod = AT_CUBEMAP_PASS ? 2. : 0.;
+		vec3 vista = textureLod(port,vec2(u,v),lod).rgb;
+		if (u < .047) {
+			vec3 end = textureLod(port,vec2(u+.953,v),lod).rgb;
+			vista = mix(end, vista, smoothstep(.002,.045,u));
+		}
+		// Let the lower hemisphere reflect warm tarmac into the wheels.
+		float ground = AT_CUBEMAP_PASS ? 1. - smoothstep(-.32,.015,y) : 0.;
+		col = mix(vista, col, max(ground,smoothstep(.40,.68,y)));
+		sun *= .3;
+	} else if (y > 0.0) {
 		vec2 uv = d.xz / (y + 0.12) * 0.55;
 		float c = fbm(uv * 1.3 + vec2(3.0, 1.0));
 		float detail = fbm(uv * 5.0);
