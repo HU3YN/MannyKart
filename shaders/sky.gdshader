@@ -9,6 +9,7 @@ uniform vec3 ground_color : source_color = vec3(0.45, 0.62, 0.78);
 uniform vec3 sun_tint : source_color = vec3(1.0, 0.93, 0.78);
 uniform float cloud_cover = 0.5;
 uniform float stars = 0.0;
+uniform bool cloud_paint = false;
 uniform bool coast = false;
 uniform sampler2D port : source_color, filter_linear_mipmap, repeat_enable;
 
@@ -94,6 +95,20 @@ void sky() {
 		cloud += sun_tint * pow(sd, 8.0) * 0.6;
 		col = mix(col, cloud, dens * 0.95);
 		sun *= 1.0 - dens * 0.9;
+		if (cloud_paint && stars < .7) {
+			// Sample only the upper cloud bank. Keep the land and horizon
+			// unique to each course. Fade the overlap before the seam.
+			float u = fract(atan(d.x,d.z) * (3./6.2831853)+.235)*.953;
+			float v = clamp(.496-asin(clamp(y,0.,1.))*.97,.005,.44);
+			float level = AT_CUBEMAP_PASS ? 2. : 0.;
+			vec3 painted = textureLod(port,vec2(u,v),level).rgb;
+			if (u < .047) {
+				painted = mix(textureLod(port,vec2(u+.953,v),level).rgb,painted,smoothstep(.002,.045,u));
+			}
+			float reveal = smoothstep(.05,.175,y)*(1.-smoothstep(.405,.74,y));
+			col = mix(col,painted*mix(vec3(1.),sun_tint,.26),reveal*.85*(1.-stars));
+			sun *= 1.-.57*reveal;
+		}
 	}
 	if (stars > 0.0 && y > 0.0) {
 		vec3 sd3 = d * 420.0;

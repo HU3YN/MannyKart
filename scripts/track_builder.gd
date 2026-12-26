@@ -70,6 +70,7 @@ func build(parent: Node3D, track: TrackData, definition: Dictionary) -> void:
 	_build_terrain()
 	_build_water()
 	_build_scenery()
+	preload("res://scripts/tracks/race_day/promenade.gd").new().build(self)
 	preload("res://scripts/tracks/race_day/lighting.gd").balance(parent, def)
 	if Game.autotest or Game.shots_dir != "":
 		var st := _stats(root)
@@ -2067,8 +2068,8 @@ func _build_grandstand() -> void:
 	root.add_child(stand)
 	var length := 54.0
 	var tiers := 6
-	var seat_cols := [Color(0.1, 0.55, 0.95), Color(0.98, 0.98, 0.98)]
-	var gs: ArrayMesh = P.setpiece("grandstand", [Color(0.86, 0.86, 0.9), seat_cols[0], seat_cols[1], Color(1.0, 0.45, 0.3),
+	var seat_cols := [Color("137174"), Color("fbe5bf")]
+	var gs: ArrayMesh = P.setpiece("grandstand", [Color("f0bb9a"), seat_cols[0], seat_cols[1], Color("be5038"),
 		Color(0.9, 0.9, 0.95), Color(0.96, 0.96, 0.98), (th["barrier_b"] as Color).lerp(Color(0.86, 0.86, 0.9), 0.35)])
 	if gs:
 		# one sculpted mesh: bevelled steps, rounded benches, thick roof, pillars, end walls
@@ -2100,12 +2101,14 @@ func _build_grandstand() -> void:
 		while z < length * 0.5 - 0.8:
 			if rng.randf() < 0.7:
 				var s := rng.randf_range(0.85, 1.05)
-				people.append(Transform3D(Basis(Vector3.UP, PI * 0.5 + rng.randf_range(-0.3, 0.3)).scaled(Vector3(s, s, s)), Vector3(x + rng.randf_range(-0.2, 0.2), h, z)))
+				people.append(Transform3D(Basis(Vector3.UP, rng.randf_range(-0.3, 0.3)).scaled(Vector3(s, s, s)), Vector3(x + rng.randf_range(-0.2, 0.2), h, z)))
 				colors.append(lin(palette[rng.randi() % palette.size()]))
 			z += rng.randf_range(0.9, 1.2)
 	var crowd_mat := ShaderMaterial.new()
-	crowd_mat.shader = load("res://shaders/spectator.gdshader")
-	var nv: int = P.spectator_variants()
+	crowd_mat.shader = preload("res://shaders/bay_fans.gdshader")
+	var fans := preload("res://scripts/tracks/tour/sun_deck.gd").new()
+	fans.compact = true
+	var nv := 3
 	for v in nv:
 		var vx: Array = []
 		var vc: Array = []
@@ -2114,7 +2117,7 @@ func _build_grandstand() -> void:
 			vc.append(colors[k])
 		if vx.is_empty():
 			continue
-		var mmi := _multi(P.spectator(v), vx, vc, crowd_mat, false, true)
+		var mmi := _multi(fans._fan(v), vx, vc, crowd_mat, false, true)
 		root.remove_child(mmi)
 		stand.add_child(mmi)
 	# big screen / banner on the roof edge
