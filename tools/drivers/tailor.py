@@ -816,27 +816,178 @@ def guests(key, suit, face):
                 b(x, face_point(muzzle, x, z), z, 0.01, 0.007, 0.011, ink_color, label="Freckle")
 
 
+def otter_head(coat):
+    """One continuous cheek, brow and jaw surface, including the pale bib."""
+    def gaussian(v):
+        return math.exp(-v*v)
+
+    def section(z):
+        t = (z-1.711)/.393
+        r = math.sqrt(max(0., 1.-t*t))
+        return (.457*r*(1.+.102*gaussian((z-1.596)/.117)), .411*r, -.196-.032*t)
+
+    def plane(x, z):
+        # Paired whisker pads, a lifted cheek on either side and recessed eyes.
+        ax = abs(x)
+        return (.116*gaussian((ax-.071)/.156)*gaussian((z-1.603)/.076)
+                + .070*gaussian(x/.252)*gaussian((z-1.459)/.108)
+                + .031*gaussian((ax-.273)/.109)*gaussian((z-1.60)/.097)
+                - .019*gaussian((ax-.17)/.096)*gaussian((z-1.734)/.072))
+
+    def front(x, z):
+        w, h, y = section(z)
+        return y+h*math.sqrt(max(0.,1.-(x/w)**2))+plane(x,z)
+
+    # Keep one loop on the colour boundary. The bib wraps around the cheeks
+    # and tapers under the ears without any overlapping shells or hard seam.
+    steps = 64
+    rings = [-1.,-.97,-.89,-.76,-.62,-.48,-.34,-.22,-.11,0.,
+             .075,.15,.225,.30,.375,.45,.525,.61,.70,.79,.88,.95,.99,1.]
+    vertices, faces = [], []
+    for j,v in enumerate(rings):
+        for i in range(steps):
+            a = tau*i/steps
+            edge = 1.674-.056*gaussian((abs(sin(a))-.435)/.217)-.073*(1-cos(a))**2
+            z = edge + (2.103-edge)*v if v>=0 else edge+(edge-1.319)*v
+            w, h, y = section(z)
+            x = w*sin(a)
+            vertices.append((x,y+h*cos(a)+(plane(x,z) if cos(a)>0 else 0.),z-1.711))
+            if j:
+                k, l = j*steps+i, j*steps+(i+1)%steps
+                faces.append((k-steps,k,l,l-steps))
+    faces.extend([tuple(range(steps)), tuple(reversed(range(len(vertices)-steps,len(vertices))))])
+    mesh = bpy.data.meshes.new("Otter")
+    mesh.from_pydata(vertices, [], faces)
+    mesh.update()
+    obj = bpy.data.objects.new("Otter", mesh)
+    bpy.context.collection.objects.link(obj)
+    obj.location.z = 1.711
+    finish(obj,"Otter",coat,"skin_fur")
+    mesh.materials.append(mat("c19973","skin_fur"))
+    for i,f in enumerate(mesh.polygons):
+        f.material_index = int(i < rings.index(0.)*steps or i == len(faces)-2)
+
+    # Smile follows the chin in profile. The lips meet at both corners.
+    def ribbon(label, width, top, bottom, gap, col):
+        verts, polys = [], []
+        for i in range(25):
+            u = sin((i/12-1)*pi/2)
+            x = u*width
+            for j in range(6):
+                z = bottom(u)+(top(u)-bottom(u))*j/5
+                verts.append((x,front(x,z)+gap,z-1.5))
+                if i and j:
+                    k = 6*i+j
+                    polys.append((k-7,k-6,k,k-1))
+        m = bpy.data.meshes.new(label)
+        m.from_pydata(verts,[],polys)
+        m.update()
+        patch = bpy.data.objects.new(label,m)
+        bpy.context.collection.objects.link(patch)
+        patch.location.z = 1.5
+        finish(patch,label,col,"mouth")
+
+    def lip(u):
+        return 1.434 + .064*(1.-math.sqrt(1.-u*u)) + .042*u*u
+
+    def upper(u):
+        return (1.540 + .026*u*u - .026*u**16 + .004*gaussian(u/.22)
+                - .003*gaussian((abs(u)-.36)/.27))
+
+    ribbon("Smile", .130, upper, lip, .008, "43181c")
+    ribbon("Smile tongue", .078, lambda u: 1.498-.023*u*u,
+           lambda u: lip(.60*u)+.006, .012, "cf6259")
+    for d in (-1,1):
+        for j in range(3):
+            x,z = d*(.123+.03*j),1.601+.009*(j%2)
+            b(x,front(x,z)+.002,z,.005,.005,.005,coat,"skin_fur",label="Freckle")
+            sweep("Whisker",[(d*.151,front(.151,1.605-j*.009)+.005,1.605-j*.009),
+                  (d*.36,.26,1.647-j*.054),(d*(.561-.02*j),.165,1.699-j*.096)],
+                  .0031,cream,[.78,1,.09])
+    # Broad bridge and a narrower underside, with a pair of inset nostrils.
+    nose = contour("Nose",(0,.305,1.626),(.079,.052,.044),[
+        (-1,.22,.42,0),(-.76,.64,.76,0),(-.26,.98,1,0),(.38,1,.96,0),
+        (.82,.68,.71,0),(1,.28,.35,0)],.91,"391f1c")
+    nose.data.materials[0] = mat("391f1c","mouth")
+    for d in (-1,1):
+        b(d*.043,.345,1.618,.014,.007,.010,"231411","mouth","Nostril").rotation_euler.y = .52*d
+    return obj
+
+
+def otter_eye(face, d):
+    # Shape the entire eye as one cap, cropped by a raised cheek at the
+    # bottom. All its colour rings meet exactly, including during blinks.
+    x, z = d*.158, 1.688
+    y = face_point(face,x,z)
+    steps = 32
+    verts, polys = [], []
+    rings = [.016,.32,.64,.81,.91,1.]
+    def eye_surface(u,v,r):
+        return -.34*u-.33*v+.012+.028*(1-r*r)
+    for j,r in enumerate(rings):
+        for i in range(steps):
+            a = tau*i/steps
+            u = .077*r*cos(a)-.014*(1-r)
+            v = .067*r*sin(a)
+            if v < 0:
+                v *= .48+.61*cos(a)**2
+            verts.append((d*u,eye_surface(u,v,r),v))
+            if j:
+                k, l = j*steps+i, j*steps+(i+1)%steps
+                quad = (k-steps,l-steps,l,k)
+                polys.append(quad if d==1 else quad[::-1])
+    polys.append(tuple(range(steps))[::-d])
+    mesh = bpy.data.meshes.new("Amber iris")
+    mesh.from_pydata(verts,[],polys)
+    mesh.update()
+    eye = bpy.data.objects.new("Eye",mesh)
+    bpy.context.collection.objects.link(eye)
+    eye.location = (x,y,z)
+    finish(eye,"Iris_L" if d<0 else "Iris_R","231411","mouth")
+    mesh.materials.append(mat("623018","mouth"))
+    mesh.materials.append(mat(cream,"fabric"))
+    for i,f in enumerate(mesh.polygons[:-1]):
+        if i//steps in [2,3]:
+            f.material_index = 1
+        if i//steps == 4:
+            f.material_index = 2
+    u, v = -.013*d-.009,.022
+    b(x+d*u,y+eye_surface(u,v,.45)+.002,z+v,.009,.006,.009,cream,"fabric","Catchlight")
+    sweep("Eye rim lid",[(x+d*u,y+eye_surface(u,v,.96),z+v) for u,v in
+        [(-.077,.004),(-.050,.051),(.002,.067),(.055,.049),(.078,-.004)]],
+        .010,"391f1c",[.26,.93,1.,.91,.11])
+    ink(face,"Brow",x,z+.087,[(-.064*d,.004),(-.022*d,.024),(.022*d,.022),(.079*d,-.010)],.014,"391f1c")
+
+
 def tour_driver(key, suit, coat):
     """Distinct silhouettes even from the chase camera."""
     leather = "301c1b"
     for d in (-1, 1):
         if key == "remy":
-            b(.411*d, -.173, 1.835, .105, .081, .109, coat, label="Ear")
-            b(.421*d, -.109, 1.842, .071, .036, .071, brown, label="Ear lining")
+            b(.442*d, -.139, 1.793, .104, .078, .110, coat, label="Ear")
+            b(.453*d, -.085, 1.803, .067, .037, .067, "442019", label="Ear lining")
+            existing = set(parent.children)
             # Brass goggles on the forehead. One continuous leather strap at the back.
-            x = .163*d
+            x = .152*d
             rod((x, -.043, 2.012), (x, .092, 2.012), .139, leather, "rubber")
             ring((x, .09, 2.012), .114, .021, (pi/2, 0, 0), gold, "metal")
             b(x, .093, 2.012, .104, .037, .104, "074050", "gloss", "Glass")
-            b(x-.034, .128, 2.045, .034, .006, .012, cream, label="Lens glint")
-            # Padded eyecup, knurled brass retainer, and a deep blue lens.
             ring((x, .058, 2.012), .13, .012, (pi/2, 0, 0), leather, "rubber")
             for j in (-1, 1):
                 b(x+j*.116,.111,2.012,.011,.007,.011,leather,"rubber","Set screw")
-            b(x+.024,.129,2.068,.012,.005,.009,cream,label="Lens glint")
-            for z in range(3):
-                sweep("Whisker", [(d*.143,.304,1.601), (d*.315,.281,1.642-z*.032),
-                                    (d*.585,.163,1.719-z*.097)], .006, cream, [1,.8,.1])
+            # Tilt the goggles up onto the forehead and flatten their profile.
+            pivot = Vector((x,.09,2.012))
+            fit = (Matrix.Translation(pivot+Vector((0,-.047,.037)))
+                   @ Matrix.Rotation(.61,4,"X") @ Matrix.Diagonal((.96,1.,.69,1.))
+                   @ Matrix.Translation(-pivot))
+            bpy.context.view_layer.update()
+            for detail in parent.children:
+                if detail not in existing:
+                    # Bake the tilt into local geometry to keep the nonuniform
+                    # scale from shearing the round brass rims on export.
+                    xf = detail.matrix_world
+                    detail.data.transform(xf.inverted() @ fit @ xf)
+                    detail.name = "Goggle " + detail.name
         if key == "lumi":
             # Two overlapping heart-shaped facial discs, scalloped flight feathers.
             pad = b(.173*d, .114, 1.697, .217, .056, .222, cream, label="Facial disc")
@@ -873,35 +1024,34 @@ def tour_driver(key, suit, coat):
         if key == "zuzu":
             b(d*.19,.113,1.839,.064,.027,.032,cream,label="Brow").rotation_euler.z = -.42*d
         if key == "remy":
-            # Separate cheeks leave a soft crease under the nose.
-            b(d*.095,.198,1.598,.164,.105,.072,cream,label="Muzzle")
-            for j in range(3):
-                b(d*(.11+j*.025),.268-j*.007,1.585-.017*(j%2),.008,.006,.009,brown,label="Freckle")
-            # Narrow leather headband buckles and curved reflections in the lenses.
+            # Leather headband buckles.
             b(d*.31,-.016,1.996,.025,.045,.063,gold,"metal","Buckle")
-            sweep("Sky reflection",[(d*.147+q,.12,2.01-(.077-5.5*q*q)) for q in (-.066,-.032,0,.038,.071)],
-                  .008,cream,[.2,.6,.84,.7,.15])
         elif key not in ("lumi", "bram"):
             b(d*.073,.19,1.576,.128,.081,.086,cream,label="Muzzle")
     if key == "remy":
         ring((0,-.322,1.976),.357,.045,(0,0,0),leather,"rubber")
-        rod((-.036,.116,2.018),(.044,.116,2.018),.018,gold,"metal")
+        rod((-.036,.058,2.048),(.044,.058,2.048),.018,gold,"metal")
+        # Asymmetric sweep just beneath the strap, tapering toward each ear.
+        for d in (-1,1):
+            for j in range(3):
+                x = .056+d*.034*j
+                strand("Forelock",[(x,.091,1.972+.018*j),
+                       (d*.119+.053,.139-.019*j,1.943+.019*j),
+                       (d*.222+.036,.102-.011*j,1.922+.006*j),
+                       (d*(.308+.025*j),.069-.044*j,1.847+.029*j)],.032,
+                       brown if j == 1 else coat,.65)
         # Three windswept locks behind the brass rims.
         for j in range(3):
             x = -.188 + j*.118
             strand("Forelock", [(x,-.16,2.002),(x+.045,-.143,2.096),
                                  (x+.11,-.151,2.222+.044*(j==1)),(x+.31,-.252,2.16+.059*(j==1))],
                    .064, brown if j!=1 else coat, .95)
-        for layer in range(5):
+        for layer in range(3):
             x = -.185 + .075*layer
             strand("Forelock", [(x+.12,-.11,2.05),(x+.09,-.052,2.144),
                    (x+.202,-.095,2.212-.028*layer),(x+.348,-.098,2.219-.047*layer)],
-                   .049, "985e38" if layer%2 else coat, .51)
-        # Cream lower jaw sweeps up under the ears. The corners of the smile
-        # tuck beneath the two cheek pads.
-        b(0,.074,1.489,.317,.161,.158,cream,label="Muzzle")
+                   .049, brown if layer%2 else coat, .51)
         for d in (-1,1):
-            b(d*.196,.033,1.522,.197,.134,.116,cream,label="Muzzle").rotation_euler.y = -.32*d
             for j in range(3):
                 strand("Ruff",[(d*.337,-.16,1.644-j*.047),(d*.415,-.133,1.624-j*.046),
                         (d*(.449-j*.014),-.127,1.626-j*.048),
@@ -911,7 +1061,6 @@ def tour_driver(key, suit, coat):
                 strand("Forelock",[(d*x,-.28,2.017),(d*(x+.08),-.40,2.052-j*.026),
                     (d*(x+.133),-.458,2.015-j*.036),
                     (d*(x+.199),-.486,1.984-j*.04)],.069, brown if j==1 else coat,.88)
-            b(d*.094,.275,1.544,.017,.014,.028,cream,label="Tooth")
         # Feather the nape below the headband. Follow the round back of the skull.
         for j in range(-4,5):
             a = j*.237
@@ -934,12 +1083,6 @@ def tour_driver(key, suit, coat):
         b(0,-.721,1.98,.091,.018,.065,gold,"metal","Buckle")
         b(0,-.74,1.98,.064,.012,.038,suit,"fabric","Buckle inset")
         b(0,-.753,1.98,.026,.007,.026,gold,"metal","Sun stud")
-        contour("Smile", (0,.227,1.499), (.192,.045,.137),
-                [(-.92,.24,.42,0),(-.78,.50,.74,0),(-.42,.74,.92,0),
-                 (.07,.94,1,0),(.6,1,.81,0),(.38,.66,.55,0),(.38,.24,.36,0)], .92, ink_color)
-        b(0,.269,1.431,.086,.015,.043,"f47063","mouth","Smile tongue")
-        b(0,.289,1.641,.092,.051,.054,leather,"rubber","Nose")
-        b(.017,.337,1.661,.022,.005,.006,cream,label="Nose highlight")
     if key == "lumi":
         b(0,.207,1.613,.069,.083,.055,sun,"paint","Beak")
         b(0,.223,1.58,.043,.044,.041,sun,label="Beak")
@@ -971,7 +1114,7 @@ def new_driver(key, suit):
     beast = key in ("brick", "cedar")
     # Face width, height, complexion, hair and scarf colour.
     w, h, base_color, hair, contrast = {
-        "remy": (.487, .405, "844a2e", navy, "004958"),
+        "remy": (.487, .405, "743c22", navy, "004958"),
         "lumi": (.458, .427, "9bc4ee", navy, sun),
         "bram": (.466, .435, "cf813f", navy, gold),
         "zuzu": (.48, .39, "c44325", navy, navy),
@@ -998,7 +1141,7 @@ def new_driver(key, suit):
             (-0.627, chin + 0.07, 0.864, 0.085),
             (-0.315, 0.953, 0.987, 0.047),
         ] + jaw[4:]
-    face = contour(
+    face = otter_head(base_color) if key == "remy" else contour(
         "Face sculpt", (0, -0.202, base), (w, 0.398, h), profile, 0.89 if beast else 0.985, base_color
     )
     b(0, -0.226, 1.284, 0.211, 0.198, 0.191, base_color, label="Neck")
@@ -1024,10 +1167,11 @@ def new_driver(key, suit):
         )
         if human:
             b(d * (w - 0.012), -0.162, 1.655, 0.073, 0.076, 0.094, base_color, label="Ear")
-        x = d * w * (0.38 if human else .354 if key == "remy" else 0.426)
-        z = base + (0.069 if beast else 0.026)
         if key == "remy":
-            z = 1.736
+            otter_eye(face,d)
+            continue
+        x = d * w * (0.38 if human else 0.426)
+        z = base + (0.069 if beast else 0.026)
         y = face_point(face, x, z)
         if key == "lumi":
             y += .038
@@ -1037,34 +1181,17 @@ def new_driver(key, suit):
         if key == "riva" and d < 0:
             wink(face, d, x, z)
         else:
-            rx = .065 if key == "remy" else .067 if key == "lumi" else .043 if human else .052
-            if beast or key in ("rook", "sol", "zuzu", "bram", "remy"):
+            rx = .067 if key == "lumi" else .043 if human else .052
+            if beast or key in ("rook", "sol", "zuzu", "bram"):
                 b(x, y, z, rx * 1.38, 0.023, 0.087, cream, label="Eye rim").rotation_euler.z = -d * 0.36
-            if key == "remy":
-                b(x-d*.009,y+.014,z-.005,rx*.997,.025,.066,"874420","eye","Eye rim amber").rotation_euler.z = -d*.36
             iris = b(
-                x - (d*.009 if key == "remy" else 0.),
-                y + (.031 if key == "remy" else .015),
-                z - (.004 if key == "remy" else 0.),
-                rx * (.726 if key == "remy" else 1.),
-                0.025,
-                0.052 if key == "remy" else 0.064 if human else 0.072,
+                x, y+.015, z, rx, .025, .064 if human else .072,
                 ink_color,
                 label="Iris_L" if d < 0 else "Iris_R",
             )
             iris.rotation_euler.z = -d * 0.36
-            if key == "remy":
-                b(x-.016-d*.009,y+.055,z+.018,.013,.007,.013,cream,label="Catchlight")
-                b(x+.017-d*.009,y+.055,z-.019,.006,.005,.007,cream,label="Catchlight")
-            else:
-                b(x - 0.011, y + 0.036, z + 0.024, 0.012, 0.007, 0.014, cream, label="Catchlight")
-        if key == "remy":
-            # The lid and arched brow follow the curved eye socket.
-            sweep("Eye rim lid", [(x + d*u, y+.012-u*.38,z+v) for u,v in
-                [(-.082,.008),(-.054,.062),(-.014,.086),(.042,.077),(.082,.036),(.096,-.006)]],
-                .011,ink_color,[.24,.8,1.,1.,.9,.26])
-            ink(face, "Brow", x, z+.099, [(-.078*d,.004),(-.029*d,.031),(.009*d,.044),(.064*d,.023),(.089*d,.001)], .017, "301c1b")
-        elif key not in ("pella", "riva", "lumi", "zuzu"):
+            b(x - 0.011, y + 0.036, z + 0.024, 0.012, 0.007, 0.014, cream, label="Catchlight")
+        if key not in ("pella", "riva", "lumi", "zuzu"):
             tilt = 0.044 if key == "brick" else -0.013
             ink(
                 face,
@@ -1402,6 +1529,8 @@ for name, p in zip(names, colors):
 
     # Keep more samples around the eyes and mouth than on hidden clothing.
     def priority(obj):
+        if key == "remy" and obj.name.startswith(("Goggle Rim", "Goggle Glass")):
+            return 2.35
         if key == "remy" and obj.name.startswith(("Driving boot", "Trouser", "Turned detail", "Tailored torso", "Neck", "Set screw")):
             return .38
         if obj.name.startswith(("Catchlight", "Iris_", "Smile", "Brow", "Eye rim")):
@@ -1411,8 +1540,10 @@ for name, p in zip(names, colors):
         return 1.0
 
     weighted = sum(len(o.data.loop_triangles) * priority(o) for o in parts)
-    ratio = min(1.0, (17500 if key == "remy" else 17400) / weighted)
+    ratio = min(1.0, (13100 if key == "remy" else 17400) / weighted)
     for obj in parts:
+        if key == "remy" and obj.name.startswith(("Otter", "Smile", "Iris_")):
+            continue
         if len(obj.data.loop_triangles) > 60:
             dec = obj.modifiers.new("Racing mesh", "DECIMATE")
             dec.ratio = min(1.0, ratio * priority(obj))
@@ -1442,6 +1573,8 @@ for name, p in zip(names, colors):
     if key == "remy":
         fur_parts += ("Nape", "Forelock", "Ruff", "Ear")
     for obj in head_parts:
+        if key == "remy" and obj.name.startswith(("Brow", "Eye rim lid")):
+            obj.data.materials[0] = mat("391f1c","mouth")
         if obj.name.startswith(fur_parts):
             original = obj.data.materials[0]
             prefix = "skin_fur_" if key == "remy" else "skin_"
@@ -1468,11 +1601,12 @@ for name, p in zip(names, colors):
         hue = sum(w * (x - y) ** 2 for w, x, y in zip((0.30, 0.52, 0.18), a, b))
         return hue + (0.08 if first.name.split("_")[0] != second.name.split("_")[0] else 0)
 
-    while len(counts) > (17 if key == "remy" else 11):
+    while len(counts) > (16 if key == "remy" else 11):
         candidates = [
             m
             for m in counts
             if not m.name.startswith(("eye_", "mouth_", "metal_"))
+            and not (key == "remy" and m.name.startswith("gloss_"))
             and not m.name.startswith("skin_")
             and m.name not in {"fabric_522c27", "fabric_9982e4", "fabric_f76d84", "fabric_319663"}
         ]
