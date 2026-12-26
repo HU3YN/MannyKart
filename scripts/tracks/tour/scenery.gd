@@ -18,6 +18,9 @@ func build(builder: TrackBuilder) -> void:
 	_flush()
 
 
+var palms: Array[Transform3D] = []
+
+
 func _bay() -> void:
 	for i in [125, 672, 1250, 2010, 2405]:
 		_place(i)
@@ -51,7 +54,7 @@ func _bay() -> void:
 				_hotel(rng.randi_range(4,8))
 	for i in range(66,td.n-55,41):
 		for side in [-1,1]:
-			if not _site(i,side*27.,7.) or frame.origin.y < 0.: continue
+			if not _site(i,side*23.,5.) or frame.origin.y < 0.: continue
 			if (i/41+side)%3 != 0:
 				_palm(side)
 				continue
@@ -64,8 +67,11 @@ func _bay() -> void:
 		_flying(i,true,1.)
 	for i in [td.n - 22, td.n - 7, 10]:
 		for side in [-1, 1]:
-			if _site(i, side * 24., 7.):
+			if _site(i, side * 23., 5.):
 				_palm(side)
+	if not palms.is_empty():
+		var tree := TrackBuilder.P.palm(2, 13., 2.4, Color("8aba45"), Color("174d35"))
+		b._multi(tree, palms, [], b._foliage_mat(.07, .42, 0., 3.))
 	# Prebuild the finish flypast with the track, outside the shot itself.
 	var plane := Node3D.new()
 	plane.name = "BayFlypast"
@@ -80,18 +86,10 @@ func _bay() -> void:
 
 
 func _palm(side: int) -> void:
-	var crown := Vector3(-side*2.,rng.randf_range(12.,19.),0)
-	var foot := Vector3.DOWN*3.
-	_beam(foot,crown,.68,"955139")
-	for j in 8:
-		var axis := Basis(Vector3.UP,TAU*j/8.)
-		var angle := .32 if j%2 else -.23
-		var leaf := axis*Basis(Vector3.RIGHT,angle)
-		var tint := "32936b" if j%2 else "78b552"
-		_put(2,crown+leaf.z*3.24,Vector3(1.51,.58,4.),tint,leaf)
-		_put(2,crown+leaf.z*6.+axis.z*1.4+Vector3.DOWN,Vector3(.94,.45,2.4),tint,axis*Basis(Vector3.RIGHT,.67))
-		if j%2:
-			_put(2,crown+axis.z*.85+Vector3.DOWN*.8,Vector3.ONE*.83,HONEY)
+	# Use the sculpted, wind-responsive palm mesh with its native LODs.
+	var basis := frame.basis.rotated(Vector3.UP, side*rng.randf_range(.45, 1.9))
+	var height := rng.randf_range(1., 1.34)
+	palms.append(Transform3D(basis.scaled_local(Vector3(1.06,height,1.06)), frame.origin-Vector3.UP*.65))
 
 
 func _hotel(floors: int) -> void:
