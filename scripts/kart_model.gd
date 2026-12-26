@@ -942,6 +942,7 @@ static var _part_cache: Dictionary = {}
 static var _racer_cache: Dictionary = {}
 
 var _kmat: ShaderMaterial
+var _contact: MeshInstance3D
 
 
 ## BLOOP_PROCEDURAL=1 in the environment builds the old code-made karts and racers (A/B checks).
@@ -1253,6 +1254,31 @@ func _make_kmat(kart_col: Color, accent: Color, second: Color, rim_col: Color, f
 	_kmat.set_shader_parameter("slot_cols", v4)
 
 
+func set_harbor_reflection(port: Texture2D) -> void:
+	if _kmat:
+		_kmat.set_shader_parameter("harbor_light",true)
+		_kmat.set_shader_parameter("port",port)
+	if _wheel_defs.size() < 4 or _contact:
+		return
+	var mat := ShaderMaterial.new()
+	mat.shader = preload("res://shaders/tire_contact.gdshader")
+	var span := Vector2.ZERO
+	for i in [0,2]:
+		var p: Vector3 = _wheel_defs[i][0]
+		var half_width: float = _wheel_defs[i][2]*.5
+		mat.set_shader_parameter("front" if i==0 else "rear",Vector3(absf(p.x),p.z,half_width))
+		span = span.max(Vector2(absf(p.x)+maxf(.5,half_width+.16),absf(p.z)+.76))
+	var plane := PlaneMesh.new()
+	plane.size = span*2.
+	_contact = MeshInstance3D.new()
+	_contact.mesh = plane
+	_contact.position.y = .031
+	_contact.material_override = mat
+	_contact.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_contact.visibility_range_end = 23.
+	add_child(_contact)
+
+
 func set_livery(c: Dictionary) -> void:
 	var paint: Color = c.kart
 	_make_kmat(paint, c.get("trim", c.accent), c.get("trim", _d.second),
@@ -1272,6 +1298,12 @@ func _build_kart_glb(weight: String) -> void:
 		_wheel_defs = body.wheels
 		_bike = body.bike
 	_mi(body["mesh"], body_root)
+	if body.has("screen"):
+		var screen := MeshInstance3D.new()
+		screen.mesh = body.screen
+		screen.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		screen.visibility_range_end = 22.
+		body_root.add_child(screen)
 	for xf: Transform3D in body["exhaust"]:
 		var ex := Node3D.new()
 		ex.transform = xf
@@ -2930,6 +2962,13 @@ func _watch_kart(dt: float) -> void:
 	var k := get_parent()
 	if k == null or k.get("spin_time") == null:
 		return
+	if _contact:
+		# Use the road frame and yaw only. The spring and lean animate the
+		# chassis independently, while the contact points stay on the road.
+		_contact.visible = k.grounded and k.fly.is_empty() and position.y < .12
+		if _contact.visible:
+			var pose := Transform3D(Basis(Vector3.UP,rotation.y),Vector3.UP*.031)
+			_contact.transform = transform.affine_inverse()*pose
 	var boost: float = k.get("boost_time")
 	var spin: float = k.get("spin_time")
 	var place: int = k.get("place")

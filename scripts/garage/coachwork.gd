@@ -173,7 +173,7 @@ func _roundel(p: Vector3, rot: Vector3, r: float) -> void:
 func _roadster() -> void:
 	_coachwork()
 	_roundel(Vector3(0,.926,-1.096),Vector3(-1.166,PI,0),.199)
-	var strap := K.fabric(Color("4f2d1a"))
+	var strap := K.L(Color("6e3522"), .48, 0., 0., .08, 0., K.K_PLASTIC)
 	var grille := PackedVector3Array()
 	var widths := PackedFloat32Array()
 	for j in 49:
@@ -195,39 +195,125 @@ func _roadster() -> void:
 		_rod(Vector3(x,.447-h*.5,-1.464),Vector3(x,.447+h*.5,-1.464),.007,alloy)
 	# Rolled leather surround and a polished, curved windscreen rail.
 	var edge := PackedVector3Array()
+	var screen := K.Geo.new()
 	var radii := PackedFloat32Array()
 	for i in 29:
 		var t := float(i)/28.*PI
-		edge.append(Vector3(.395*cos(t),.906+.172*sin(t),-.16-.158*sin(t)))
+		var top := Vector3(.399*cos(t),.914+.242*sin(t),-.134-.205*sin(t))
+		var foot := Vector3(.4*cos(t),.79+.195*sin(t),-.174-.206*sin(t))
+		edge.append(top)
+		var normal := Vector3(.84*cos(t),.24,-sin(t)).normalized()
+		var j := screen.add(foot,normal)
+		screen.add(top,normal)
+		if i:
+			screen.quad(j-2,j-1,j+1,j)
 		radii.append(.014)
 	batch.add(K.tube(edge,radii,8),alloy)
-	for d in [-1,1]:
+	# Glass is a separate, shared surface. The opaque trim stays batched.
+	var pane := ArrayMesh.new()
+	var arr := []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = screen.v
+	arr[Mesh.ARRAY_NORMAL] = screen.n
+	arr[Mesh.ARRAY_INDEX] = screen.idx
+	pane.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr)
+	var crystal := StandardMaterial3D.new()
+	crystal.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	crystal.cull_mode = BaseMaterial3D.CULL_DISABLED
+	crystal.albedo_color = Color(.54,.83,.94,.32)
+	crystal.roughness = .13
+	pane.surface_set_material(0,crystal)
+	body.screen = pane
+	_rod(Vector3(0,.99,-.38),edge[14],.009,alloy)
+	# Flush fuel cap and latch behind the seat.
+	var cap := Vector3(0,.932,.95)
+	var axis := Vector3(0,.954,.301)
+	_rod(cap-axis*.027,cap+axis*.012,.092,gold)
+	_rod(cap+axis*.012,cap+axis*.026,.078,alloy)
+	_box(0,.969,.966,.12,.026,.038,dark,.009,.29)
+	for d: int in [-1,1]:
 		_roundel(Vector3(d*.533,.465,.044),Vector3(0,d*PI*.5,0),.159)
 		_rod(Vector3(.393*d,.783,-.18),Vector3(.393*d,.914,-.16),.018,gold)
 		_rod(Vector3(.445*d,.249,-.51),Vector3(.521*d,.239,.58),.033,alloy)
 		_rod(Vector3(.453*d,.326,-.51),Vector3(.529*d,.316,.58),.028,alloy)
 		_rod(Vector3(.392*d,.687,-.065),Vector3(.393*d,.683,.565),.033,strap)
-		_box(.25*d,.933,-.719,.058,.041,.29,strap,.015,-.088)
-		_box(.25*d,.95,-.72,.075,.023,.065,gold,.008,-.088)
+		# Chestnut bonnet straps conform to the changing crown of the hood.
+		var belt := K.Geo.new()
+		for index in range(3,9):
+			for side in [-1,1]:
+				var pt := _panel(index,d*.49+side*.068)
+				var normal := (_panel(index+1,d*.49)-_panel(index-1,d*.49)).cross(
+						_panel(index,d*.50)-_panel(index,d*.48)).normalized()
+				var ix := belt.add(pt+normal*.009,normal)
+				if index>3 and side>0:
+					belt.quad(ix-3,ix-2,ix,ix-1)
+		batch.add(belt.arrays(),strap)
+		var clasp := _panel(6,d*.49)+Vector3(d*.006,.021,0)
+		for sign_x: int in [-1,1]:
+			var tip := Vector3(sign_x*.035,-sign_x*d*.014,0)
+			_rod(clasp+tip-Vector3.BACK*.05,clasp+tip+Vector3.BACK*.05,.009,gold)
+			var buckle := clasp+Vector3.BACK*sign_x*.05
+			_rod(buckle-tip,buckle+tip,.009,gold)
+		_rod(clasp,clasp+Vector3.BACK*.055,.007,gold)
+		# Rear cowl cooling louvres set into the downward slope.
+		for v in 4:
+			var t := .045*v
+			var louver := Vector3(d*.219,.888-t*.44, .916+t)
+			var tilt := Vector3(.063*d,-.031,0)
+			_rod(louver-tilt,louver+tilt,.014,black)
+			_rod(louver-tilt+Vector3.UP*.013,louver+tilt+Vector3.UP*.013,.008,alloy)
+		var mirror := Vector3(.511*d,.942,-.123)
+		_rod(Vector3(.394*d,.797,-.143),mirror,.013,gold)
+		_oval(mirror.x,mirror.y,mirror.z,.15,.092,.074,paint)
+		_oval(mirror.x,mirror.y,mirror.z+.026,.136,.077,.025,alloy)
 		for j in [0,2]:
 			var wheel: Array = body.wheels[j]
 			var p: Vector3 = wheel[0]
 			p.x = d*absf(p.x)
-			_arch(p,wheel[1]+.049,wheel[2]+.015,paint,.77)
+			_cycle_guard(p,wheel[1],wheel[2])
 			for offset in [-.126,.126]:
 				_rod(Vector3(.33*d,.324,p.z+offset),p,.021,alloy)
-			var lo := Vector3(.567*d,.305,p.z-.25)
-			var hi := Vector3(.465*d,.635,p.z-.25)
+			var offset_z := -.29 if j==0 else .29
+			var lo := Vector3(.573*d,.284,p.z+offset_z)
+			var hi := Vector3(.485*d,.685,p.z+offset_z)
 			_rod(lo,hi,.033,alloy)
+			_rod(lo,lo.lerp(hi,.24),.051,dark)
+			for v in [.125,.84]:
+				_rod(lo.lerp(hi,v),lo.lerp(hi,v+.05),.069,alloy)
 			_rod(hi,Vector3(.317*d,.627,hi.z),.039,alloy)
 			var coil := PackedVector3Array()
 			var gauge := PackedFloat32Array()
 			for i in 49:
 				var t := i/48.
 				coil.append(lo.lerp(hi,.14+.74*t)+Vector3(.05*cos(TAU*t*5.),0,.05*sin(TAU*t*5.)))
-				gauge.append(.011)
+				gauge.append(.015)
 			batch.add(K.tube(coil,gauge,6),gold)
-		_pipe(.251*d,.301,1.34,.064)
+		_pipe(.244*d,.316,1.387,.069)
+		_rod(Vector3(.244*d,.316,1.342),Vector3(.244*d,.316,1.386),.078,gold)
+		_rod(Vector3(.244*d,.316,1.385),Vector3(.244*d,.316,1.397),.059,black)
+
+
+# A crowned, rolled wing that wraps round both tyre shoulders. Brightwork
+# follows the undercut, staying clear of the steering and brake assemblies.
+func _cycle_guard(center: Vector3, radius: float, width: float) -> void:
+	var profile := PackedVector2Array()
+	var half := width*.56
+	for j in 24:
+		var a := TAU*j/24.
+		var x := sin(a)
+		var r := radius+.08-.071*x*x+.02*cos(a)
+		profile.append(Vector2(r,half*x))
+	var xf := K.T(center,Vector3(0,0,PI*.5))
+	batch.add(K.lathe(profile,20,-.91,.95,true),paint,xf)
+	for d: int in [-1,1]:
+		var line := PackedVector3Array()
+		var gauge := PackedFloat32Array()
+		for j in 21:
+			var a := lerpf(-.91,.95,j*.05)
+			line.append(center+Vector3(half*d,cos(a)*(radius+.014),sin(a)*(radius+.014)))
+			gauge.append(.008)
+		batch.add(K.tube(line,gauge,6),gold)
+
 
 func _arch(center: Vector3,r: float,w: float,mat: K.Look, arc := 1.22) -> void:
 	var prof := PackedVector2Array()

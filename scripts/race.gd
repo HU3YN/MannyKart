@@ -176,6 +176,10 @@ func _build() -> void:
 		_spawn_rally()
 	else:
 		_spawn_karts()
+	if def.theme.get("sunburst",false):
+		var port: Texture2D = load("res://assets/tracks/tour/port.webp")
+		for kart in karts:
+			kart.model.set_harbor_reflection(port)
 	if free_drive:
 		_setup_free_drive()
 	elif DisplayServer.get_name() != "headless":
