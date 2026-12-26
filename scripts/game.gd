@@ -1009,6 +1009,9 @@ func cup_next() -> void:
 func make_environment(sky_mat: Material) -> Environment:
 	var env := Environment.new()
 	env.background_mode = Environment.BG_SKY
+	if sky_mat is ShaderMaterial and sky_mat.shader == preload("res://shaders/sky.gdshader"):
+		sky_mat.set_shader_parameter("port",preload("res://assets/tracks/tour/port.webp"))
+		sky_mat.set_shader_parameter("cloud_paint",true)
 	var sky := Sky.new()
 	sky.sky_material = sky_mat
 	sky.radiance_size = Sky.RADIANCE_SIZE_256

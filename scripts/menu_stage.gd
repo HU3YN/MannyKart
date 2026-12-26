@@ -112,6 +112,7 @@ func build() -> void:
 	camera.attributes = ca
 	add_child(camera)
 	camera.make_current()
+	preload("res://scripts/ui/race_lens.gd").install(camera,0.)
 	set_view("title", true)
 
 
@@ -120,10 +121,10 @@ func _build_environment(th: Dictionary) -> void:
 	_sky_mat = ShaderMaterial.new()
 	_sky_mat.shader = load("res://shaders/sky.gdshader")
 	var gl := RenderingServer.get_current_rendering_method() == "gl_compatibility"
-	var warm := Color("fff0db")
+	var warm := Color("ffe0ba")
 	_golden = {
-		"top": Color("2f61ab"), "mid": Color("3696ea"), "hor": Color("b6e5ff"),
-		"sun": Color("fff0db"), "sun_e": .82 if gl else 1.61,
+		"top": Color("335fab"), "mid": Color("629de0"), "hor": Color("ffebd9"),
+		"sun": Color("ffe0ba"), "sun_e": .82 if gl else 1.61,
 		"amb": .43 if gl else .66, "fog": Color("cee4f7"), "stars": 0., "clouds": .52,
 	}
 	_twilight = {
@@ -331,13 +332,11 @@ func start_grid() -> void:
 		km.visible = false
 		km.queue_free()
 	_field.clear()
-	var cars := ["mistral", "sport", "dune"]
-	for id in [10,9,8,11]:
+	for id in range(Game.CHARACTERS.size() - Game.TOUR_RACERS.size(),Game.CHARACTERS.size()):
 		if id == Game.player_character:
 			continue
-		var k := _field.size()
 		var c := Game.CHARACTERS[id].duplicate()
-		c.chassis = cars[k]
+		c.chassis = "mistral"
 		var km := KartModel.new()
 		km.build(c)
 		_finish.detail(km)

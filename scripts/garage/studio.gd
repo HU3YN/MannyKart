@@ -2,7 +2,7 @@ extends Node3D
 ## A small set rendered by the menu camera only. No race or track resources
 ## are edited when the player switches lighting.
 const LIGHTS := [
-	["Gallery", Color("626ae9"), Color("90dfff"), Color("fff4e8"), Color("aac4ff")],
+	["Gallery", Color("097171"), Color("ffcb75"), Color("ffe4bc"), Color("b4e8fb")],
 	["Sunset", Color("bd485f"), Color("ffb658"), Color("ffe4c9"), Color("ff8586")],
 	["Midnight", Color("274397"), Color("57f5db"), Color("e8f1ff"), Color("72c2ff")],
 ]

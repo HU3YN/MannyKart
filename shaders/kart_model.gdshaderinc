@@ -24,6 +24,7 @@
 uniform vec4 slot_cols[8];
 uniform bool showcase = false;
 uniform int paint_finish = 0;
+uniform float night_mix = 0.;
 uniform bool harbor_light = false;
 uniform sampler2D port : source_color, filter_linear_mipmap, repeat_enable;
 // colour richness (applied in linear light, greys and whites unchanged)
@@ -376,39 +377,52 @@ void fragment() {
 			// visible between the bright bands on the turned metalwork.
 			if (k == K_METAL) {
 				ALBEDO *= mix(1.,.55+.26*light,near_mask);
-				EMISSION += lin * reflected * .46 * near_mask;
+				EMISSION += lin * reflected * .69 * near_mask;
 			} else {
-				float amount = k == K_GLOSS ? .09 : .19;
-				amount *= (1.+fr*1.45) * (.42+.58*up);
+				float amount = k == K_GLOSS ? .117 : .31;
+				amount *= (1.+fr*1.45) * (.67+.33*up);
 				ALBEDO *= 1. - .12*near_mask;
 				EMISSION += reflected * amount * near_mask;
 			}
 		}
 	}
-	if (harbor_light) {
+	{
 		// Keep a warm reflected edge on the down-sun side. The bounce
 		// is strongest on fibres and chrome, weakest on matte paint.
 		float edge = 1. - nv;
 		float near_kart = 1. - smoothstep(10.,23.,length(VERTEX));
 		float lift = (1.-smoothstep(.22,.9,ny)) * smoothstep(-1.,-.42,ny);
-		vec3 sand = vec3(1.,.661,.39);
+		vec3 sand = mix(vec3(1.,.661,.39),vec3(.48,.51,.88),night_mix);
 		if (k == K_FUR || k == K_FABRIC || k == K_SKIN) {
 			float fibers = k == K_FUR ? .78 : .33;
 			float velvet = edge*edge*near_kart*fibers*(.31+.69*up);
 			EMISSION += sand*velvet*(.39+.5*lin) + lin*sand*lift*.094;
 			ALBEDO *= mix(.84,1.,smoothstep(-.62,.47,ny));
+			EMISSION += lin * near_kart * (.065+.045*up);
 		} else if (k == K_TREAD || k == K_WALL || k == K_RUBBER) {
-			ALBEDO *= vec3(1.21,1.04,.92)*(.74+.42*up);
+			ALBEDO *= vec3(.92,.93,.965)*(.71+.39*up);
 			// Dust on the ridges catches light off the pavement. Retain
 			// dark grooves and a soft falloff towards the contact patch.
 			float shoulder = smoothstep(-.95,.35,ny);
 			float high = k == K_TREAD ? smoothstep(.969,.996,v_aux) : .42;
 			float bounce = (.19+.81*shoulder)*(.46+.54*high)*cav;
-			float road = OUTPUT_IS_SRGB ? .143 : .033;
-			EMISSION += near_kart*(vec3(1.,.833,.727)*road*bounce + vec3(.16,.147,.149)*edge*edge*up);
+			float road = (OUTPUT_IS_SRGB ? .149 : .032) * (1.-night_mix*.48) * (showcase ? .53 : 1.);
+			if (k == K_TREAD) {
+				// Circumferential wear on the rolling face, filtered at distance.
+				float crown = keep(.019,px) * detail;
+				float ribs = .5 + .5*cos(op.x*284.);
+				bounce *= .95 + crown*(.18*ribs-.055);
+			}
+			EMISSION += near_kart*(vec3(1.,.913,.858)*road*bounce + vec3(.16,.147,.149)*edge*edge*up);
 			ROUGHNESS = .77;
 			SPECULAR = .21;
 		} else if (k == K_METAL || k == K_PAINT) {
+			// Curved surfaces see a narrow sky band above the dark road.
+			vec3 ray = mat3(INV_VIEW_MATRIX)*reflect(-VIEW,NORMAL);
+			float silver = smoothstep(-.16,.012,ray.y)*(1.-smoothstep(.075,.44,ray.y));
+			vec3 sky_fill = mix(vec3(.78,.855,1.),vec3(.98,.72,.39),smoothstep(-.1,.39,ray.x));
+			float strength = k == K_METAL ? .33 : (paint_finish == 1 ? 0. : .127);
+			EMISSION += sky_fill*silver*strength*near_kart*(.54+.46*lin);
 			float polish = k==K_METAL ? .48 : (paint_finish == 1 ? .0 : .153);
 			float heel = smoothstep(.15,.51,edge)*(1.-smoothstep(.58,.95,edge));
 			EMISSION += (sand * (.25*lift + heel*.47 + edge*edge*.64)) * polish * near_kart;
@@ -517,7 +531,7 @@ void light() {
 		float f0s = 0.04;
 		float gain = 1.0;
 		if (k == K_PAINT) {
-			r = clamp(r, 0.26, 0.45);
+			r = clamp(r*.84, 0.225, 0.41);
 			f0s = 0.05;
 			gain = paint_gloss;
 			if (v_slot > 0.5 && paint_finish == 1) { r = 0.68; gain *= 0.4; }

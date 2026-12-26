@@ -176,10 +176,11 @@ func _build() -> void:
 		_spawn_rally()
 	else:
 		_spawn_karts()
+	var port: Texture2D
 	if def.theme.get("sunburst",false):
-		var port: Texture2D = load("res://assets/tracks/tour/port.webp")
-		for kart in karts:
-			kart.model.set_harbor_reflection(port)
+		port = load("res://assets/tracks/tour/port.webp")
+	for kart in karts:
+		kart.model.set_course_light(port, def.theme.get("stars",0.))
 	if free_drive:
 		_setup_free_drive()
 	elif DisplayServer.get_name() != "headless":
@@ -192,6 +193,7 @@ func _build() -> void:
 	camera.attributes = Game.make_camera_attributes(110.0, 140.0)
 	add_child(camera)
 	camera.make_current()
+	preload("res://scripts/ui/race_lens.gd").install(camera,def.theme.get("stars",0.))
 	_snap_camera()
 	if Game.ultra_lighting():
 		var water := builder.root.get_node_or_null("Water") as MeshInstance3D

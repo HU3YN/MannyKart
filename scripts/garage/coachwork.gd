@@ -172,6 +172,15 @@ func _roundel(p: Vector3, rot: Vector3, r: float) -> void:
 
 func _roadster() -> void:
 	_coachwork()
+	# Chestnut wheel with a brass centre and three dished spokes.
+	var handwheel := K.Batch.new()
+	handwheel.add(K.tor(.178,.218,56,10),K.L(Color("783826"),.43,.03,0.,.08,0.,K.K_PLASTIC))
+	handwheel.add(K.cyl(.049,.049,.051,20),gold)
+	for j in 3:
+		var spoke := Vector3(cos(j*TAU/3.),0,sin(j*TAU/3.))
+		handwheel.add(K.cyl(.014,.014,.174,10),alloy,K.TA(spoke*.11,spoke))
+		handwheel.add(K.cyl(.022,.022,.022,14),gold,K.TA(spoke*.197,Vector3.UP.cross(spoke)))
+	body.rim = K._finish_mesh(handwheel.g)
 	_roundel(Vector3(0,.926,-1.096),Vector3(-1.166,PI,0),.199)
 	var strap := K.L(Color("86432d"), .48, 0., 0., .08, 0., K.K_PLASTIC)
 	var grille := PackedVector3Array()
