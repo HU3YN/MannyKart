@@ -46,13 +46,25 @@ void fragment() {
 				(1. - smoothstep(.09,.38,fwidth(x)));
 	}
 	if (sunburst) {
+		// The plaster and letters are lit from the track. Separate the
+		// raised gold leaf from the red lettering in backlight.
+		vec3 w = mat3(INV_VIEW_MATRIX)*NORMAL;
+		float facing = smoothstep(-.5,.8,abs(w.z));
+		lit = .075;
 		if (slot == 1.) {
-			paint = vec3(1.,.81,.60);
-			lit = .47;
+			paint = OUTPUT_IS_SRGB ? vec3(1.,.86,.68) : vec3(1.,.72,.43);
+			lit = .15 + .47*facing;
+			metal = .025;
+		} else if (slot == 2.) {
+			paint = OUTPUT_IS_SRGB ? vec3(.61,.173,.077) : vec3(.39,.032,.014);
+			lit = .24;
 		} else if (slot == 3.) {
-			paint = vec3(1.,.52,.075);
-			lit = .34;
+			paint = OUTPUT_IS_SRGB ? vec3(1.,.694,.249) : vec3(1.,.51,.063);
+			float flash = smoothstep(.12,.46,w.y)*(1.-smoothstep(.51,.84,w.y));
+			lit = .32+.27*facing+.36*flash;
+			roughness = .31;
 		}
+		occlusion = mix(occlusion,1.,.33);
 	}
 	ALBEDO = paint * occlusion;
 	ROUGHNESS = roughness;
