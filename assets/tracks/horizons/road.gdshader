@@ -239,7 +239,9 @@ void fragment() {
 	vec3 r2 = cross(NORMAL, dpdx);
 	float det = dot(dpdx, r1);
 	vec3 grad = sign(det) * (hx * r1 + hy * r2);
-	float bs = 0.006 + 0.03 * near;
+	// Scale the relief with the aggregate. Fine asphalt should not catch
+	// the same sharp, noisy highlights as the old four-centimetre chips.
+	float bs = (0.006 + 0.03 * near) * grain_amount * grain_amount;
 	NORMAL = normalize(abs(det) * NORMAL - grad * bs);
 
 	// ---- night: warm light pools under the lamp arms, with a soft sheen only there
@@ -340,7 +342,7 @@ void fragment() {
 		ROUGHNESS = mix(ROUGHNESS,.32,max(paint,dpaint)*.64);
 		SPECULAR = mix(SPECULAR,.58,film);
 	}
-	pavement_detail(wpos.xz, mat3(VIEW_MATRIX), near * (1. - .68 * max(paint,dpaint)) * (1. - .6 * frost), NORMAL, ROUGHNESS, AO);
+	pavement_detail(wpos.xz, mat3(VIEW_MATRIX), grain_amount * near * (1. - .68 * max(paint,dpaint)) * (1. - .6 * frost), NORMAL, ROUGHNESS, AO);
 	// Blue vertex channel carries submersion for every dive course.
 	if (COLOR.b > .001) {
 		float light = caustics(wpos.xz,TIME) * (1. - smoothstep(20.,75.,dist));

@@ -72,6 +72,7 @@ func _bay() -> void:
 	if not palms.is_empty():
 		var tree := TrackBuilder.P.palm(2, 13., 2.4, Color("8aba45"), Color("174d35"))
 		b._multi(tree, palms, [], b._foliage_mat(.07, .42, 0., 3.))
+	_sailing_club()
 	# Prebuild the finish flypast with the track, outside the shot itself.
 	var plane := Node3D.new()
 	plane.name = "BayFlypast"
@@ -202,3 +203,49 @@ func _jelly(i: int) -> void:
 	for side in [-1,1]:
 		_put(2,Vector3(side*2.63,2.74,7.39),Vector3(.68,1.23,.55),INK)
 		_put(2,Vector3(side*2.58,3.15,7.85),Vector3.ONE*.32,IVORY,Basis.IDENTITY,true)
+
+
+# The hulls sit outside the driveable surface, including both sides of a
+# crossing. Hull, cabin and rigging use the same spatial batches as the town.
+func _sailing_club() -> void:
+	var sails := SurfaceTool.new()
+	sails.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var boats := 0
+	for i in [56, 186, 348, 401, 464, 505, 723, 902, 977, 1106, 1403, 1596, 1768, 2085, 2255, 2450]:
+		for side in [-1,1]:
+			_place(i,side*(52.+(i%47)))
+			var pos := frame.origin
+			if b.height_at(pos.x,pos.z) > -2. or b.track_dist_at(pos.x,pos.z) < 42.:
+				continue
+			if not _reserve(i,side*(52.+(i%47)),15.):
+				continue
+			boats += 1
+			frame.origin.y = 0.
+			frame.basis = frame.basis.rotated(Vector3.UP,side*.31).scaled_local(Vector3.ONE*(.82+.06*(i%6)))
+			var hull: String = [TEAL,"b63b2b","23468a","b87528"][boats%4]
+			_put(2,Vector3.ZERO,Vector3(11,2.2,3.2),hull)
+			_put(2,Vector3.UP*.95,Vector3(11.3,1.23,3.36),IVORY)
+			_put(2,Vector3(-1.2,1.8,0),Vector3(4.7,1.27,2.18),INK)
+			_put(2,Vector3(-1.2,2.45,0),Vector3(5.1,.63,2.38),IVORY)
+			_beam(Vector3.UP*2,Vector3.UP*24,.132,IVORY)
+			_beam(Vector3.UP*4.,Vector3(-10,4,0),.104,BRASS_EDGE)
+			for d in [-1,1]:
+				_beam(Vector3.UP*22.,Vector3(d*10.,1.4,0),.053,IVORY)
+				for j in 8:
+					var tint := Color(hull if j in [1,5] else IVORY).srgb_to_linear()
+					for k in 5:
+						for corner: Vector2 in [Vector2.ZERO,Vector2.RIGHT,Vector2.ONE,Vector2.ZERO,Vector2.ONE,Vector2.DOWN]:
+							var t := (k+corner.x)*.2
+							var h := (j+corner.y)*.125
+							var width := (9.6 if d<0 else 8.2)*(1.-h*.97)
+							var cloth := Vector3(d*(.27+width*t),4.+h*(18. if d<0 else 14.),sin(PI*t)*width*.17)
+							sails.set_color(tint)
+							sails.add_vertex(frame*cloth)
+	if boats:
+		sails.generate_normals()
+		sails.index()
+		var mat := StandardMaterial3D.new()
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mat.vertex_color_use_as_albedo = true
+		mat.roughness = .87
+		b._add_mesh(sails.commit(),mat,"HarborSails",false)
