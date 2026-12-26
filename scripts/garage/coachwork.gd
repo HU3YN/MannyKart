@@ -28,7 +28,7 @@ func build(id: String) -> Dictionary:
 			_layout(.44, .55, .68, .64, .235, .26, .24, "rib")
 			_micro()
 		"mistral":
-			_layout(.53, .665, 1.02, .87, .322, .365, .24, "rib")
+			_layout(.53, .754, .93, .904, .389, .413, .335, "rib")
 			_roadster()
 		"comet", "jet", "arrow":
 			_speed(id)
@@ -109,66 +109,132 @@ func _micro() -> void:
 	_box(0,.595,.932,.39,.052,.053,trim)
 	_pipe(0,.23,1.01,.069)
 
+# Stations run from radiator to tail. Each is (z, half-width, underside,
+# crown). The paint, coachline and leather lip follow one continuous surface.
+const MISTRAL := [
+	Vector4(-1.43,.277,.277,.606), Vector4(-1.392,.337,.224,.709),
+	Vector4(-1.29,.382,.195,.815), Vector4(-1.17,.409,.186,.876),
+	Vector4(-1.03,.431,.18,.931), Vector4(-.88,.448,.178,.963),
+	Vector4(-.66,.47,.175,.988), Vector4(-.45,.482,.17,.999),
+	Vector4(-.31,.49,.17,.994), Vector4(-.23,.5,.168,.961),
+	Vector4(-.16,.509,.161,.86), Vector4(-.05,.522,.158,.724),
+	Vector4(.085,.528,.155,.677), Vector4(.25,.529,.154,.67),
+	Vector4(.42,.528,.154,.685), Vector4(.55,.514,.156,.765),
+	Vector4(.67,.501,.167,.912), Vector4(.73,.498,.175,.962),
+	Vector4(.812,.489,.18,.963), Vector4(.95,.479,.193,.92),
+	Vector4(1.114,.45,.207,.857), Vector4(1.218,.409,.248,.779),
+	Vector4(1.282,.358,.315,.69), Vector4(1.305,.297,.376,.619),
+	Vector4(1.321,.177,.419,.589), Vector4(1.325,.001,.483,.485)
+]
+
+func _panel(i: int, angle: float) -> Vector3:
+	var s: Vector4 = MISTRAL[clampi(i,0,MISTRAL.size()-1)]
+	var x := sin(angle)
+	var y := cos(angle)
+	return Vector3(s.y*signf(x)*pow(absf(x),.86), lerpf(s.z,s.w,.5+.5*signf(y)*pow(absf(y),.79)), s.x)
+
+
+func _coachwork() -> void:
+	var shell := K.Geo.new()
+	var stripe := K.Geo.new()
+	var edges := [PackedVector3Array(), PackedVector3Array()]
+	var bead := PackedFloat32Array()
+	for i in MISTRAL.size():
+		for j in 41:
+			var a := PI * j / 20.
+			var across := _panel(i,a+.005) - _panel(i,a-.005)
+			var along := _panel(i+1,a) - _panel(i-1,a)
+			var index := shell.add(_panel(i,a), along.cross(across).normalized())
+			if i and j:
+				shell.quad(index-42,index-41,index,index-1)
+		var top := _panel(i,0.)
+		var pitch := (_panel(i+1,0.) - _panel(i-1,0.)).normalized()
+		var n := pitch.cross(Vector3.RIGHT)
+		for d in 2:
+			var p := top + n*.006 + Vector3.RIGHT*(d*2.-1.)*minf(.105, MISTRAL[i].y*.55)
+			var ix := stripe.add(p,n)
+			if i and d:
+				stripe.quad(ix-3,ix-2,ix,ix-1)
+			edges[d].append(p)
+		bead.append(.007)
+	batch.add(shell.arrays(),paint)
+	batch.add(stripe.arrays(),trim)
+	for points in edges:
+		batch.add(K.tube(points,bead,6,false),gold)
+
+
+func _roundel(p: Vector3, rot: Vector3, r: float) -> void:
+	var n := Basis.from_euler(rot).z
+	batch.add(K.cyl(r,r,.015,40),gold,K.TA(p,n))
+	batch.add(K.cyl(r-.009,r-.009,.013,40),enamel,K.TA(p+n*.004,n))
+	body.plate.append(K.T(p,rot,Vector3(r*1.6,r,1)))
+
+
 func _roadster() -> void:
-	# Long ribbed bonnet, exposed lamps, leather cockpit and polished running boards.
-	_box(0,.33,.06,.9,.18,2.42,dark,.08)
-	_box(0,.5,-.06,.94,.31,2.4,paint,.15,0,Vector2(.7,1))
-	_box(0,.64,-.81,.77,.45,1.11,paint,.19,0,Vector2(.8,1))
-	# A deep, arched radiator with bronze surround, individual ribs and a
-	# racing roundel. Its number uses the same marker as the rear plate.
+	_coachwork()
+	_roundel(Vector3(0,.926,-1.096),Vector3(-1.166,PI,0),.199)
+	var strap := K.fabric(Color("4f2d1a"))
 	var grille := PackedVector3Array()
 	var widths := PackedFloat32Array()
-	for j in 41:
-		var t := TAU * j / 40.
-		grille.append(Vector3(.261 * signf(cos(t)) * pow(absf(cos(t)),.64),
-				.575 + .208 * signf(sin(t)) * pow(absf(sin(t)),.76), -1.405))
-		widths.append(.03)
-	batch.add(K.tube(grille, widths, 10, false),gold)
-	_box(0,.575,-1.364,.518,.411,.116,black,.055)
-	for i in range(-6,7):
-		var x := i * .038
-		var h := .375 * pow(1. - pow(absf(x)/.26,3.),.46)
-		_rod(Vector3(x,.575-h*.5,-1.424),Vector3(x,.575+h*.5,-1.424),.008,alloy)
+	for j in 49:
+		var a := TAU*j/48.
+		grille.append(Vector3(.275*signf(cos(a))*pow(absf(cos(a)),.69),
+				.447+.137*signf(sin(a))*pow(absf(sin(a)),.8),-1.45))
+		widths.append(.019)
+	batch.add(K.tube(grille,widths,10,false),K.L(Color("edab52"),.25,.43,0.,0.,.045,K.K_METAL))
+	var intake := K.Geo.new()
+	intake.add(Vector3(0,.447,-1.448),Vector3.FORWARD)
+	for i in grille.size():
+		intake.add(grille[i],Vector3.FORWARD)
+		if i:
+			intake.tri(0,i,i+1)
+	batch.add(intake.arrays(),black)
+	for i in range(-5,6):
+		var x := i * .046
+		var h := .249 * pow(1. - pow(absf(x)/.277,3.),.48)
+		_rod(Vector3(x,.447-h*.5,-1.464),Vector3(x,.447+h*.5,-1.464),.007,alloy)
+	# Rolled leather surround and a polished, curved windscreen rail.
+	var edge := PackedVector3Array()
+	var radii := PackedFloat32Array()
+	for i in 29:
+		var t := float(i)/28.*PI
+		edge.append(Vector3(.395*cos(t),.906+.172*sin(t),-.16-.158*sin(t)))
+		radii.append(.014)
+	batch.add(K.tube(edge,radii,8),alloy)
 	for d in [-1,1]:
-		_rod(Vector3(.089*d,.871,-1.13),Vector3(.089*d,.871,-.38),.008,gold)
-		# Buckled bonnet straps and suspension visible behind the lamps.
-		_box(.201*d,.852,-.686,.047,.034,.315,leather,.016)
-		_box(.201*d,.872,-.722,.067,.023,.058,gold,.009)
-		_rod(Vector3(.31*d,.52,-1.09),Vector3(.568*d,.315,-1.052),.019,alloy)
-		_rod(Vector3(.31*d,.42,-.838),Vector3(.56*d,.328,-1.038),.019,alloy)
-		_rod(Vector3(.33*d,.61,-1.13),Vector3(.495*d,.314,-1.085),.02,gold)
-	_box(0,.863,-.75,.16,.016,.756,trim,.006)
-	var tilt := -.48
-	var center := Vector3(0,.88,-1.216)
-	var axis := Vector3.UP.rotated(Vector3.RIGHT,tilt)
-	_oval(0,.777,-1.121,.558,.26,.594,paint,tilt)
-	batch.add(K.cyl(.188,.188,.018,40),gold,K.TA(center,axis))
-	batch.add(K.cyl(.177,.177,.019,40),enamel,K.TA(center+axis*.005,axis))
-	body.plate.append(K.T(center+axis*.002,Vector3(-PI*.5-tilt,PI,0),Vector3(.31,.19,1)))
-	for d in [-1,1]:
-		_rod(Vector3(d*.30,.634,-1.11), Vector3(d*.431,.697,-1.19), .029, gold)
-		_rod(Vector3(d*.431,.697,-1.154), Vector3(d*.431,.697,-1.283), .122, gold)
-		_lamp(d*.431,.697,-1.296,.106,beam)
-		_box(d*.515,.287,.04,.29,.07,1.07,alloy)
-		_box(d*.441,.55,.05,.091,.16,1.14,trim,.04)
-		for j in 5:
-			_box(d*(.316+j*.009),.678,-1.06+j*.11,.036,.186,.052,dark,.016,.2)
+		_roundel(Vector3(d*.533,.465,.044),Vector3(0,d*PI*.5,0),.159)
+		_rod(Vector3(.393*d,.783,-.18),Vector3(.393*d,.914,-.16),.018,gold)
+		_rod(Vector3(.445*d,.249,-.51),Vector3(.521*d,.239,.58),.033,alloy)
+		_rod(Vector3(.453*d,.326,-.51),Vector3(.529*d,.316,.58),.028,alloy)
+		_rod(Vector3(.392*d,.687,-.065),Vector3(.393*d,.683,.565),.033,strap)
+		_box(.25*d,.933,-.719,.058,.041,.29,strap,.015,-.088)
+		_box(.25*d,.95,-.72,.075,.023,.065,gold,.008,-.088)
 		for j in [0,2]:
 			var wheel: Array = body.wheels[j]
 			var p: Vector3 = wheel[0]
 			p.x = d*absf(p.x)
-			_arch(p,wheel[1]+.056,.36,paint)
-		_box(d*.33,.57,1.14,.14,.085,.048,tail)
-		_pipe(d*.275,.28,1.28,.06)
-	_oval(0,.59,.829,1.0,.37,.73,paint)
-	_box(0,.71,1.03,.44,.056,.2,trim,.024,.38)
+			_arch(p,wheel[1]+.049,wheel[2]+.015,paint,.77)
+			for offset in [-.126,.126]:
+				_rod(Vector3(.33*d,.324,p.z+offset),p,.021,alloy)
+			var lo := Vector3(.567*d,.305,p.z-.25)
+			var hi := Vector3(.465*d,.635,p.z-.25)
+			_rod(lo,hi,.033,alloy)
+			_rod(hi,Vector3(.317*d,.627,hi.z),.039,alloy)
+			var coil := PackedVector3Array()
+			var gauge := PackedFloat32Array()
+			for i in 49:
+				var t := i/48.
+				coil.append(lo.lerp(hi,.14+.74*t)+Vector3(.05*cos(TAU*t*5.),0,.05*sin(TAU*t*5.)))
+				gauge.append(.011)
+			batch.add(K.tube(coil,gauge,6),gold)
+		_pipe(.251*d,.301,1.34,.064)
 
-func _arch(center: Vector3,r: float,w: float,mat: K.Look) -> void:
+func _arch(center: Vector3,r: float,w: float,mat: K.Look, arc := 1.22) -> void:
 	var prof := PackedVector2Array()
 	for j in 20:
 		var a := TAU*j/20.
 		prof.append(Vector2(r+.036*cos(a),w*.5*sin(a)))
-	batch.add(K.lathe(prof,28,-1.22,1.22,true),mat,K.T(center,Vector3(0,0,PI*.5)))
+	batch.add(K.lathe(prof,28,-arc,arc,true),mat,K.T(center,Vector3(0,0,PI*.5)))
 
 func _speed(id: String) -> void:
 	var formula := id == "comet"
@@ -397,11 +463,11 @@ func _tail_detail(id: String) -> void:
 				_rear_lens(d*.318,.484,1.0,.093,tail)
 				_box(d*.307,.659,.883,.082,.026,.149,trim,.49)
 		"mistral":
-			_plate(.491,1.197,.268)
-			_box(0,.329,1.237,1.039,.073,.084,alloy)
+			_plate(.49,1.332,.277)
+			_box(0,.247,1.314,.98,.062,.088,alloy)
 			for d in [-1,1]:
-				_rear_lens(d*.345,.543,1.19,.082,tail)
-				_box(d*.384,.359,1.268,.054,.156,.074,dark)
+				_rear_lens(d*.316,.527,1.31,.095,tail)
+				_box(d*.379,.297,1.324,.056,.139,.076,dark)
 		"comet", "arrow", "jet":
 			_plate(.426,1.323,.268)
 			_box(0,.215,1.241,.968,.06,.254,dark,.023)

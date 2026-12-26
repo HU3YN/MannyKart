@@ -299,7 +299,7 @@ void fragment() {
 	float rough_env = v_m.x;
 	float spec_env = 0.5;
 	if (k == K_PAINT) {
-		rough_env = 0.46;
+		rough_env = 0.32;
 		spec_env = mix(0.1, paint_sky, up);
 		if (si > 0 && paint_finish == 1) {
 			rough_env = 0.78;
@@ -345,7 +345,7 @@ void fragment() {
 		float horizon = (INV_VIEW_MATRIX * vec4(reflect(-VIEW,NORMAL),0.)).y;
 		float ribbon = smoothstep(.04,.18,horizon) * (1.-smoothstep(.19,.5,horizon));
 		vec3 tint = mix(vec3(.68,.81,1.), lin, .39);
-		float strength = showcase ? .115 : .087;
+		float strength = showcase ? .124 : .109;
 		EMISSION += tint * strength * (ribbon + .75*fr) * (.55+.45*up) * (1.+grain);
 	}
 	// At close range show the curved glass around the light. A headlamp
