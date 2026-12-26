@@ -39,6 +39,16 @@ func _light_course(parent: Node3D, env: Environment, course: int) -> void:
 			preload("res://scripts/tracks/platinum/riviera/lighting.gd").install(parent, env)
 
 
+func _water_mat() -> ShaderMaterial:
+	var water := super()
+	if th.get("sunburst",false):
+		water.set_shader_parameter("bay",true)
+		water.set_shader_parameter("harbor",load("res://assets/tracks/tour/port.webp"))
+		water.set_shader_parameter("deep_color",Color("075087"))
+		water.set_shader_parameter("shallow_color",Color("1eaba4"))
+	return water
+
+
 func _build_road() -> void:
 	# Split into chunks so frustum culling works.
 	var chunk := 120
@@ -46,6 +56,8 @@ func _build_road() -> void:
 	var mat := _shader_mat("res://assets/tracks/horizons/road.gdshader")
 	mat.set_shader_parameter("polished", Game.graphics == 2 and not Game.light_gpu())
 	mat.set_shader_parameter("riviera", def.get("marquee",-1) == 2)
+	if th.get("sunburst",false):
+		mat.set_shader_parameter("grain_amount",.42)
 	mat.set_shader_parameter("vale", def.get("marquee",-1) == 0)
 	mat.set_shader_parameter("palace", def.get("marquee",-1) == 1)
 	mat.set_shader_parameter("base_color", th["road"])

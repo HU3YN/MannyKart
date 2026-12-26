@@ -6,6 +6,8 @@ render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
 #include "res://shaders/caustics.gdshaderinc"
 uniform sampler2D planar_tex : filter_linear, repeat_disable;
 uniform bool planar = false;
+uniform bool bay = false;
+uniform sampler2D harbor : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D depth_tex : hint_depth_texture, filter_linear;
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
@@ -85,6 +87,22 @@ void fragment() {
 	// fresnel: grazing angles pick up the sky colour
 	float fres = pow(1.0 - clamp(dot(normalize(NORMAL), VIEW), 0.0, 1.0), 4.0);
 	vec3 reflected = sky_color;
+	if (bay) {
+		// Project the painted coast back onto the swell using the sky's
+		// longitude. Break up its reflection with two scales of ripples.
+		vec3 r = mat3(INV_VIEW_MATRIX) * reflect(-VIEW, NORMAL);
+		float u = fract(atan(r.x, r.z) * (3. / TAU) + .235) * .953;
+		float v = clamp(.719 - r.y * 1.23 + (a2-a1)*.32, .04, .753);
+		vec3 vista = textureLod(harbor, vec2(u,v), 3.).rgb;
+		if (u < .047) {
+			vec3 overlap = textureLod(harbor, vec2(u+.953,v), 3.).rgb;
+			vista = mix(overlap,vista,smoothstep(.002,.045,u));
+		}
+		float streaks = nz(p*vec2(.032,.21) + vec2(.024,-.017)*t);
+		vec3 azure = mix(deep_color,shallow_color,smoothstep(.29,.76,streaks)*.64);
+		reflected = mix(azure,vista,.39);
+		col = mix(col,azure,.52 * (1.-k));
+	}
 	if (planar) {
 		vec2 uv = vec2(SCREEN_UV.x,1.-SCREEN_UV.y);
 		vec2 edge = min(uv,1.-uv);
@@ -115,10 +133,12 @@ void fragment() {
 		col = mix(col, ice, frozen);
 	}
 
-	ALBEDO = col;
-	ROUGHNESS = mix(mix(0.21, 0.6, foam), 0.18, frozen);
+	ALBEDO = bay ? col*.78 : col;
+	ROUGHNESS = mix(mix(bay ? .43 : .21, 0.6, foam), 0.18, frozen);
 	METALLIC = 0.0;
-	SPECULAR = 0.28;
+	// The harbor already reflects the coast. Avoid a second, nearly
+	// white sky reflection on top of it at grazing angles.
+	SPECULAR = bay ? .035 : .28;
 	ALPHA = 1.0;
 	// sparkle: tiny bright glints on wave crests
 	float g = nz(p * 0.9 + vec2(t * 0.05, -t * 0.04)) * nz(p * 1.3 - vec2(t * 0.06, t * 0.03));
