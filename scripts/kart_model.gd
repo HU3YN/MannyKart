@@ -71,6 +71,7 @@ var _t := 0.0
 var _bike := false
 var _wr: Array[float] = [0.3, 0.3, 0.35, 0.35]
 var _head_base := Vector3.ZERO
+var _wood_rim := false
 var grid_gaze := Vector3.ZERO  # directed glance during the skippable grid portrait
 var _head_rot0 := Vector3.ZERO
 var _driver_rot := Vector3.ZERO
@@ -805,7 +806,7 @@ static func tyre_geo(r: float, w: float, style: String) -> Array:
 		prof.append(Vector3(r - s + s * cos(a), hw - s + s * sin(a), 0 if k > 0 else 1))
 	prof.append(Vector3(lerpf(ri, r - s, 0.45), hw * 1.02, 0))
 	prof.append(Vector3(ri, hw * 0.84, 0))
-	var segs := 36
+	var segs := 52 if style == "touring" else 36
 	var n_g := 9 if style != "knobby" else 7
 	var depth := r * (0.05 if style == "knobby" else 0.03)
 	var m := prof.size()
@@ -826,6 +827,9 @@ static func tyre_geo(r: float, w: float, style: String) -> Array:
 				var g := 0.0
 				var ph := float(sg) * n_g / segs
 				match style:
+					"touring":
+						# Soft, crowned tread with narrow water channels.
+						g = .34*yn*yn + (.23 if absf(absf(yn)-.5)<.12 else 0.)
 					"rib":
 						if absf(absf(yn) - 0.5) < 0.2 or absf(yn) < 0.05:
 							g = 1.0
@@ -1216,6 +1220,14 @@ func _wheel_glb(r: float, w: float, tread: String, outer: float) -> Mesh:
 	var g := Group.new()
 	var xf := Transform3D(Basis.from_scale(Vector3(-outer * w / 0.33, r / 0.33, r / 0.33)), Vector3.ZERO)
 	for nm: String in ["tyre_" + tread, "rim_" + rim]:
+		if nm == "tyre_rib" and not _bike:
+			g.append(tyre_geo(r,w,"touring"),TA(Vector3.ZERO,Vector3.RIGHT),
+					L(Color("19191c"),.94,0.,0.,0.,0.,K_TREAD))
+			_tag_tyre(g,0)
+			for j in g.v.size():
+				if absf(g.v[j].x)>w*.32:
+					g.uv2[j].x = K_WALL*2.
+			continue
 		var sc := _scene(KART_DIR + nm + ".glb")
 		if sc != null:
 			var from := g.v.size()
@@ -1225,6 +1237,12 @@ func _wheel_glb(r: float, w: float, tread: String, outer: float) -> Mesh:
 			if nm.begins_with("tyre_"):
 				_tag_tyre(g, from)
 			sc.free()
+	if not _bike:
+		# Rolled lip and a brass centre lock. Keep the selected wheel face.
+		var axis := Vector3.LEFT*outer
+		g.append(tor(.54*r,.589*r,36,6),TA(axis*w*.443,axis),metal(Color("cfc5b5"),.28))
+		g.append(cyl(r*.137,r*.159,r*.09,20),TA(axis*w*.518,axis),metal(Color("e4a650"),.23))
+		g.append(cyl(r*.083,r*.099,r*.039,6),TA(axis*(w*.518+r*.063),axis),metal(Color("ffd386"),.22))
 	var m := _finish_mesh(g)
 	_part_cache[key] = m
 	return m
@@ -1254,9 +1272,10 @@ func _make_kmat(kart_col: Color, accent: Color, second: Color, rim_col: Color, f
 	_kmat.set_shader_parameter("slot_cols", v4)
 
 
-func set_harbor_reflection(port: Texture2D) -> void:
+func set_course_light(port: Texture2D, night: float) -> void:
 	if _kmat:
-		_kmat.set_shader_parameter("harbor_light",true)
+		_kmat.set_shader_parameter("night_mix",night)
+		_kmat.set_shader_parameter("harbor_light",port != null)
 		_kmat.set_shader_parameter("port",port)
 		# Rig pieces normally share the showroom material. Give them this
 		# kart's light probe without altering the material on other courses.
@@ -1300,7 +1319,7 @@ func _build_kart_glb(weight: String) -> void:
 	else:
 		body = load("res://scripts/garage/coachwork.gd").new().build(weight)
 		_seat = body.seat
-		_sw_pos = _seat + Vector3(0, 0.44, -0.52)
+		_sw_pos = _seat + Vector3(0, .597 if weight == "mistral" else .44, -.52)
 		_wheel_defs = body.wheels
 		_bike = body.bike
 	_mi(body["mesh"], body_root)
@@ -1336,6 +1355,9 @@ func _build_kart_glb(weight: String) -> void:
 	pivot.rotation = Vector3.ZERO if _bike else Vector3(SW_TILT, 0, 0)
 	body_root.add_child(pivot)
 	steering_wheel = _mi(body.bars if _bike else _static_glb("steering_wheel"), pivot)
+	if weight == "mistral":
+		_wood_rim = true
+		steering_wheel.mesh = body.rim
 	# wheels
 	var species: String = _d["species"]
 	var tread := "block"
@@ -1611,6 +1633,9 @@ func _add_anchors() -> void:
 	grip_r = Marker3D.new()
 	grip_r.name = "HandGrip_R"
 	grip_r.position = Vector3(SW_R, 0, 0)
+	if _wood_rim:
+		grip_l.position.x = -.198
+		grip_r.position.x = .198
 	var holder: Node3D = steering_wheel if steering_wheel != null else wheel_anchor
 	holder.add_child(grip_l)
 	holder.add_child(grip_r)

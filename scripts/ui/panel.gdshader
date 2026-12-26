@@ -10,8 +10,8 @@ shader_type canvas_item;
 
 uniform vec2 size = vec2(400.0, 100.0);
 uniform float radius = 16.0;
-uniform vec4 top_col : source_color = vec4(0.095, 0.155, 0.275, 0.93);
-uniform vec4 bot_col : source_color = vec4(0.035, 0.06, 0.145, 0.93);
+uniform vec4 top_col : source_color = vec4(0.076, 0.244, 0.268, 0.93);
+uniform vec4 bot_col : source_color = vec4(0.024, 0.099, 0.135, 0.93);
 uniform vec4 accent : source_color = vec4(1.0, 0.76, 0.24, 1.0);
 uniform float sel = 0.0;       // 0..1 selection (flood, border, glow)
 uniform float hover = 0.0;     // 0..1 mouse over
@@ -85,8 +85,11 @@ void fragment() {
 	// border
 	float bw = border + s * 1.0;
 	float band = (1.0 - smoothstep(bw - aa, bw + aa, id)) * inside;
-	vec3 bcol = mix(vec3(0.62, 0.64, 1.0), mix(accent.rgb, vec3(1.0), 0.6), max(s, hover * 0.6));
-	float balpha = mix(0.22 + 0.1 * hover, 1.0, s) * (0.65 + 0.35 * (1.0 - v));
+	vec3 bcol = mix(vec3(.88,.76,.53), mix(accent.rgb, vec3(1.0), 0.6), max(s, hover * 0.6));
+	float balpha = mix(0.31 + 0.1 * hover, 1.0, s) * (0.65 + 0.35 * (1.0 - v));
+	// Interior gilded hairline on the larger enamel buttons.
+	float keyline = (1.0-smoothstep(.55,1.6,abs(id-6.0))) * smoothstep(70.,120.,size.y);
+	col = mix(col,mix(vec3(.93,.77,.52),vec3(1.,.952,.806),fl),keyline*(.19+.29*fl)*pattern);
 	// light sweep on select
 	if (sheen >= 0.0) {
 		float x0 = mix(-size.y * 1.2, size.x + size.y * 0.6, sheen);

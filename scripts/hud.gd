@@ -669,14 +669,23 @@ func finish_shot(k: Kart, cam: Camera3D, t: float) -> void:
 	var progress := smoothstep(0., 2.1, t)
 	var up := k.ground_up.lerp(Vector3.UP, .6).normalized()
 	var bay: bool = race.def.get("theme", {}).get("sunburst", false)
-	var angle := finish_card.side * lerpf(.31, .77 if bay else .74, progress)
+	var pilot: bool = k.model.racer_name == "Remy"
+	var angle := finish_card.side * lerpf(.35 if bay else .31, .81 if bay else .74, progress)
 	var arm := k.heading.rotated(up, -angle)
 	var tall: bool = k.char_data.get("chassis", "") in ["titan", "rig"]
 	var distance := lerpf(4.29, 4.42, progress) + (.42 if tall else 0.)
+	# A longer lens lets the driver and both axles share the frame.
+	var focus := .92 if not tall else 1.04
+	if pilot:
+		focus += .117
+		distance += .18
 	cam.fov = lerpf(38.5, 37.5, progress) - (.8 if bay else 0.)
-	cam.global_position = k.position + up * lerpf(.94 if bay else 1.04, 1.24, progress) + arm * distance
-	cam.look_at(k.position + up * (.92 if not tall else 1.04) + arm.cross(up) * (.55 - .11 * progress), up)
-	k.model.grid_gaze = Vector3(.035, -angle * .49, 0.)
+	if bay and pilot:
+		distance += .62
+		cam.fov = lerpf(33., 32., progress)
+	cam.global_position = k.position + up * (lerpf(.94 if bay else 1.04, 1.24, progress) + (.29 if pilot else 0.)) + arm * distance
+	cam.look_at(k.position + up * focus + arm.cross(up) * (.55 - .11 * progress), up)
+	k.model.grid_gaze = Vector3(.035, -angle * (.24 if pilot else .49), 0.)
 	if finish_party:
 		finish_party.pose(k, t, arm, up)
 
