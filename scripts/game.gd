@@ -7,7 +7,7 @@ const RIVALS := 7         # racers beside the player in a normal race (8 karts)
 const GUESTS := preload("res://scripts/drivers/marquee.gd").GUESTS
 const ALL_STARS := preload("res://scripts/drivers/all_stars.gd").RACERS
 const TOUR_RACERS: Array[Dictionary] = [
-	{"name":"Remy", "weight":"medium", "chassis":"mistral", "kart":Color("036b76"), "body":Color("ba6c40"), "accent":Color("ffc478"), "trait":"pilot", "tagline":"Flies the mail across the bay before breakfast."},
+	{"name":"Remy", "weight":"medium", "chassis":"mistral", "kart":Color("02535a"), "body":Color("ba6c40"), "accent":Color("ffc478"), "trait":"pilot", "tagline":"Flies the mail across the bay before breakfast."},
 	{"name":"Lumi", "weight":"light", "kart":Color("7870cf"), "body":Color("9bc4ee"), "accent":Color("a1fff5"), "trait":"wings", "tagline":"Silent on the wing. Loud on the podium."},
 	{"name":"Bram", "weight":"heavy", "kart":Color("136554"), "body":Color("cf813f"), "accent":Color("f8c46d"), "trait":"antlers", "tagline":"Keeps his medals on his antlers."},
 	{"name":"Zuzu", "weight":"medium", "kart":Color("d63159"), "body":Color("d75a30"), "accent":Color("ffebcd"), "trait":"beanie", "tagline":"Knits a new lucky hat for every cup."},
@@ -1070,7 +1070,7 @@ func make_environment(sky_mat: Material) -> Environment:
 ## Soft far-distance blur that gives the scene depth (High and Ultra only).
 func make_camera_attributes(far_dist: float, transition: float) -> CameraAttributesPractical:
 	var ca := CameraAttributesPractical.new()
-	ca.dof_blur_far_enabled = graphics >= 2
+	ca.dof_blur_far_enabled = graphics >= 2 and RenderingServer.get_current_rendering_method() != "gl_compatibility"
 	ca.dof_blur_far_distance = far_dist
 	ca.dof_blur_far_transition = transition
 	ca.dof_blur_amount = 0.06

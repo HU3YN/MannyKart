@@ -668,14 +668,14 @@ func finish_shot(k: Kart, cam: Camera3D, t: float) -> void:
 	# Leave the lower left free for the classification and the official time.
 	var progress := smoothstep(0., 2.1, t)
 	var up := k.ground_up.lerp(Vector3.UP, .6).normalized()
-	var angle := finish_card.side * lerpf(.17, .67, progress)
+	var angle := finish_card.side * lerpf(.31, .74, progress)
 	var arm := k.heading.rotated(up, -angle)
 	var tall: bool = k.char_data.get("chassis", "") in ["titan", "rig"]
-	var distance := lerpf(5.1, 4.74, progress) + (.42 if tall else 0.)
-	cam.fov = lerpf(41., 39.5, progress)
-	cam.global_position = k.position + up * lerpf(1.24, 1.48, progress) + arm * distance
-	cam.look_at(k.position + up * (.94 if not tall else 1.07) + arm.cross(up) * (.90 - .18 * progress), up)
-	k.model.grid_gaze = Vector3(.035, -angle * .78, 0.)
+	var distance := lerpf(4.29, 4.42, progress) + (.42 if tall else 0.)
+	cam.fov = lerpf(38.5, 37.5, progress)
+	cam.global_position = k.position + up * lerpf(1.04, 1.24, progress) + arm * distance
+	cam.look_at(k.position + up * (.92 if not tall else 1.04) + arm.cross(up) * (.55 - .11 * progress), up)
+	k.model.grid_gaze = Vector3(.035, -angle * .49, 0.)
 	if finish_party:
 		finish_party.pose(k, t, arm, up)
 

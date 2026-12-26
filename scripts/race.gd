@@ -45,7 +45,12 @@ var cam_heading := Vector3.FORWARD
 var shake_amt := 0.0
 var fov_boost := 0.0
 var grid_party: GridParty
-var cam_dist := 5.3          # spring: pulls back when the kart surges forward
+const CHASE_DISTANCE := 4.65
+const CHASE_HEIGHT := 2.32
+const CHASE_AIM := -.48
+const CHASE_FOV := 58.
+var chase_fov := CHASE_FOV
+var cam_dist := CHASE_DISTANCE          # spring: pulls back when the kart surges forward
 var cam_dist_v := 0.0
 var cam_base_y := 0.0        # kart height, followed with a little lag (jumps, landings)
 var cam_side := 0.0          # lateral swing into drifts
@@ -1131,7 +1136,8 @@ func _show_results() -> void:
 ## Chase pose at rest: [position, look target]. The intro flyover ends here.
 func _chase_pose() -> Array:
 	var up := player.ground_up.lerp(Vector3.UP, 0.6).normalized()
-	return [player.position - player.heading * 5.3 + up * 2.75, player.position + player.heading * 9.0 + up * 0.35]
+	return [player.position - player.heading * CHASE_DISTANCE + up * CHASE_HEIGHT,
+			player.position + player.heading * 9.0 + up * CHASE_AIM]
 
 
 func _snap_camera() -> void:
@@ -1141,7 +1147,7 @@ func _snap_camera() -> void:
 	var pose := _chase_pose()
 	cam_pos = pose[0]
 	cam_look = pose[1]
-	cam_dist = 5.3
+	cam_dist = CHASE_DISTANCE
 	cam_dist_v = 0.0
 	cam_side = 0.0
 	cam_roll = 0.0
@@ -1149,7 +1155,8 @@ func _snap_camera() -> void:
 	cam_dip = 0.0
 	cam_dip_v = 0.0
 	cam_base_y = 0.0
-	camera.fov = 62.0
+	chase_fov = CHASE_FOV
+	camera.fov = chase_fov
 	camera.global_position = cam_pos
 	camera.look_at(cam_look, Vector3.UP)
 
@@ -1186,12 +1193,12 @@ func _update_camera(dt: float) -> void:
 	if not k.fly.is_empty():
 		air_goal = 1.0 if k.fly[0] == "glide" else (0.75 if k.fly[0] == "cannon" else 0.45)
 	cam_air = lerpf(cam_air, air_goal, 1.0 - exp(-(2.2 if air_goal > cam_air else 1.4) * dt))
-	var d := _spring(cam_dist, cam_dist_v, 5.3 + spd * 0.6 + (0.5 if boosting else 0.0) + cam_air * 2.2, 55.0, 11.0, dt)
+	var d := _spring(cam_dist, cam_dist_v, CHASE_DISTANCE + spd * .43 + (.73 if boosting else 0.) + cam_air * 2.7, 55.0, 11.0, dt)
 	cam_dist = d.x
 	cam_dist_v = d.y
 	# higher chase camera tilted down: the kart sits low in frame and the road
 	# right in front of it (hazards, item boxes) stays clear of sparks and the driver
-	var height := 2.75 + spd * 0.3 + cam_air * 1.1
+	var height := CHASE_HEIGHT + spd * .32 + cam_air * 1.42
 	# the kart's hop off the road is followed with a little lag; landings dip
 	var kq := _surface(k.position, k.track_idx)
 	var kh := (k.position - (kq[0] as Vector3)).dot(kq[1] as Vector3)
@@ -1210,7 +1217,7 @@ func _update_camera(dt: float) -> void:
 	cam_dip = dp.x
 	cam_dip_v = dp.y
 	# swing out and bank gently into drifts and turns
-	var side_goal := k.drift_dir * 0.62 if k.drifting else 0.0
+	var side_goal := k.drift_dir * .81 if k.drifting else 0.0
 	cam_side = lerpf(cam_side, side_goal, 1.0 - exp(-3.2 * dt))
 	var roll_goal := (k.drift_dir * 0.032 if k.drifting else 0.0) + k.in_steer * 0.012 * minf(spd, 1.0)
 	if k.spin_time > 0.0 or back:
@@ -1224,7 +1231,7 @@ func _update_camera(dt: float) -> void:
 	if h < 1.0:
 		cam_pos += (q[1] as Vector3) * (1.0 - h)
 	# look-ahead: aim a little into the coming bend
-	var look_target := k.position + dir * 9.0 + up * 0.35
+	var look_target := k.position + dir * 9.0 + up * CHASE_AIM
 	var ahead_goal := Vector3.ZERO
 	if not back and k.spin_time <= 0.0 and not free_drive:
 		# how much the road turns over the next stretch (independent of where
@@ -1246,11 +1253,22 @@ func _update_camera(dt: float) -> void:
 	var fwd := (cam_look - camera.global_position).normalized()
 	var cup := (Vector3.UP + fwd.cross(Vector3.UP).normalized() * (cam_roll + sroll)).normalized()
 	camera.look_at(cam_look, cup)
+	# A low reverse view keeps the nearest rival visible alongside our kart.
+	if back:
+		var yaw := .24 * clampf(1. - absf(k.lat) / 9., 0., 1.)
+		var arm := cam_heading.rotated(up, -yaw)
+		cam_pos = k.position + arm * (4.25 + cam_air) + up * (1.32 + cam_air)
+		var road := _surface(cam_pos,k.track_idx)
+		var normal: Vector3 = road[1]
+		cam_pos += normal * maxf(0., 1. - (cam_pos - road[0]).dot(normal))
+		camera.global_position = cam_pos
+		camera.look_at(k.position + up * .97 + arm.cross(up) * .64, up)
 	_hide_near_camera()
 	# FOV: widens with speed, kicks out on a boost and eases back
 	fov_boost = maxf(fov_boost - dt * 2.0, 0.0)
-	var target_fov := 62.0 + spd * 7.0 + (7.0 if boosting else 0.0) + fov_boost * fov_boost * 5.0
-	camera.fov = lerpf(camera.fov, target_fov, 1.0 - exp(-(9.0 if target_fov > camera.fov else 3.5) * dt))
+	var target_fov := CHASE_FOV + spd * 6.0 + (7.0 if boosting else 0.0) + fov_boost * fov_boost * 5.0
+	chase_fov = lerpf(chase_fov, target_fov, 1.0 - exp(-(9.0 if target_fov > chase_fov else 3.5) * dt))
+	camera.fov = 44. if back else chase_fov
 	if spans != null:
 		_update_underwater(dt)
 

@@ -862,7 +862,7 @@ static func tyre_geo(r: float, w: float, style: String) -> Array:
 static func design(nm: String) -> Dictionary:
 	match nm:
 		"Remy":
-			return {"species":"pilot", "num":"42", "rim":"turbine", "rim_col":Color("fac378"), "wing":"wing", "exhaust":"triple", "decal":"chevron", "second":Color("fff2d4")}
+			return {"species":"pilot", "num":"42", "rim":"turbine", "rim_col":Color("625547"), "wing":"wing", "exhaust":"triple", "decal":"chevron", "second":Color("fff2d4")}
 		"Lumi":
 			return {"species":"bird", "num":"38", "rim":"star", "rim_col":Color("a1fff5"), "wing":"fan", "exhaust":"twin", "decal":"star", "second":Color("f2f1ff")}
 		"Bram":
