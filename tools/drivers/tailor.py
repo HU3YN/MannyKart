@@ -824,7 +824,7 @@ def tour_driver(key, suit, coat):
             b(.411*d, -.173, 1.835, .105, .081, .109, coat, label="Ear")
             b(.421*d, -.109, 1.842, .071, .036, .071, brown, label="Ear lining")
             # Brass goggles on the forehead. One continuous leather strap at the back.
-            x = .152*d
+            x = .163*d
             rod((x, -.043, 2.012), (x, .092, 2.012), .139, leather, "rubber")
             ring((x, .09, 2.012), .114, .021, (pi/2, 0, 0), gold, "metal")
             b(x, .093, 2.012, .104, .037, .104, "074050", "gloss", "Glass")
@@ -835,8 +835,8 @@ def tour_driver(key, suit, coat):
                 b(x+j*.116,.111,2.012,.011,.007,.011,leather,"rubber","Set screw")
             b(x+.024,.129,2.068,.012,.005,.009,cream,label="Lens glint")
             for z in range(3):
-                sweep("Whisker", [(d*.143,.259,1.601), (d*.315,.22,1.628-z*.032),
-                                    (d*.53,.141,1.669-z*.071)], .006, cream, [1,.8,.1])
+                sweep("Whisker", [(d*.143,.304,1.601), (d*.315,.281,1.642-z*.032),
+                                    (d*.585,.163,1.719-z*.097)], .006, cream, [1,.8,.1])
         if key == "lumi":
             # Two overlapping heart-shaped facial discs, scalloped flight feathers.
             pad = b(.173*d, .114, 1.697, .217, .056, .222, cream, label="Facial disc")
@@ -874,7 +874,7 @@ def tour_driver(key, suit, coat):
             b(d*.19,.113,1.839,.064,.027,.032,cream,label="Brow").rotation_euler.z = -.42*d
         if key == "remy":
             # Separate cheeks leave a soft crease under the nose.
-            b(d*.095,.193,1.592,.157,.088,.075,cream,label="Muzzle")
+            b(d*.095,.198,1.598,.164,.105,.072,cream,label="Muzzle")
             for j in range(3):
                 b(d*(.11+j*.025),.268-j*.007,1.585-.017*(j%2),.008,.006,.009,brown,label="Freckle")
             # Narrow leather headband buckles and curved reflections in the lenses.
@@ -892,6 +892,11 @@ def tour_driver(key, suit, coat):
             strand("Forelock", [(x,-.16,2.002),(x+.045,-.143,2.096),
                                  (x+.11,-.151,2.222+.044*(j==1)),(x+.31,-.252,2.16+.059*(j==1))],
                    .064, brown if j!=1 else coat, .95)
+        for layer in range(5):
+            x = -.185 + .075*layer
+            strand("Forelock", [(x+.12,-.11,2.05),(x+.09,-.052,2.144),
+                   (x+.202,-.095,2.212-.028*layer),(x+.348,-.098,2.219-.047*layer)],
+                   .049, "985e38" if layer%2 else coat, .51)
         # Cream lower jaw sweeps up under the ears. The corners of the smile
         # tuck beneath the two cheek pads.
         b(0,.074,1.489,.317,.161,.158,cream,label="Muzzle")
@@ -906,7 +911,7 @@ def tour_driver(key, suit, coat):
                 strand("Forelock",[(d*x,-.28,2.017),(d*(x+.08),-.40,2.052-j*.026),
                     (d*(x+.133),-.458,2.015-j*.036),
                     (d*(x+.199),-.486,1.984-j*.04)],.069, brown if j==1 else coat,.88)
-            b(d*.088,.264,1.551,.016,.012,.024,cream,label="Tooth")
+            b(d*.094,.275,1.544,.017,.014,.028,cream,label="Tooth")
         # Feather the nape below the headband. Follow the round back of the skull.
         for j in range(-4,5):
             a = j*.237
@@ -929,12 +934,12 @@ def tour_driver(key, suit, coat):
         b(0,-.721,1.98,.091,.018,.065,gold,"metal","Buckle")
         b(0,-.74,1.98,.064,.012,.038,suit,"fabric","Buckle inset")
         b(0,-.753,1.98,.026,.007,.026,gold,"metal","Sun stud")
-        contour("Smile", (0,.226,1.491), (.167,.038,.117),
+        contour("Smile", (0,.227,1.499), (.192,.045,.137),
                 [(-.92,.24,.42,0),(-.78,.50,.74,0),(-.42,.74,.92,0),
                  (.07,.94,1,0),(.6,1,.81,0),(.38,.66,.55,0),(.38,.24,.36,0)], .92, ink_color)
-        b(0,.259,1.431,.075,.011,.034,"f47063","mouth","Smile tongue")
-        b(0,.267,1.644,.083,.048,.05,leather,"rubber","Nose")
-        b(.017,.312,1.664,.022,.005,.006,cream,label="Nose highlight")
+        b(0,.269,1.431,.086,.015,.043,"f47063","mouth","Smile tongue")
+        b(0,.289,1.641,.092,.051,.054,leather,"rubber","Nose")
+        b(.017,.337,1.661,.022,.005,.006,cream,label="Nose highlight")
     if key == "lumi":
         b(0,.207,1.613,.069,.083,.055,sun,"paint","Beak")
         b(0,.223,1.58,.043,.044,.041,sun,label="Beak")
@@ -966,7 +971,7 @@ def new_driver(key, suit):
     beast = key in ("brick", "cedar")
     # Face width, height, complexion, hair and scarf colour.
     w, h, base_color, hair, contrast = {
-        "remy": (.468, .407, "67351f", navy, "004958"),
+        "remy": (.487, .405, "844a2e", navy, "004958"),
         "lumi": (.458, .427, "9bc4ee", navy, sun),
         "bram": (.466, .435, "cf813f", navy, gold),
         "zuzu": (.48, .39, "c44325", navy, navy),
@@ -1019,8 +1024,10 @@ def new_driver(key, suit):
         )
         if human:
             b(d * (w - 0.012), -0.162, 1.655, 0.073, 0.076, 0.094, base_color, label="Ear")
-        x = d * w * (0.38 if human else 0.426)
+        x = d * w * (0.38 if human else .354 if key == "remy" else 0.426)
         z = base + (0.069 if beast else 0.026)
+        if key == "remy":
+            z = 1.736
         y = face_point(face, x, z)
         if key == "lumi":
             y += .038
@@ -1030,28 +1037,34 @@ def new_driver(key, suit):
         if key == "riva" and d < 0:
             wink(face, d, x, z)
         else:
-            rx = .061 if key == "remy" else .067 if key == "lumi" else .043 if human else .052
+            rx = .065 if key == "remy" else .067 if key == "lumi" else .043 if human else .052
             if beast or key in ("rook", "sol", "zuzu", "bram", "remy"):
                 b(x, y, z, rx * 1.38, 0.023, 0.087, cream, label="Eye rim").rotation_euler.z = -d * 0.36
             if key == "remy":
-                b(x,y+.012,z,rx*1.12,.024,.078,"783916","eye","Eye rim amber").rotation_euler.z = -d*.36
+                b(x-d*.009,y+.014,z-.005,rx*.997,.025,.066,"874420","eye","Eye rim amber").rotation_euler.z = -d*.36
             iris = b(
-                x,
-                y + (.022 if key == "remy" else .015),
-                z,
-                rx * (.86 if key == "remy" else 1.),
+                x - (d*.009 if key == "remy" else 0.),
+                y + (.031 if key == "remy" else .015),
+                z - (.004 if key == "remy" else 0.),
+                rx * (.726 if key == "remy" else 1.),
                 0.025,
-                0.064 if human or key == "remy" else 0.072,
+                0.052 if key == "remy" else 0.064 if human else 0.072,
                 ink_color,
                 label="Iris_L" if d < 0 else "Iris_R",
             )
             iris.rotation_euler.z = -d * 0.36
             if key == "remy":
-                b(x-.016,y+.046,z+.026,.015,.007,.016,cream,label="Catchlight")
-                b(x+.022,y+.044,z-.023,.007,.005,.007,cream,label="Catchlight")
+                b(x-.016-d*.009,y+.055,z+.018,.013,.007,.013,cream,label="Catchlight")
+                b(x+.017-d*.009,y+.055,z-.019,.006,.005,.007,cream,label="Catchlight")
             else:
                 b(x - 0.011, y + 0.036, z + 0.024, 0.012, 0.007, 0.014, cream, label="Catchlight")
-        if key not in ("pella", "riva", "lumi", "zuzu"):
+        if key == "remy":
+            # The lid and arched brow follow the curved eye socket.
+            sweep("Eye rim lid", [(x + d*u, y+.012-u*.38,z+v) for u,v in
+                [(-.082,.008),(-.054,.062),(-.014,.086),(.042,.077),(.082,.036),(.096,-.006)]],
+                .011,ink_color,[.24,.8,1.,1.,.9,.26])
+            ink(face, "Brow", x, z+.099, [(-.078*d,.004),(-.029*d,.031),(.009*d,.044),(.064*d,.023),(.089*d,.001)], .017, "301c1b")
+        elif key not in ("pella", "riva", "lumi", "zuzu"):
             tilt = 0.044 if key == "brick" else -0.013
             ink(
                 face,
@@ -1202,8 +1215,8 @@ def arms(root, suit, span, pilot=False):
     cloth = [mat(suit), mat(cream), mat(navy)]
     for side, d in [("L", -1), ("R", 1)]:
         x = span * 0.314 * d
-        shoulder = pivot("Wob_Upper" + side, (x, 0.01, 0.423), root)
-        elbow = pivot("Wob_Lower" + side, (x, 0.30, 0.423), root)
+        shoulder = pivot("Wob_Upper" + side, (x, 0.01, .544 if pilot else .423), root)
+        elbow = pivot("Wob_Lower" + side, (x, 0.30, .544 if pilot else .423), root)
         sleeve(
             shoulder,
             [
@@ -1245,6 +1258,7 @@ def arms(root, suit, span, pilot=False):
             ((-0.062 * d, -0.018, 0.032), (0.043, 0.052, 0.044)),
         ]
         if pilot:
+            palm.scale = (1.28, 1.29, 1.33)
             pads = [((0,.001,0),(.081,.074,.074)), ((-.062*d,.008,.028),(.039,.062,.043))]
             for finger in range(4):
                 offset = finger - 1.5
@@ -1311,7 +1325,12 @@ for name, p in zip(names, colors):
     body_fit = Matrix.Diagonal((span, 0.66, 0.76, 1)) @ Matrix.Translation((0, 0.22, -0.53))
     neck = Vector((0, -0.22, 1.37))
     attachment = Vector((0, 0.008, 0.60 if heavy else 0.574))
-    target = 1.278 if key == "remy" else 1.245 if heavy else 1.19 if small else 1.20
+    if key == "remy":
+        # A taller torso keeps the chin above the screen at driving height.
+        span = .711
+        body_fit = Matrix.Diagonal((span, .737, .934, 1)) @ Matrix.Translation((0, .22, -.53))
+        attachment = Vector((0, .038, .727))
+    target = 1.557 if key == "remy" else 1.245 if heavy else 1.19 if small else 1.20
     scale = (target - attachment.z) / (peak - neck.z)
     head_fit = Matrix.Translation(attachment) @ Matrix.Scale(scale, 4) @ Matrix.Translation(-neck)
     for obj in parts:
@@ -1392,7 +1411,7 @@ for name, p in zip(names, colors):
         return 1.0
 
     weighted = sum(len(o.data.loop_triangles) * priority(o) for o in parts)
-    ratio = min(1.0, (17100 if key == "remy" else 17400) / weighted)
+    ratio = min(1.0, (17500 if key == "remy" else 17400) / weighted)
     for obj in parts:
         if len(obj.data.loop_triangles) > 60:
             dec = obj.modifiers.new("Racing mesh", "DECIMATE")
@@ -1449,7 +1468,7 @@ for name, p in zip(names, colors):
         hue = sum(w * (x - y) ** 2 for w, x, y in zip((0.30, 0.52, 0.18), a, b))
         return hue + (0.08 if first.name.split("_")[0] != second.name.split("_")[0] else 0)
 
-    while len(counts) > (14 if key == "remy" else 11):
+    while len(counts) > (17 if key == "remy" else 11):
         candidates = [
             m
             for m in counts
