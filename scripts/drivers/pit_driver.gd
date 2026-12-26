@@ -50,7 +50,7 @@ class Arm:
 		if lift > 0.:
 			# Sweep around the cheek before curling the glove up. Keep the
 			# elbow outside the torso as the wrist rises past the shoulder.
-			var raised := a + Vector3(.35, .31 + .13 * pump, -.115)
+			var raised := a + Vector3(.39, .36 + .115 * pump, -.06)
 			b = b.lerp(raised, lift) + Vector3(.09, .035, -.10) * sin(PI * lift)
 			wrist = wrist.slerp(Basis.from_euler(Vector3(1.05, -.4, -.3)), lift)
 			outward = outward.lerp(Vector3(.62, -.8, .35), lift)
