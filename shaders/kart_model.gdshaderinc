@@ -216,6 +216,19 @@ void fragment() {
 		tone = w * .115 * kf + mot * .06 * detail - .25 * fold + .23 * stitch;
 		lin += vec3(.066,.051,.035) * stitch;
 		cav = 1. - .16 * max(-w, 0.) * kf - .19 * fold;
+	} else if (k == K_FUR && v_m.w > .34) {
+		// Short facial fur fans out from the muzzle. Hair uses the longer
+		// combed pattern below. Filter both layers before they shimmer.
+		vec3 across = vec3(op.x, op.y - .156 + .34*op.x*op.x, op.z);
+		float tuft = vnoise(across * vec3(40.,64.,36.));
+		float fluff = vnoise(across * vec3(89.,270.,171.) + .64*tuft);
+		float fine = keep(.009,px)*detail;
+		float broad = keep(.034,px)*detail;
+		tone = .14*fluff*fine + .067*tuft*broad;
+		hgt = .00021*fluff*fine + .00025*tuft*broad;
+		cav = 1. - .044*max(-tuft,0.)*broad;
+		vec3 flow = vec3(op.x, -.16, op.z);
+		fib = normalize(mat3(VIEW_MATRIX)*mat3(MODEL_MATRIX)*(flow - on*dot(flow,on)) + vec3(.00001));
 	} else if (k == K_FUR) {
 		// strands combed along the part's own up axis (radial from the crown on top)
 		float th = atan(op.z, op.x);
