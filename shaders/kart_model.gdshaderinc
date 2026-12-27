@@ -217,17 +217,26 @@ void fragment() {
 		lin += vec3(.066,.051,.035) * stitch;
 		cav = 1. - .16 * max(-w, 0.) * kf - .19 * fold;
 	} else if (k == K_FUR && v_m.w > .34) {
-		// Short facial fur fans out from the muzzle. Hair uses the longer
-		// combed pattern below. Filter both layers before they shimmer.
-		vec3 across = vec3(op.x, op.y - .156 + .34*op.x*op.x, op.z);
-		float tuft = vnoise(across * vec3(40.,64.,36.));
-		float fluff = vnoise(across * vec3(89.,270.,171.) + .64*tuft);
-		float fine = keep(.009,px)*detail;
-		float broad = keep(.034,px)*detail;
-		tone = .14*fluff*fine + .067*tuft*broad;
-		hgt = .00021*fluff*fine + .00025*tuft*broad;
-		cav = 1. - .044*max(-tuft,0.)*broad;
-		vec3 flow = vec3(op.x, -.16, op.z);
+		// Groom in object space. Sweep down the nape, outwards over the
+		// cheeks, then break up each wide lock with shorter guard hairs.
+		float front = smoothstep(-.11,.14,-op.z);
+		float fall = op.y + .52*op.x*op.x;
+		vec3 groom = vec3(op.x, fall, op.z-.24*fall);
+		float wave = vnoise(groom*vec3(12.,11.,10.));
+		float x = mix(op.x + .19*op.y*op.x,fall,front);
+		float y = mix(op.y,abs(op.x),front);
+		vec3 comb = vec3(x+.009*wave, y, groom.z+.012*wave);
+		float tuft = vnoise(comb*vec3(49.,12.,39.));
+		float split = vnoise(comb*vec3(119.,24.,83.) + .51*tuft);
+		float silk = vnoise(comb*vec3(293.,47.,182.) + split*.66);
+		float lock = tuft*keep(.054,px)*detail;
+		float tip = split*keep(.023,px)*detail;
+		float strand = silk*keep(.010,px)*detail;
+		// Light tips over shaded roots. Keep the fine relief below 1 mm.
+		tone = .19*lock + .29*tip + .34*strand;
+		hgt = .00063*lock + .00049*tip + .00027*strand;
+		cav = 1. - .17*max(-lock,0.) - .10*max(-tip,0.);
+		vec3 flow = vec3(op.x*(.27+front), -.19+.05*wave, .083);
 		fib = normalize(mat3(VIEW_MATRIX)*mat3(MODEL_MATRIX)*(flow - on*dot(flow,on)) + vec3(.00001));
 	} else if (k == K_FUR) {
 		// strands combed along the part's own up axis (radial from the crown on top)
@@ -364,7 +373,7 @@ void fragment() {
 		float horizon = (INV_VIEW_MATRIX * vec4(reflect(-VIEW,NORMAL),0.)).y;
 		float ribbon = smoothstep(.04,.18,horizon) * (1.-smoothstep(.19,.5,horizon));
 		vec3 tint = mix(vec3(.68,.81,1.), lin, .39);
-		float strength = showcase ? .124 : .109;
+		float strength = showcase ? .102 : .078;
 		EMISSION += tint * strength * (ribbon + .75*fr) * (.55+.45*up) * (1.+grain);
 	}
 	// A local clearcoat reflection uses the same bearing as the sky.
@@ -407,11 +416,11 @@ void fragment() {
 		float lift = (1.-smoothstep(.22,.9,ny)) * smoothstep(-1.,-.42,ny);
 		vec3 sand = mix(vec3(1.,.661,.39),vec3(.48,.51,.88),night_mix);
 		if (k == K_FUR || k == K_FABRIC || k == K_SKIN) {
-			float fibers = k == K_FUR ? .78 : .33;
+			float fibers = k == K_FUR ? .42 : .22;
 			float velvet = edge*edge*near_kart*fibers*(.31+.69*up);
-			EMISSION += sand*velvet*(.39+.5*lin) + lin*sand*lift*.094;
+			EMISSION += sand*velvet*(.39+.5*lin) + lin*sand*lift*.053;
 			ALBEDO *= mix(.84,1.,smoothstep(-.62,.47,ny));
-			EMISSION += lin * near_kart * (.065+.045*up);
+			EMISSION += lin * near_kart * (.034+.032*up);
 		} else if (k == K_TREAD || k == K_WALL || k == K_RUBBER) {
 			ALBEDO *= vec3(.92,.93,.965)*(.71+.39*up);
 			// Dust on the ridges catches light off the pavement. Retain
@@ -481,15 +490,18 @@ void light() {
 	}
 	float d_wrap = clamp((ndl + w) / (1.0 + w), 0.0, 1.0);
 	// the wrapped part is light scattering under the surface, so a cast shadow only partly removes it
-	float att_soft = mix(ATTENUATION, 1.0, 0.4 * soft);
+	float att_soft = mix(ATTENUATION, 1.0, 0.24 * soft);
 	float norm = 1.0 / (1.0 + 0.35 * w);
+	if (OUTPUT_IS_SRGB && LIGHT_IS_DIRECTIONAL) {
+		norm *= 1. - .17*smoothstep(.44,.96,max(ALBEDO.r,max(ALBEDO.g,ALBEDO.b)));
+	}
 	vec3 lc = LIGHT_COLOR / PI;
 	float diff = (d_lam * ATTENUATION + (d_wrap - d_lam) * att_soft) * norm;
 	// colour-rich terminator: a deeper, slightly warmer version of the surface colour
 	float mx = max(max(ALBEDO.r, ALBEDO.g), max(ALBEDO.b, 0.04));
 	vec3 hue = mix(ALBEDO / mx, vec3(1.0, 0.55, 0.45), k == K_SKIN ? 0.32 : 0.2);
 	float band = d_wrap * (1.0 - d_wrap) * 4.0 * (1.0 - d_lam * 0.6);
-	DIFFUSE_LIGHT += lc * (diff + band * att_soft * mix(0.1, 0.42, soft) * hue);
+	DIFFUSE_LIGHT += lc * (diff + band * att_soft * mix(0.085, 0.215, soft) * hue);
 
 	#ifdef DRIVER_SCATTER
 	if (k == K_SKIN && skin_curve > .001 && LIGHT_IS_DIRECTIONAL) {
@@ -530,7 +542,7 @@ void light() {
 		vec3 t = normalize(v_fib - NORMAL * dot(v_fib, NORMAL) + vec3(1e-5));
 		float th = dot(t, H);
 		float sh = pow(max(1.0 - th * th, 0.0), 18.0);
-		spec = sh * 0.05 * mix(vec3(1.0), ALBEDO / mx, 0.5) * smoothstep(0.0, 0.3, ndl) * ATTENUATION;
+		spec = sh * 0.091 * mix(vec3(1.0), ALBEDO / mx, 0.5) * smoothstep(0.0, 0.3, ndl) * ATTENUATION;
 	} else if (k == K_SKIN) {
 		// very broad, faint skin sheen
 		float a = 0.62;
@@ -576,5 +588,10 @@ void light() {
 	float rim = fr * (0.32 + 0.82 * back) * smoothstep(-0.35, 0.45, ndl) * att_soft;
 	vec3 rim_col = mix(vec3(1.0), ALBEDO / mx, 0.55);
 	spec += rim * v_m.w * velvet_rim * rim_col;
+	// Retain the contour of a polished panel at grazing sun angles.
+	// Compress direct highlights before the LDR framebuffer can clip them.
+	if (OUTPUT_IS_SRGB) {
+		spec /= 1. + max(spec.r,max(spec.g,spec.b))*1.52;
+	}
 	SPECULAR_LIGHT += LIGHT_COLOR * spec * SPECULAR_AMOUNT;
 }

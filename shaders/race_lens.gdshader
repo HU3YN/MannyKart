@@ -3,6 +3,7 @@ render_mode unshaded, fog_disabled, cull_disabled, depth_draw_never, depth_test_
 
 uniform sampler2D scene : hint_screen_texture, repeat_disable, filter_linear_mipmap;
 uniform sampler2D distance_map : hint_depth_texture, repeat_disable, filter_nearest;
+uniform vec3 sun_axis = vec3(0.,1.,0.);
 uniform float night = 0.;
 uniform bool fine = false;
 uniform float travel = 0.;
@@ -56,16 +57,26 @@ void fragment() {
 	}
 	float luma = dot(col,vec3(.23,.68,.09));
 	float day = 1.-night;
-	float sun = smoothstep(.13,.83,luma);
-	vec3 warm = mix(vec3(1.025,.985,1.023),vec3(1.075,1.012,.952),sun);
-	col *= mix(vec3(.997,1.012,1.018),warm,day);
-	col = mix(vec3(luma),col,.946);
-	// A soft toe keeps detail in dark rubber. Roll specular peaks into cream.
-	col += vec3(.022,.017,.022)*(1.-sun);
-	vec3 over = max(vec3(0.),col-.79);
-	col -= over*over/(over+.43);
-	vec3 haze = mix(vec3(.32,.35,.63),vec3(.87,.754,.698),day);
-	col = mix(col,haze,far_field*(.044+.035*portrait));
+	// Screen colour has already received directional lighting. Separate
+	// the skylight from the key and roll bright paint into a soft shoulder.
+	float key = smoothstep(.17,.83,luma);
+	vec3 shade = mix(vec3(.98,1.02,1.04),vec3(.952,.988,1.043),day);
+	vec3 lit = mix(vec3(1.044,1.018,1.01),vec3(1.079,1.022,.969),day);
+	col = mix(vec3(luma),col,.94) * mix(shade,lit,key);
+	col += vec3(.024,.020,.032)*(1.-key);
+	vec3 over = max(vec3(0.),col-.755);
+	col -= over*over/(over+.54);
+	// Aerial perspective follows the sun bearing, even in reverse view.
+	// Mask the foreground by metric depth, with a cooler falloff at night.
+	vec2 ndc = uv*2.-1.;
+	vec3 ray_ws = mat3(INV_VIEW_MATRIX)*normalize(vec3(ndc.x/PROJECTION_MATRIX[0].x,ndc.y/PROJECTION_MATRIX[1].y,-1.));
+	float toward = max(dot(ray_ws,sun_axis),0.);
+	float scatter = toward*toward;
+	scatter *= scatter;
+	float air = smoothstep(12.,123.,z)*(1.-smoothstep(.31,.68,ray_ws.y));
+	vec3 mist = mix(vec3(.26,.32,.59),mix(vec3(.69,.78,.94),vec3(1.,.81,.65),scatter),day);
+	col = mix(col,mist,air*(.072+.13*scatter*day));
+	col += vec3(.067,.042,.019)*scatter*scatter*day*smoothstep(4.,64.,z);
 	vec2 axis = uv-.5;
 	col *= 1.-.094*smoothstep(.125,.55,dot(axis,axis));
 	ALBEDO = OUTPUT_IS_SRGB ? col : col*col;

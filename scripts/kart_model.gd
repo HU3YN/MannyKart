@@ -1597,6 +1597,17 @@ func build(c: Dictionary) -> void:
 		_add_body_batch(b)
 		_build_steering_wheel()
 		_build_wheels()
+	# The roadster was fitted around Remy's taller torso. Raise the other
+	# drivers by the extra rim height, keeping the axle and grips fixed.
+	if weight == "mistral" and c.get("name","") != "Remy":
+		var rise := _sw_pos.y - _seat.y - .44
+		const INSERT := "mistral_cushion"
+		if not _part_cache.has(INSERT):
+			var pad := Batch.new()
+			pad.add(rbox(Vector3(.69,rise+.025,.52),.063),m_seat,T(Vector3.UP*(rise*.5-.0125)))
+			_part_cache[INSERT] = _finish_mesh(pad.g)
+		_mi(_part_cache[INSERT],body_root,T(_seat))
+		_seat.y += rise
 	var rp := RACER_DIR + String(c.get("name", "")).to_lower() + ".glb"
 	if c.get("procedural_driver", false) or not has_glb(rp) or not _build_driver_glb(rp):
 		_build_driver(c)

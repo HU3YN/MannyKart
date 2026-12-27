@@ -85,6 +85,8 @@ var roulette_result := ""
 
 # visuals
 var model: KartModel
+# Camera culling is independent of spin-out invulnerability and shield time.
+var camera_distance_sq := INF
 var sparks: Array[GPUParticles3D] = []
 var smoke: Array[GPUParticles3D] = []
 var dust: Array[GPUParticles3D] = []
@@ -1394,7 +1396,7 @@ func _update_effects(dt: float) -> void:
 	elif _dizzy and _dizzy.visible:
 		_dizzy.visible = false
 	# shield
-	shield_mesh.visible = shield_time > 0.0
+	shield_mesh.visible = shield_time > 0.0 and camera_distance_sq >= 2.6 * 2.6
 	if shield_mesh.visible:
 		var age := 10. - shield_time
 		var pulse := 1. + sin(age * 5.) * .018
@@ -1747,7 +1749,7 @@ func _update_transform(dt: float) -> void:
 	model.position = Vector3(0, _susp_y + ripple + spin_hop, 0)
 	model.scale = Vector3(1.0 + _sq * 0.45, 1.0 - _sq, 1.0 + _sq * 0.45)
 	# a quick blink while the kart is still protected after a spin-out
-	model.visible = not (hit_guard > 0.0 and spin_time <= 0.0 and fmod(hit_guard * 8.0, 1.0) < 0.3)
+	model.visible = camera_distance_sq > 2.4 * 2.4 and not (hit_guard > 0.0 and spin_time <= 0.0 and fmod(hit_guard * 8.0, 1.0) < 0.3)
 	model.animate(dt, fspeed, in_steer if spin_time <= 0.0 else 0.0)
 	if spans != null:
 		if gear == null:
