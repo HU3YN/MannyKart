@@ -842,7 +842,7 @@ def otter_head(coat):
 
     # Keep one loop on the colour boundary. The bib wraps around the cheeks
     # and tapers under the ears without any overlapping shells or hard seam.
-    steps = 64
+    steps = 80
     rings = [-1.,-.97,-.89,-.76,-.62,-.48,-.34,-.22,-.11,0.,
              .075,.15,.225,.30,.375,.45,.525,.61,.70,.79,.88,.95,.99,1.]
     vertices, faces = [], []
@@ -865,7 +865,7 @@ def otter_head(coat):
     bpy.context.collection.objects.link(obj)
     obj.location.z = 1.711
     finish(obj,"Otter",coat,"skin_fur")
-    mesh.materials.append(mat("c19973","skin_fur"))
+    mesh.materials.append(mat("d5ac7d","skin_fur"))
     for i,f in enumerate(mesh.polygons):
         f.material_index = int(i < rings.index(0.)*steps or i == len(faces)-2)
 
@@ -890,16 +890,20 @@ def otter_head(coat):
         finish(patch,label,col,"mouth")
 
     def lip(u):
-        return 1.427 + .061*(1.-math.sqrt(1.-u*u)) + .062*u*u
+        return 1.408 + .081*(1.-math.sqrt(1.-u*u)) + .061*u*u
 
     def upper(u):
         return (1.538 + .033*u*u - .021*u**16 + .003*gaussian(u/.22)
                 - .003*gaussian((abs(u)-.36)/.27))
 
-    ribbon("Smile", .138, upper, lip, .009, "4c171a")
-    ribbon("Smile tongue", .081, lambda u: 1.494-.021*u*u,
-           lambda u: lip(.587*u)+.005, .014, "df625a")
+    ribbon("Smile", .151, upper, lip, .009, "4c171a")
+    ribbon("Smile tongue", .09, lambda u: 1.486-.033*u*u,
+           lambda u: lip(.596*u)+.007, .016, "ee7769")
     for d in (-1,1):
+        # Round ivory tips inside the lip, carried by the smile pivot.
+        x = d*.091
+        z = upper(x/.151) - .002
+        b(x,front(x,z)+.010,z,.014,.009,.015,cream,"fabric","Smile incisor")
         for j in range(3):
             x,z = d*(.123+.03*j),1.601+.009*(j%2)
             b(x,front(x,z)+.002,z,.005,.005,.005,coat,"skin_fur",label="Freckle")
@@ -919,18 +923,18 @@ def otter_head(coat):
 def otter_eye(face, d):
     # Shape the entire eye as one cap, cropped by a raised cheek at the
     # bottom. All its colour rings meet exactly, including during blinks.
-    x, z = d*.147, 1.708
+    x, z = d*.147, 1.715
     y = face_point(face,x,z)
     steps = 32
     verts, polys = [], []
-    rings = [.016,.31,.565,.713,.844,1.]
+    rings = [.016,.31,.476,.597,.736,1.]
     def eye_surface(u,v,r):
         return -.408*u-.31*v+.012+.023*(1-r*r)
     for j,r in enumerate(rings):
         for i in range(steps):
             a = tau*i/steps
-            u = .073*r*cos(a)-.010*(1-r)
-            v = .065*r*sin(a)
+            u = .075*r*cos(a)-.016*(1-r)
+            v = .069*r*sin(a)+.006*(1-r)
             if v < 0:
                 v *= .59+.38*cos(a)**2
             verts.append((d*u,eye_surface(u,v,r),v))
@@ -946,19 +950,19 @@ def otter_eye(face, d):
     bpy.context.collection.objects.link(eye)
     eye.location = (x,y,z)
     finish(eye,"Iris_L" if d<0 else "Iris_R","231411","mouth")
-    mesh.materials.append(mat("623018","mouth"))
-    mesh.materials.append(mat(cream,"fabric"))
+    mesh.materials.append(mat("8b451a","eye"))
+    mesh.materials.append(mat(cream,"eye"))
     for i,f in enumerate(mesh.polygons[:-1]):
         if i//steps in [2,3]:
             f.material_index = 1
         if i//steps == 4:
             f.material_index = 2
     u, v = -.015*d-.007,.025
-    b(x+d*u,y+eye_surface(u,v,.45)+.002,z+v,.010,.006,.010,cream,"fabric","Catchlight")
+    b(x+d*u,y+eye_surface(u,v,.45)+.002,z+v,.012,.007,.012,cream,"eye","Catchlight")
     sweep("Eye rim lid",[(x+d*u,y+eye_surface(u,v,.96),z+v) for u,v in
-        [(-.074,.001),(-.047,.050),(.002,.065),(.050,.048),(.074,-.006)]],
+        [(-.075,.002),(-.048,.055),(.002,.069),(.050,.052),(.075,-.006)]],
         .010,"391f1c",[.26,.93,1.,.91,.11])
-    ink(face,"Brow",x,z+.078,[(-.066*d,-.005),(-.023*d,.019),(.019*d,.025),(.079*d,-.003)],.016,"391f1c")
+    ink(face,"Brow",x,z+.082,[(-.066*d,.009),(-.023*d,.029),(.019*d,.025),(.079*d,-.003)],.014,"391f1c")
 
 
 def tour_driver(key, suit, coat):
@@ -1115,7 +1119,7 @@ def new_driver(key, suit):
     beast = key in ("brick", "cedar")
     # Face width, height, complexion, hair and scarf colour.
     w, h, base_color, hair, contrast = {
-        "remy": (.487, .405, "743c22", navy, "004958"),
+        "remy": (.487, .405, "93502a", navy, "004958"),
         "lumi": (.458, .427, "9bc4ee", navy, sun),
         "bram": (.466, .435, "cf813f", navy, gold),
         "zuzu": (.48, .39, "c44325", navy, navy),
