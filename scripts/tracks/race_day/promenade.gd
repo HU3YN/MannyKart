@@ -53,6 +53,8 @@ func build(builder: TrackBuilder) -> void:
 		if lots.size()>=34:
 			break
 	_borders()
+	if b.th.scenery == "tropical" and not night:
+		_seafront()
 	if not villas.is_empty():
 		_row(villas,tints,2)
 	if not inns.is_empty():
@@ -143,3 +145,144 @@ func _borders() -> void:
 		_oval(m,at+Vector3(.37,.21,0),Vector3(.44,.29,.37),
 			"f1f7ff" if snow else ("ffbe44" if desert else ("e74798" if j%2 else "c32155")))
 	b._multi(m.commit(),planters,[],b._vmat(.81),false).visibility_range_end=123.
+
+
+# Low colonnades around the outside of bends, with open views on the
+# waterfront side. Local +X faces the asphalt. Keep the racing line and
+# takeoff/landing corridors free of scenery even on stacked sections.
+func _seafront() -> void:
+	var td := b.td
+	var palms: Array[Transform3D] = []
+	var arcades: Array[Transform3D] = []
+	var drapes: Array[Transform3D] = []
+	var tints: Array[Color] = []
+	var avenue: bool = b.def.get("name","") == "Sunset Lagoon"
+	var spacing := 108 if avenue else 156
+	# Cluster flowers at the grid without planting trees inside the pit lane.
+	for station in range(-80,104,9):
+		var i := td.widx(station)
+		for side: float in [-1.,1.]:
+			var barrier := td.hw[i]+TrackData.SHOULDER
+			var base := td.point_at(i,side*(barrier+1.12))
+			var facing := b._flat_frame(i).rotated(Vector3.UP,PI if side>0. else 0.)
+			if absf(base.y-b.height_at(base.x,base.z))<1.2:
+				if station<0 or side>0.:
+					drapes.append(Transform3D(facing,base))
+				if (station<0 or station>80) and (i/9)%2==0:
+					palms.append(Transform3D(facing.scaled(Vector3.ONE*.81),base-Vector3.UP*.64))
+	for start in range(119,td.n-82,spacing):
+		var outside := -1. if td.fwd[start-23].dot(td.right[start+23]) > 0. else 1.
+		for j in range(0,8):
+			var i := start+j*8
+			var edge := td.hw[i]+TrackData.SHOULDER
+			var basis := b._flat_frame(i)
+			for side: float in [-1.,1.]:
+				if j%2 == 0 and (side == outside or j%4 == 0):
+					var at := td.point_at(i,(edge+2.6)*side)
+					var h := b.height_at(at.x,at.z)
+					if h > .15 and absf(h-at.y)<2.3 and b.track_dist_at(at.x,at.z)>edge-.4:
+						at.y = h-.36
+						var size := rng.randf_range(.64,.91)
+						var turn := Basis(Vector3.UP,rng.randf_range(-1.1,1.1)+(PI if side>0. else 0.))
+						palms.append(Transform3D(basis*turn.scaled(Vector3.ONE*size),at))
+			if absf(td.curv[i])>.033:
+				continue
+			var facing := basis.rotated(Vector3.UP,PI if outside>0. else 0.)
+			if j in [1,3,5]:
+				var foundation := td.point_at(i,(edge+7.4)*outside)
+				var floor_y := b.height_at(foundation.x,foundation.z)
+				var rear := foundation-facing.x*7.5
+				if floor_y<.3 or absf(floor_y-foundation.y)>2.9 or b.track_dist_at(rear.x,rear.z)<edge+6. or b.track_dist_at(foundation.x,foundation.z)<edge+3.:
+					continue
+				foundation.y = floor_y
+				arcades.append(Transform3D(facing,foundation))
+				tints.append([Color.WHITE,Color("ffcfba"),Color("ffe2b8")][(start/spacing)%3])
+			else:
+				var ledge := td.point_at(i,(edge+1.15)*outside)
+				if absf(ledge.y-b.height_at(ledge.x,ledge.z))<.92:
+					drapes.append(Transform3D(facing,ledge))
+	frame = Transform3D.IDENTITY
+	# These compact batches are culled separately, so distant fronds
+	# and flowers don't stay in the draw list for the entire circuit.
+	var canvas := b._vmat(.78,true)
+	if not palms.is_empty():
+		var palm := _palm()
+		for j in range(0,palms.size(),10):
+			var row := b._multi(palm,palms.slice(j,j+10),[],canvas)
+			row.visibility_range_end = 212.
+			if Game.graphics > 0:
+				row.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	if not arcades.is_empty():
+		var arcade := _arcade()
+		for j in range(0,arcades.size(),6):
+			var row := b._multi(arcade,arcades.slice(j,j+6),tints.slice(j,j+6),canvas)
+			row.visibility_range_end = 259.
+			if Game.graphics > 0:
+				row.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	if not drapes.is_empty():
+		var pavilion := _balustrade()
+		for j in range(0,drapes.size(),6):
+			b._multi(pavilion,drapes.slice(j,j+6),[],canvas,false).visibility_range_end=144.
+
+
+func _balustrade() -> Mesh:
+	var m := MB.new()
+	_box(m,Vector3(-.44,.5,0.),Vector3(1.1,2.1,7.5),STONE)
+	for z in [-3.62,0.,3.62]:
+		_box(m,Vector3(0,1.75,z),Vector3(.19,1.25,.16),GILT)
+		_oval(m,Vector3(0.,2.41,z),Vector3(.16,.18,.16),GILT)
+	for h in [1.69,2.23]:
+		_box(m,Vector3(0.,h,0.),Vector3(.16,.11,7.4),GILT)
+	silk = m
+	for z in [-1.8,1.8]:
+		_swag(z)
+	for j in 11:
+		var z := j*.68-3.4
+		var center := Vector3(.03,1.28+.16*cos(z*2.),z)
+		_oval(m,center,Vector3(.52,.41,.57),"1d6140")
+		for k in 2:
+			var tip := center+Vector3(.39,.15+.21*sin(k*2.4+j),.34*(k-.5))
+			_oval(m,tip,Vector3(.22,.23,.26),["df2460","ff7999","af1a52"][(k+j)%3])
+	return m.commit()
+
+
+func _arcade() -> Mesh:
+	var m := MB.new()
+	_box(m,Vector3(-4.,2.,0.),Vector3(7.,15.,15.8),"e99770")
+	for y in [4.78,9.44]:
+		_box(m,Vector3(-3.6,y,0.),Vector3(8.75,.51,16.09),CREAM)
+		_box(m,Vector3(-3.6,y+.28,0.),Vector3(8.89,.12,16.18),GILT)
+	for z in [-6.,-2.,2.,6.]:
+		# Recessed arched windows, shutters, striped awnings and terraces.
+		for h in [0.,4.74]:
+			var base := Vector3(-.36,h,z)
+			_box(m,base+Vector3(0.,1.29,0.),Vector3(.35,3.52,2.9),INK)
+			# A continuous stone arch replaces individual wedge boxes.
+			var mid := base+Vector3(.19,3.,0.)
+			var cream := Color(LINEN).srgb_to_linear()
+			var shade := Color(INK).srgb_to_linear()
+			var hub := m.add(mid,Vector3.RIGHT,Vector2.ZERO,shade)
+			for j in 13:
+				var a := PI*j/12.
+				var radial := Vector3(0,sin(a),cos(a))
+				var edge := m.add(mid+radial*1.46,Vector3.RIGHT,Vector2.ZERO,shade)
+				m.add(mid+radial*1.45,Vector3.RIGHT,Vector2.ZERO,cream)
+				m.add(mid+radial*1.69,Vector3.RIGHT,Vector2.ZERO,cream)
+				if j:
+					m.tri(hub,edge-3,edge)
+					m.quad(edge-2,edge-1,edge+2,edge+1)
+			_box(m,base+Vector3(.21,2.21,0.),Vector3(.12,.12,2.9),GILT)
+			_box(m,base+Vector3(.21,2.3,0.),Vector3(.13,4.02,.11),GILT)
+		for j in 9:
+			var color := LINEN if j%2 else JADE
+			_box(m,Vector3(.42,3.81,z+(j-4)*.398),Vector3(2.14,.15,.4),color,Basis(Vector3.BACK,-.35))
+			_box(m,Vector3(1.39,3.31,z+(j-4)*.398),Vector3(.11,.38,.4),color)
+		for j in 4:
+			_oval(m,Vector3(.67,5.59+.15*sin(j*3.1),z-1.42+j*.94),Vector3(.48,.46,.65),"de477a" if j%3 else "236044")
+	for z in [-7.96,-4.,0.,4.,7.96]:
+		_box(m,Vector3(.01,2.42,z),Vector3(.84,14.,.52),CREAM)
+		_box(m,Vector3(.06,9.89,z),Vector3(1.12,1.,.87),LINEN)
+		_box(m,Vector3(.46,6.98,z),Vector3(.14,3.01,.2),STONE)
+	_box(m,Vector3(.63,5.93,0.),Vector3(.13,.11,16.),GILT)
+	_box(m,Vector3(-.17,10.08,0.),Vector3(.94,.43,16.1),CORAL)
+	return m.commit()

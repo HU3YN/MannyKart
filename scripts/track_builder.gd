@@ -1731,7 +1731,7 @@ func _build_tyre_walls() -> void:
 
 ## Catch fences along the start / finish straight.
 func _build_fences() -> void:
-	if th["scenery"] == "night":
+	if th["scenery"] in ["night", "tropical"]:
 		return
 	var mb := MB.new()
 	var posts := MB.new()

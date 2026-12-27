@@ -20,7 +20,7 @@ static func install(parent: Node3D, span: float, theme: Dictionary, key: int,
 	enamel.set_shader_parameter("livery", color)
 	enamel.set_shader_parameter("glow", clampf(theme.glow, 0., 1.))
 	var canopy := CANOPY
-	if theme.get("sunburst", false):
+	if theme.get("sunburst", false) or (theme.scenery == "tropical" and theme.stars < .3):
 		canopy = "res://assets/tracks/race_day/bay.glb"
 		color = Color("cf4936")
 		enamel.set_shader_parameter("livery", color)
