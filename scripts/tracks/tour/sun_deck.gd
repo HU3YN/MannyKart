@@ -116,8 +116,9 @@ func _terrace(i: int) -> void:
 func _swag(z: float) -> void:
 	for strip in 3:
 		var shade := Color(LINEN if strip == 1 else JADE).srgb_to_linear()
-		for j in 33:
-			var u := j/32.
+		var steps := 12 if compact else 32
+		for j in steps+1:
+			var u := float(j)/steps
 			var arc := sin(PI*u)
 			for k in 2:
 				var t := (strip+k)/3.
@@ -212,8 +213,11 @@ func _flowers() -> Mesh:
 func _palm() -> Mesh:
 	var m := MB.new()
 	var crown := Vector3.ZERO
-	for row in 37:
-		var u := row/36.
+	var rings := 12 if compact else 36
+	var leaves := 12 if compact else 18
+	var segments := 8 if compact else 17
+	for row in rings+1:
+		var u := float(row)/rings
 		crown = Vector3(1.87*u*u,17.*u,.12*sin(6.*u))
 		var r := (.49-.225*u)*(1. if row%2 else 1.13)
 		for k in 9:
@@ -225,17 +229,17 @@ func _palm() -> Mesh:
 				var ix := m.v.size()-9+k
 				var end := ix+1 if k!=8 else ix-8
 				m.quad(ix-9,end-9,end,ix)
-	for f in 18:
+	for f in leaves:
 		var angle := f*2.39996
 		var forward := Vector3(sin(angle),0,cos(angle))
 		var across := forward.cross(Vector3.UP)
 		var length := rng.randf_range(4.1,6.3)
 		var dip := rng.randf_range(1.1,6.8)
 		var c := Color(["4c7928","6a8d2b","2f652c"][f%3]).srgb_to_linear()
-		for j in 17:
-			var t := j/17.
+		for j in segments:
+			var t := float(j)/segments
 			var p := crown+forward*(t*length)+Vector3.UP*(t*(3.85-dip*t))
-			var s := (j+1.)/17.
+			var s := (j+1.)/segments
 			var q := crown+forward*(s*length)+Vector3.UP*(s*(3.85-dip*s))
 			for d in [-1.,1.]:
 				var spread := (.16+.71*sin(t*PI)) * rng.randf_range(.82,1.13)
