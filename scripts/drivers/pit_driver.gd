@@ -180,12 +180,12 @@ func driver_update(s: DriverState, dt: float) -> void:
 		# Follow the sloping muzzle as the jaw closes. A short, soft smile
 		# opens wider on a pass, boost or the winning wave.
 		var delight := clampf(maxf(lift, happy + thrust*.76 + (.36 if s.frozen else 0.)), 0., 1.)
-		var close := .33 * (1.-delight)
+		var close := .20 * (1.-delight)
 		var shape := Basis.IDENTITY
 		shape.y = Vector3(0., 1.-close, close*.58)
 		grin.transform = lip_rest * Transform3D(shape, Vector3(0.,0.,-.011*close))
 		head.rotation.z += .069*(1.-absf(lean)*.5) + breath*.014
-		head.rotation.x += .043 + .035*delight
+		head.rotation.x += .095 + .069*delight
 		eyes.scale.y *= 1. - .108*delight
 	if lift > 0.:
 		jacket.rotation.z += lift * .055
