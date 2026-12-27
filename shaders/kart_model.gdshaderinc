@@ -25,8 +25,11 @@ uniform vec4 slot_cols[8];
 uniform bool showcase = false;
 uniform int paint_finish = 0;
 uniform float night_mix = 0.;
-uniform bool harbor_light = false;
-uniform sampler2D port : source_color, filter_linear_mipmap, repeat_enable;
+#include "res://assets/tracks/reflections/horizon.gdshaderinc"
+uniform bool course_reflections = false;
+uniform float immersion = 0.;
+uniform float dusk = 0.;
+uniform float rolling = 0.;
 // colour richness (applied in linear light, greys and whites unchanged)
 uniform float saturation : hint_range(0.0, 2.0) = 1.07;
 uniform float slot_saturation : hint_range(0.0, 2.0) = 1.13;
@@ -62,6 +65,7 @@ const int K_GLOW = 11;
 const int K_MOUTH = 12;
 
 varying vec4 v_m;      // highlight roughness, metallic, coat, sheen
+varying float v_bounce;
 varying float v_slot;
 varying float v_kind;
 varying float v_aux;   // tyres: radius / tyre radius
@@ -233,7 +237,9 @@ void fragment() {
 		float tip = split*keep(.023,px)*detail;
 		float strand = silk*keep(.010,px)*detail;
 		// Light tips over shaded roots. Keep the fine relief below 1 mm.
-		tone = .19*lock + .29*tip + .34*strand;
+		tone = .235*lock + .32*tip + .37*strand;
+		// Soft undercoat peeks through the darker partings in the long locks.
+		lin *= mix(vec3(1.), vec3(.95,.83,.78), max(0.,-lock));
 		hgt = .00063*lock + .00049*tip + .00027*strand;
 		cav = 1. - .17*max(-lock,0.) - .10*max(-tip,0.);
 		vec3 flow = vec3(op.x*(.27+front), -.19+.05*wave, .083);
@@ -284,7 +290,7 @@ void fragment() {
 			float sp = 6.2832 * rt / n_s;
 			float sip = pow(0.5 + 0.5 * cos(th * n_s + abs(op.x) / max(rt, 0.1) * 10.), 6.0);
 			float rib = 0.5 + 0.5 * cos(op.x / max(rt, 0.1) * 30.0);
-			float kf = keep(sp, px) * detail;
+			float kf = keep(sp, px) * detail * (1.-rolling);
 			float kr = keep(6.2832 * max(rt, 0.1) / 30.0, px) * detail;
 			hgt = -(sip * 0.0013 * kf + rib * 0.00025 * kr);
 			cav = 1.0 - 0.5 * groove - 0.2 * sip * kf;
@@ -296,6 +302,7 @@ void fragment() {
 			// Raised shoulder bead and a broken stripe stamped into the sidewall.
 			float band = (1. - smoothstep(.008,.023,abs(v_aux-.805))) * keep(.061,px) * detail;
 			float ticks = band * smoothstep(-.55,-.25,cos(th * 36. + v_aux*16.));
+			ticks = mix(ticks,.36*band,rolling);
 			lin += vec3(.105,.094,.075) * ticks;
 			hgt = ring * .00036 * kr + ticks * .0008;
 			tone = vnoise(op * 150.0) * 0.06 * keep(0.012, px) * detail;
@@ -319,6 +326,7 @@ void fragment() {
 		NORMAL = bump(NORMAL, VERTEX, hgt);
 	}
 	v_fib = fib;
+	v_bounce = 1.-smoothstep(12.,36.,length(VERTEX));
 	METALLIC = v_m.y;
 
 	// environment reflection per material (the sun highlight is shaped in light())
@@ -367,46 +375,55 @@ void fragment() {
 	float nv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	float fr = pow(1.0 - nv, 3.0);
 	EMISSION = lin * COLOR.a * 4.0 + lin * fr * v_soft * velvet_glow;
-	// Reflect the horizon as a soft ribbon over curved clearcoat, with a
-	// separate low-contrast pearl tint at grazing angles.
-	if (k == K_PAINT && (si == 0 || paint_finish != 1)) {
+	// Use a prefiltered district panorama on nearby vehicles. The low preset
+	// and studio retain the softbox highlights without a texture read.
+	bool coated = k == K_PAINT && (si == 0 || paint_finish != 1);
+	float reflection = 0.;
+	if (course_reflections && (k == K_METAL || k == K_GLOSS || coated)) {
+		reflection = 1. - smoothstep(9.,22.,length(VERTEX));
+		if (reflection > .001) {
+			vec3 dir = mat3(INV_VIEW_MATRIX) * reflect(-VIEW,NORMAL);
+			float lod = clamp(log2(1.+px*295.) + (rough_env-.23)*2., .82, 4.8);
+			vec3 ray = dir;
+			ray.y *= .79 + .21*dir.y*dir.y;
+			vec3 env_color = horizon_sample(ray,lod);
+			float pole = smoothstep(.88,.997,abs(dir.y));
+			vec3 zenith = mix(vec3(.59,.77,.99),vec3(.09,.08,.26),night_mix);
+			if (!OUTPUT_IS_SRGB) zenith *= zenith;
+			env_color = mix(env_color,dir.y > 0. ? zenith : vec3(.12),pole);
+			float luma = dot(env_color, vec3(.24,.65,.11));
+			float ground = smoothstep(-.64,.08,dir.y);
+			// Suppress the road under the car. Draw a fine, warm glint
+			// along the boundary where the enamel rolls into the light.
+			vec3 radiance = env_color*(.40+.65*ground)*(.62+.75*luma);
+			radiance *= mix(vec3(1.), vec3(.35,.56,.94), dusk);
+			radiance = mix(radiance, vec3(.02,.22,.29)*(.33+.67*ground), immersion);
+			if (k == K_METAL) {
+				// Reserve the bright end of the metal response for reflected
+				// windows and sky. Keep gold warm even in the shade.
+				ALBEDO *= mix(1.,.26+.16*ground,reflection);
+				SPECULAR *= 1.-.65*reflection;
+				EMISSION += lin * radiance * (OUTPUT_IS_SRGB ? .81 : 1.16) * reflection;
+			} else if (k == K_GLOSS) {
+				EMISSION += radiance * (.067+.12*fr) * reflection;
+				// A small sky catchlight travels over the cornea or visor.
+				float gleam = dot(NORMAL,vec3(-.29,.38,.878));
+				EMISSION += vec3(1.,.946,.84) * smoothstep(.982,.999,gleam) * .49 * reflection;
+			} else {
+				float pearl = paint_finish == 2 ? 1.32 : 1.;
+				float amount = (.195+.385*fr+.058*up) * pearl;
+				ALBEDO *= 1. - (.19+.21*fr)*reflection;
+				SPECULAR *= 1.-.58*reflection;
+				EMISSION += radiance * amount * reflection;
+			}
+		}
+	}
+	if (coated) {
 		float horizon = (INV_VIEW_MATRIX * vec4(reflect(-VIEW,NORMAL),0.)).y;
 		float ribbon = smoothstep(.04,.18,horizon) * (1.-smoothstep(.19,.5,horizon));
 		vec3 tint = mix(vec3(.68,.81,1.), lin, .39);
 		float strength = showcase ? .102 : .078;
-		EMISSION += tint * strength * (ribbon + .75*fr) * (.55+.45*up) * (1.+grain);
-	}
-	// A local clearcoat reflection uses the same bearing as the sky.
-	// Only nearby gloss, brass and clearcoat sample the harbor. Select a
-	// coarser mip as the kart recedes to keep the skyline stable in motion.
-	if (harbor_light && (k == K_METAL || k == K_GLOSS || (k == K_PAINT && paint_finish != 1))) {
-		float near_mask = 1. - smoothstep(8.,22.,length(VERTEX));
-		if (near_mask > .001) {
-			vec3 dir = mat3(INV_VIEW_MATRIX) * reflect(-VIEW,NORMAL);
-			float u = fract(atan(dir.x,dir.z)*(3./TAU)+.235)*.953;
-			float v = clamp(.719 - dir.y*.87, .014, .978);
-			float lod = clamp(log2(1.+px*480.), 1.35, 5.);
-			vec3 sky = textureLod(port,vec2(u,v),lod).rgb;
-			if (u < .047) {
-				vec3 overlap = textureLod(port,vec2(u+.953,v),lod).rgb;
-				sky = mix(overlap,sky,smoothstep(.002,.045,u));
-			}
-			float light = smoothstep(-.10,.06,dir.y);
-			float clouds = smoothstep(.57,.93,dot(sky,vec3(.28,.58,.14)));
-			vec3 reflected = sky * (.56+.63*clouds);
-			reflected = mix(vec3(.105,.084,.074),reflected,light);
-			// The dark underside of the wheel arches and the pavement are
-			// visible between the bright bands on the turned metalwork.
-			if (k == K_METAL) {
-				ALBEDO *= mix(1.,.55+.26*light,near_mask);
-				EMISSION += lin * reflected * .69 * near_mask;
-			} else {
-				float amount = k == K_GLOSS ? .117 : .31;
-				amount *= (1.+fr*1.45) * (.67+.33*up);
-				ALBEDO *= 1. - .12*near_mask;
-				EMISSION += reflected * amount * near_mask;
-			}
-		}
+		EMISSION += tint * strength * (ribbon + .75*fr) * (.55+.45*up) * (1.+grain) * (1.-reflection);
 	}
 	{
 		// Keep a warm reflected edge on the down-sun side. The bounce
@@ -416,11 +433,19 @@ void fragment() {
 		float lift = (1.-smoothstep(.22,.9,ny)) * smoothstep(-1.,-.42,ny);
 		vec3 sand = mix(vec3(1.,.661,.39),vec3(.48,.51,.88),night_mix);
 		if (k == K_FUR || k == K_FABRIC || k == K_SKIN) {
-			float fibers = k == K_FUR ? .42 : .22;
+			float fibers = k == K_FUR ? .51 : .21;
 			float velvet = edge*edge*near_kart*fibers*(.31+.69*up);
 			EMISSION += sand*velvet*(.39+.5*lin) + lin*sand*lift*.053;
 			ALBEDO *= mix(.84,1.,smoothstep(-.62,.47,ny));
 			EMISSION += lin * near_kart * (.034+.032*up);
+			if (course_reflections && k != K_FABRIC) {
+				// Broad, warm bounce from the track on the camera side. Keep
+				// white muzzles neutral and the silhouette distinct in shadow.
+				float dark = 1.-smoothstep(.37,.91,max(c.r,max(c.g,c.b)));
+				float fill = smoothstep(-.48,.89,dot(NORMAL,vec3(.49,.13,.86)));
+				vec3 card = mix(vec3(1.,.82,.63),vec3(.58,.72,1.),max(dusk,night_mix));
+				EMISSION += card * lin * (.016+.103*dark)*fill*near_kart*cav;
+			}
 		} else if (k == K_TREAD || k == K_WALL || k == K_RUBBER) {
 			ALBEDO *= vec3(.92,.93,.965)*(.71+.39*up);
 			// Dust on the ridges catches light off the pavement. Retain
@@ -433,7 +458,7 @@ void fragment() {
 				// Circumferential wear on the rolling face, filtered at distance.
 				float crown = keep(.019,px) * detail;
 				float ribs = .5 + .5*cos(op.x*284.);
-				bounce *= .95 + crown*(.18*ribs-.055);
+				bounce *= .95 + crown*(.18*ribs-.055) + rolling*(.18+.27*ribs)*crown;
 			}
 			EMISSION += near_kart*(vec3(1.,.913,.858)*road*bounce + vec3(.16,.147,.149)*edge*edge*up);
 			ROUGHNESS = .77;
@@ -444,10 +469,10 @@ void fragment() {
 			float silver = smoothstep(-.16,.012,ray.y)*(1.-smoothstep(.075,.44,ray.y));
 			vec3 sky_fill = mix(vec3(.78,.855,1.),vec3(.98,.72,.39),smoothstep(-.1,.39,ray.x));
 			float strength = k == K_METAL ? .33 : (paint_finish == 1 ? 0. : .127);
-			EMISSION += sky_fill*silver*strength*near_kart*(.54+.46*lin);
+			EMISSION += sky_fill*silver*strength*near_kart*(1.-.89*reflection)*(.54+.46*lin);
 			float polish = k==K_METAL ? .48 : (paint_finish == 1 ? .0 : .153);
 			float heel = smoothstep(.15,.51,edge)*(1.-smoothstep(.58,.95,edge));
-			EMISSION += (sand * (.25*lift + heel*.47 + edge*edge*.64)) * polish * near_kart;
+			EMISSION += (sand * (.25*lift + heel*.47 + edge*edge*.64)) * polish * near_kart * (1.-.77*reflection);
 		}
 	}
 	// At close range show the curved glass around the light. A headlamp
@@ -510,6 +535,25 @@ void light() {
 		DIFFUSE_LIGHT += lc * ATTENUATION * .52 * (skin_diffusion(ndl, skin_curve) - d_lam);
 	}
 	#endif
+
+	// Soft, camera-side pavement bounce under the brow, chassis and
+	// overhangs. Gate it with actual sun visibility so lit fur and cream
+	// trim retain texture. No second directional light or shadow cascade.
+	if (LIGHT_IS_DIRECTIONAL && !showcase && k != K_GLOW) {
+		float daylight = 1. - max(night_mix,dusk);
+		float shade = 1.-smoothstep(.04,.66,d_lam*ATTENUATION);
+		float card = smoothstep(-.54,.93,dot(NORMAL, vec3(.57,.28,.77)));
+		float bounce = mix(.071,.26,soft) * (.22+.78*card) * shade;
+		bounce *= (1.-.49*smoothstep(.65,.97,mx)) * (.54+.46*daylight);
+		vec3 sand = mix(vec3(.42,.49,.81),vec3(1.,.783,.548),daylight);
+		float range_fade = v_bounce;
+		DIFFUSE_LIGHT += sand * bounce * range_fade * (1.-.78*immersion);
+		// The long warm edge is strongest on fur facing away from camera.
+		float silhouette = 1.-clamp(dot(NORMAL,VIEW),0.,1.);
+		float edge_light = smoothstep(.17,.91,dot(NORMAL,vec3(-.81,.58,-.05)));
+		SPECULAR_LIGHT += sand * edge_light * silhouette * silhouette
+				* range_fade * (.048+.22*soft) * (1.-.75*immersion);
+	}
 
 	// A soft bounce for moonlit courses. Use the directional key to scale
 	// it out at daylight levels. No extra light or shadow pass per kart.

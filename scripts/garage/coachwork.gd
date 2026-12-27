@@ -303,12 +303,57 @@ func _roadster() -> void:
 			var gauge := PackedFloat32Array()
 			for i in 49:
 				var t := i/48.
-				coil.append(lo.lerp(hi,.14+.74*t)+Vector3(.05*cos(TAU*t*5.),0,.05*sin(TAU*t*5.)))
-				gauge.append(.015)
+				coil.append(lo.lerp(hi,.14+.74*t)+Vector3(.053*cos(TAU*t*5.),0,.053*sin(TAU*t*5.)))
+				gauge.append(.017)
 			batch.add(K.tube(coil,gauge,6),gold)
 		_pipe(.244*d,.316,1.387,.069)
 		_rod(Vector3(.244*d,.316,1.342),Vector3(.244*d,.316,1.386),.078,gold)
 		_rod(Vector3(.244*d,.316,1.385),Vector3(.244*d,.316,1.397),.059,black)
+
+	# The tail follows a boat-deck profile. Two saddle leather straps wrap
+	# around the rear luggage cover, with rolled seams and brass catches.
+	var hide := K.L(Color("743723"), .51, 0., 0., .075, 0., K.K_PLASTIC)
+	var welt := K.plastic(Color("b47143"))
+	for d: int in [-1,1]:
+		var belt := K.Geo.new()
+		var seam := PackedVector3Array()
+		var sizes := PackedFloat32Array()
+		for i in range(18,24):
+			var pos := _panel(i, d*.642)
+			var line := (_panel(i+1,d*.642) - _panel(i-1,d*.642)).normalized()
+			var tangent := (_panel(i,d*.642+.004)-_panel(i,d*.642-.004)).normalized()
+			var normal := line.cross(tangent).normalized()
+			pos += normal*.011
+			var vi := belt.add(pos-tangent*.034, normal)
+			belt.add(pos+tangent*.034, normal)
+			if i > 18:
+				belt.quad(vi-2,vi-1,vi+1,vi)
+			seam.append(pos+tangent*.032*d)
+			sizes.append(.005)
+			if i == 21:
+				for end: int in [-1,1]:
+					var pin := pos + line*.045*end + normal*.009
+					_rod(pin-tangent*.04,pin+tangent*.04,.009,gold)
+					pin = pos + tangent*.04*end + normal*.009
+					_rod(pin-line*.045,pin+line*.045,.008,gold)
+				_rod(pos+normal*.014,pos+normal*.014+line*.047,.007,gold)
+			elif i in [19,20,22]:
+				_rod(pos,pos+normal*.008,.012,gold)
+		batch.add(belt.arrays(),hide)
+		batch.add(K.tube(seam,sizes,5),welt)
+		var terminal := Vector3(.244*d,.316,1.404)
+		batch.add(K.tor(.058,.078,24,6),alloy,K.TA(terminal,Vector3.BACK))
+		# Crossmember, swing arm and hub pins beneath both spring seats.
+		for axle in [0,2]:
+			var z: float = body.wheels[axle][0].z + (-.29 if axle == 0 else .29)
+			var bearing := Vector3(.573*d,.284,z)
+			var outboard := Vector3(.686*d,.346,z)
+			_rod(Vector3(.259*d,.289,z),bearing,.029,alloy)
+			_rod(bearing,outboard,.028,alloy)
+			var forward := Vector3.FORWARD if axle == 0 else Vector3.BACK
+			for bolt in [bearing,Vector3(.485*d,.685,z)]:
+				_rod(bolt-forward*.046,bolt+forward*.046,.044,dark)
+				batch.add(K.cyl(.027,.03,.023,6),gold,K.TA(bolt+forward*.053,forward))
 
 
 # A crowned, rolled wing that wraps round both tyre shoulders. Brightwork
@@ -556,6 +601,12 @@ func _rear_lens(x: float, y: float, z: float, r: float, lens: K.Look) -> void:
 	_rod(Vector3(x,y,z-.055),Vector3(x,y,z),r,black)
 	_rod(Vector3(x,y,z),Vector3(x,y,z+.012),r*.85,alloy)
 	_oval(x,y,z+.014,r*1.43,r*1.43,r*.62,lens)
+	var bezel := Vector3(x,y,z+.025)
+	batch.add(K.tor(r*.66,r*.823,24,6),alloy,K.TA(bezel,Vector3.BACK))
+	# Recessed inner reflector and small catchlight on the fluted lens.
+	batch.add(K.tor(r*.372,r*.54,20,5),K.LE(Color("ff6334"),.97),
+			K.TA(bezel+Vector3.BACK*r*.14,Vector3.BACK))
+	_oval(x-r*.17,y+r*.33,z+.014+r*.26,r*.38,r*.18,r*.106,K.LE(Color("ffdac6"),1.2))
 
 
 func _tail_detail(id: String) -> void:

@@ -26,9 +26,23 @@ void fragment() {
 	// Focal range grows with the field of view. Keep turns, other drivers
 	// and pickups readable at race speed. Long portrait lenses isolate faces.
 	float portrait = smoothstep(1.65,2.74,PROJECTION_MATRIX[1].y);
-	float far_field = smoothstep(mix(31.,6.4,portrait),mix(142.,25.,portrait),z);
-	float lod = far_field * mix(.91,1.68,portrait) * clamp(VIEWPORT_SIZE.y/820.,.72,1.28);
+	float far_field = smoothstep(mix(20.,6.4,portrait),mix(105.,25.,portrait),z);
+	float lod = far_field * mix(1.14,1.74,portrait) * clamp(VIEWPORT_SIZE.y/820.,.72,1.28);
 	vec3 col = textureLod(scene,uv,lod).rgb;
+	// On the laptop preset OpenGL has neither MSAA nor the engine FXAA
+	// pass. Four rotated subpixel taps soften stair steps in the focus
+	// range. Preserve fine coat texture and number plates at low contrast.
+	#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+	if (!fine && lod < .82) {
+		vec2 a = vec2(.66,.29)/VIEWPORT_SIZE;
+		vec2 b = vec2(-.29,.66)/VIEWPORT_SIZE;
+		vec3 aa = .25*(textureLod(scene,uv+a,0.).rgb+textureLod(scene,uv-a,0.).rgb
+				+textureLod(scene,uv+b,0.).rgb+textureLod(scene,uv-b,0.).rgb);
+		float contrast = abs(dot(col-aa,vec3(.23,.68,.09)));
+		float coverage = .13+.57*smoothstep(.018,.133,contrast);
+		col = mix(col,aa,coverage*(1.-smoothstep(.17,.82,lod)));
+	}
+	#endif
 	// A short exposure on passing scenery and tarmac. Mask the kart,
 	// the sightline down the road, the sky and distant landmarks.
 	vec2 ray = uv-vec2(.5,.396);
@@ -60,10 +74,16 @@ void fragment() {
 	// Screen colour has already received directional lighting. Separate
 	// the skylight from the key and roll bright paint into a soft shoulder.
 	float key = smoothstep(.17,.83,luma);
-	vec3 shade = mix(vec3(.98,1.02,1.04),vec3(.952,.988,1.043),day);
-	vec3 lit = mix(vec3(1.044,1.018,1.01),vec3(1.079,1.022,.969),day);
+	vec3 shade = mix(vec3(.98,1.02,1.04),vec3(1.026,.988,.976),day);
+	vec3 lit = mix(vec3(1.044,1.018,1.01),vec3(1.071,1.018,.964),day);
 	col = mix(vec3(luma),col,.94) * mix(shade,lit,key);
-	col += vec3(.024,.020,.032)*(1.-key);
+	col += mix(vec3(.024,.020,.032),vec3(.035,.024,.025),day)*(1.-key);
+	// Broad halation around bright sunlit paint and foliage. Mip 3 is
+	// already available for the long lens. Keep black levels on the road.
+	vec3 surround = textureLod(scene,uv,3.).rgb;
+	if (!OUTPUT_IS_SRGB) surround = sqrt(max(vec3(0.),surround));
+	float halo = smoothstep(.59,.972,dot(surround,vec3(.24,.66,.10)));
+	col += halo * vec3(1.,.76,.48)*day*(1.-key)*.115;
 	vec3 over = max(vec3(0.),col-.755);
 	col -= over*over/(over+.54);
 	// Aerial perspective follows the sun bearing, even in reverse view.
@@ -75,8 +95,8 @@ void fragment() {
 	scatter *= scatter;
 	float air = smoothstep(12.,123.,z)*(1.-smoothstep(.31,.68,ray_ws.y));
 	vec3 mist = mix(vec3(.26,.32,.59),mix(vec3(.69,.78,.94),vec3(1.,.81,.65),scatter),day);
-	col = mix(col,mist,air*(.072+.13*scatter*day));
-	col += vec3(.067,.042,.019)*scatter*scatter*day*smoothstep(4.,64.,z);
+	col = mix(col,mist,air*(.061+.073*scatter*day));
+	col += vec3(.048,.033,.014)*scatter*scatter*day*smoothstep(4.,64.,z);
 	vec2 axis = uv-.5;
 	col *= 1.-.094*smoothstep(.125,.55,dot(axis,axis));
 	ALBEDO = OUTPUT_IS_SRGB ? col : col*col;

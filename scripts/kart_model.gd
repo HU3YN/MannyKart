@@ -38,6 +38,7 @@ var driver_rig: DriverRig
 var racer_name := ""
 
 var wheel_spin := 0.0
+var _rolling := -1.  # Ensure the first stationary frame initializes the material.
 
 # layout, filled in by the chassis builders
 var _wheel_defs: Array = []
@@ -173,7 +174,7 @@ static func fur_look(col: Color, rough := 0.82, sheen := 0.3) -> Look:
 	return L(col, maxf(rough, 0.7), 0.0, 0.0, maxf(sheen, 0.22), 0.0, K_FUR)
 
 
-## Kart bodywork: toy enamel, one clean satin-gloss highlight (no mirror clearcoat).
+## Kart enamel. The clearcoat reflection is added by the course material.
 static func lacquer(col: Color, rough := 0.3) -> Look:
 	return L(col, clampf(rough + 0.05, 0.3, 0.42), 0.0, 0.0, 0.06, 0.0, K_PAINT)
 
@@ -1272,11 +1273,17 @@ func _make_kmat(kart_col: Color, accent: Color, second: Color, rim_col: Color, f
 	_kmat.set_shader_parameter("slot_cols", v4)
 
 
-func set_course_light(port: Texture2D, night: float) -> void:
+func set_reflected_weather(dusk: float, immersion: float) -> void:
+	if _kmat:
+		_kmat.set_shader_parameter("dusk", dusk)
+		_kmat.set_shader_parameter("immersion", immersion)
+
+
+func set_course_light(probe: Texture2D, night: float) -> void:
 	if _kmat:
 		_kmat.set_shader_parameter("night_mix",night)
-		_kmat.set_shader_parameter("harbor_light",port != null)
-		_kmat.set_shader_parameter("port",port)
+		_kmat.set_shader_parameter("course_reflections", probe != null)
+		_kmat.set_shader_parameter("horizon_map", probe)
 		# Rig pieces normally share the showroom material. Give them this
 		# kart's light probe without altering the material on other courses.
 		if driver_rig:
@@ -3048,6 +3055,11 @@ static func _ease_io(x: float) -> float:
 
 ## Visual animation driven by the Kart each frame.
 func animate(dt: float, speed: float, steer: float, wheel_radius := 0.33) -> void:
+	# Average the periodic grooves over a short shutter as the wheels turn.
+	var rolling := smoothstep(1.5, 13., absf(speed))
+	if _kmat and _rolling != rolling:
+		_rolling = rolling
+		_kmat.set_shader_parameter("rolling", rolling)
 	wheel_spin += speed / wheel_radius * dt
 	var wheels := [wheel_fl, wheel_fr, wheel_rl, wheel_rr]
 	for i in 4:
