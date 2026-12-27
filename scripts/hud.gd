@@ -476,11 +476,14 @@ func _update_speed(p: Kart) -> void:
 	var vs := root.size
 	var aspect := vs.x / maxf(vs.y, 1.0)
 	speed_mat.set_shader_parameter("aspect", aspect)
-	speedlines.visible = amt > 0.01 or sp > 0.01
+	# On look-back the car fills the lower corners. The depth-aware
+	# camera pass already streaks scenery without blurring the wheels.
+	var behind := Input.is_action_pressed("look_back") and not Game.autotest
+	speedlines.visible = not behind and (amt > 0.01 or sp > 0.01)
 	if _blur_ok:
 		blur_mat.set_shader_parameter("strength", amt)
 		blur_mat.set_shader_parameter("aspect", aspect)
-		speedblur.visible = amt > 0.03
+		speedblur.visible = not behind and amt > 0.03
 
 
 func _update_intro(dt: float) -> void:

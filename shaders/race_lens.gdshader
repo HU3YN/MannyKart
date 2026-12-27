@@ -5,6 +5,7 @@ uniform sampler2D scene : hint_screen_texture, repeat_disable, filter_linear_mip
 uniform sampler2D distance_map : hint_depth_texture, repeat_disable, filter_nearest;
 uniform float night = 0.;
 uniform bool fine = false;
+uniform float travel = 0.;
 
 void vertex() {
 	POSITION = vec4(VERTEX.xy,1.,1.);
@@ -27,6 +28,18 @@ void fragment() {
 	float far_field = smoothstep(mix(31.,6.4,portrait),mix(142.,25.,portrait),z);
 	float lod = far_field * mix(.91,1.68,portrait) * clamp(VIEWPORT_SIZE.y/820.,.72,1.28);
 	vec3 col = textureLod(scene,uv,lod).rgb;
+	// A short exposure on passing scenery and tarmac. Mask the kart,
+	// the sightline down the road, the sky and distant landmarks.
+	vec2 ray = uv-vec2(.5,.396);
+	float edge = smoothstep(.285,.48,abs(ray.x)) + smoothstep(.44,.62,ray.y);
+	float shutter = min(1.,edge)*(1.-smoothstep(11.,52.,z));
+	if (travel < 0.) shutter *= smoothstep(3.9,5.6,z);
+	if (shutter>0. && abs(travel)>.01) {
+		vec2 step_uv = ray*travel*shutter*.012;
+		vec3 trail = textureLod(scene,uv+step_uv,.55).rgb
+			+textureLod(scene,uv-step_uv,.55).rgb;
+		col = mix(col,trail*.5,.63*shutter*abs(travel));
+	}
 	if (!OUTPUT_IS_SRGB) {
 		col = sqrt(max(vec3(0.),col));
 	}

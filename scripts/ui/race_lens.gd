@@ -1,9 +1,9 @@
 extends RefCounted
 ## One screen read before transparent glass, spray, the HUD and menu text.
 ## Use the existing screen/depth buffers. Low stays on the material-only path.
-static func install(camera: Camera3D, stars: float) -> void:
+static func install(camera: Camera3D, stars: float) -> ShaderMaterial:
 	if Game.graphics == 0 or DisplayServer.get_name() == "headless":
-		return
+		return null
 	var pass_mesh := MeshInstance3D.new()
 	var quad := QuadMesh.new()
 	quad.size = Vector2(2.,2.)
@@ -19,3 +19,4 @@ static func install(camera: Camera3D, stars: float) -> void:
 	mat.set_shader_parameter("fine", Game.graphics == 2)
 	pass_mesh.material_override = mat
 	camera.add_child(pass_mesh)
+	return mat

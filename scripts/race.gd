@@ -45,10 +45,11 @@ var cam_heading := Vector3.FORWARD
 var shake_amt := 0.0
 var fov_boost := 0.0
 var grid_party: GridParty
-const CHASE_DISTANCE := 4.65
-const CHASE_HEIGHT := 2.32
-const CHASE_AIM := -.48
-const CHASE_FOV := 58.
+const CHASE_DISTANCE := 4.53
+const CHASE_HEIGHT := 2.11
+const CHASE_AIM := -.57
+const CHASE_FOV := 48.5
+var speed_lens: ShaderMaterial
 var chase_fov := CHASE_FOV
 var cam_dist := CHASE_DISTANCE          # spring: pulls back when the kart surges forward
 var cam_dist_v := 0.0
@@ -193,7 +194,7 @@ func _build() -> void:
 	camera.attributes = Game.make_camera_attributes(110.0, 140.0)
 	add_child(camera)
 	camera.make_current()
-	preload("res://scripts/ui/race_lens.gd").install(camera,def.theme.get("stars",0.))
+	speed_lens = preload("res://scripts/ui/race_lens.gd").install(camera,def.theme.get("stars",0.))
 	_snap_camera()
 	if Game.ultra_lighting():
 		var water := builder.root.get_node_or_null("Water") as MeshInstance3D
@@ -1180,6 +1181,8 @@ static func _spring(x: float, v: float, goal: float, stiff: float, damp: float, 
 func _update_camera(dt: float) -> void:
 	# Wait for the checker splash and the handoff to the AI before cutting.
 	if state == "done" and state_t >= .9 and player.finished and not free_drive and not _out_place.has(player):
+		if speed_lens:
+			speed_lens.set_shader_parameter("travel",0.)
 		hud.finish_shot(player, camera, state_t - .9)
 		_hide_near_camera()
 		if spans != null:
@@ -1199,12 +1202,12 @@ func _update_camera(dt: float) -> void:
 	if not k.fly.is_empty():
 		air_goal = 1.0 if k.fly[0] == "glide" else (0.75 if k.fly[0] == "cannon" else 0.45)
 	cam_air = lerpf(cam_air, air_goal, 1.0 - exp(-(2.2 if air_goal > cam_air else 1.4) * dt))
-	var d := _spring(cam_dist, cam_dist_v, CHASE_DISTANCE + spd * .43 + (.73 if boosting else 0.) + cam_air * 2.7, 55.0, 11.0, dt)
+	var d := _spring(cam_dist, cam_dist_v, CHASE_DISTANCE + spd * .28 + (.48 if boosting else 0.) + cam_air * 2.97, 55.0, 11.0, dt)
 	cam_dist = d.x
 	cam_dist_v = d.y
 	# higher chase camera tilted down: the kart sits low in frame and the road
 	# right in front of it (hazards, item boxes) stays clear of sparks and the driver
-	var height := CHASE_HEIGHT + spd * .32 + cam_air * 1.42
+	var height := CHASE_HEIGHT + spd * .265 + cam_air * 1.74 + absf(cam_side)*.22
 	# the kart's hop off the road is followed with a little lag; landings dip
 	var kq := _surface(k.position, k.track_idx)
 	var kh := (k.position - (kq[0] as Vector3)).dot(kq[1] as Vector3)
@@ -1223,7 +1226,7 @@ func _update_camera(dt: float) -> void:
 	cam_dip = dp.x
 	cam_dip_v = dp.y
 	# swing out and bank gently into drifts and turns
-	var side_goal := k.drift_dir * .81 if k.drifting else 0.0
+	var side_goal := k.drift_dir * .96 if k.drifting else k.in_steer*.34*minf(spd,1.)
 	cam_side = lerpf(cam_side, side_goal, 1.0 - exp(-3.2 * dt))
 	var roll_goal := (k.drift_dir * 0.032 if k.drifting else 0.0) + k.in_steer * 0.012 * minf(spd, 1.0)
 	if k.spin_time > 0.0 or back:
@@ -1261,20 +1264,27 @@ func _update_camera(dt: float) -> void:
 	camera.look_at(cam_look, cup)
 	# A low reverse view keeps the nearest rival visible alongside our kart.
 	if back:
-		var yaw := .24 * clampf(1. - absf(k.lat) / 9., 0., 1.)
-		var arm := cam_heading.rotated(up, -yaw)
-		cam_pos = k.position + arm * (4.25 + cam_air) + up * (1.32 + cam_air)
+		# Keep the reverse lens on the inside of the barrier. Ease out of
+		# the three-quarter angle as we approach the edge or take flight.
+		var room := 1.-smoothstep(.38,.86,absf(k.lat)/maxf(1.,track.hw[k.track_idx]))
+		var yaw := .48 * room * (1.-cam_air)
+		var arm := cam_heading.slerp(k.heading,.72).rotated(up,-yaw)
+		var tall: bool = k.char_data.get("chassis","") in ["rig","titan"]
+		var reach := 4.84 if tall else 4.07
+		cam_pos = k.position + arm * (reach + cam_air*1.28) + up * (1.49 + cam_air)
 		var road := _surface(cam_pos,k.track_idx)
 		var normal: Vector3 = road[1]
 		cam_pos += normal * maxf(0., 1. - (cam_pos - road[0]).dot(normal))
 		camera.global_position = cam_pos
-		camera.look_at(k.position + up * .97 + arm.cross(up) * .64, up)
+		camera.look_at(k.position + up * (1.08 if tall else .94) + arm.cross(up) * (.13+.105*room), up)
 	_hide_near_camera()
 	# FOV: widens with speed, kicks out on a boost and eases back
 	fov_boost = maxf(fov_boost - dt * 2.0, 0.0)
-	var target_fov := CHASE_FOV + spd * 6.0 + (7.0 if boosting else 0.0) + fov_boost * fov_boost * 5.0
+	var target_fov := CHASE_FOV + spd * 5.5 + (6.0 if boosting else 0.0) + fov_boost * fov_boost * 3.5 + cam_air*9.5
 	chase_fov = lerpf(chase_fov, target_fov, 1.0 - exp(-(9.0 if target_fov > chase_fov else 3.5) * dt))
 	camera.fov = 44. if back else chase_fov
+	if speed_lens:
+		speed_lens.set_shader_parameter("travel", smoothstep(.45,1.45,spd)*(-1. if back else 1.))
 	if spans != null:
 		_update_underwater(dt)
 
