@@ -47,6 +47,23 @@ func _run() -> void:
 				if not ok:
 					push_error("%s at %d, reverse %s, head %s" % [id, i, back, projected])
 					failures += 1
+		# Reproduce the full update order. A passing driver's head and shield
+		# must not cover the lens, then must return once clear of the camera.
+		for rival in race.karts:
+			if rival == kart:
+				continue
+			var start: Vector3 = rival.global_position
+			rival.shield_time = 1.
+			for in_view in [false, true]:
+				rival.global_position = race.camera.global_position + Vector3.DOWN*(4. if in_view else 1.2)
+				race._hide_near_camera()
+				rival._update_transform(1./30.)
+				if rival.model.visible != in_view or rival.shield_mesh.visible != in_view:
+					push_error("Rival or shield occlusion on %s" % id)
+					failures += 1
+			rival.global_position = start
+			rival.shield_time = 0.
+			break
 		# Check wheel contact independently from the chassis suspension.
 		var contact: MeshInstance3D = kart.model._contact
 		if contact == null:

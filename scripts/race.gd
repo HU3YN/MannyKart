@@ -195,6 +195,8 @@ func _build() -> void:
 	add_child(camera)
 	camera.make_current()
 	speed_lens = preload("res://scripts/ui/race_lens.gd").install(camera,def.theme.get("stars",0.))
+	if speed_lens:
+		speed_lens.set_shader_parameter("sun_axis",sun.global_basis.z.normalized())
 	_snap_camera()
 	if Game.ultra_lighting():
 		var water := builder.root.get_node_or_null("Water") as MeshInstance3D
@@ -509,6 +511,8 @@ func _grade_light(at: Vector3) -> void:
 		return
 	_light_at = at
 	preload("res://scripts/tracks/starway/light.gd").grade(env, sun, at)
+	if speed_lens:
+		speed_lens.set_shader_parameter("night",env.sky.sky_material.get_shader_parameter("stars"))
 
 
 func _process(delta: float) -> void:
@@ -1290,14 +1294,10 @@ func _update_camera(dt: float) -> void:
 
 
 func _hide_near_camera() -> void:
-	# a rival right on top of the camera would fill the screen from inside: hide it
+	# The child kart applies visibility when it updates its pose later in
+	# this frame. Otherwise the spin-out blink overwrites camera culling.
 	for other in karts:
-		if other != player and other.model:
-			other.model.visible = other.global_position.distance_to(camera.global_position) > 2.4
-			# same for its bubble shield (radius 1.7): never let the camera sit inside it
-			if other.shield_mesh and other.shield_mesh.visible \
-					and other.shield_mesh.global_position.distance_to(camera.global_position) < 2.6:
-				other.shield_mesh.visible = false
+		other.camera_distance_sq = INF if other == player else other.global_position.distance_squared_to(camera.global_position)
 
 
 ## Under the water on the Horizons dive sections: thick tinted fog and a blue-green
