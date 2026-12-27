@@ -18,6 +18,24 @@ func _run() -> void:
 	var g = root.get_node("Game")
 	g.autotest = true
 	g.mode = "single"
+	var atlas := load("res://scripts/tracks/reflections.gd")
+	var seen := {}
+	for index in g.TRACK_NAMES.size():
+		var texture: Texture2D = atlas.panorama(g.track_def(index))
+		_check(texture != null, "Missing scenery for course %d" % index)
+		if texture == null or seen.has(texture.resource_path):
+			continue
+		seen[texture.resource_path] = true
+		var pixels := texture.get_image()
+		_check(pixels.get_size() == Vector2i(1024,384) and pixels.has_mipmaps(),
+				"Reflection resolution or filtering on course %d" % index)
+		# A stale camera repeats the same view for all four compass bearings.
+		var variation := 0.
+		for x in range(0,256,8):
+			var delta := pixels.get_pixel(x,162) - pixels.get_pixel(x+256,162)
+			variation += absf(delta.r) + absf(delta.g) + absf(delta.b)
+		_check(variation > .75, "Repeated cubemap face on course %d" % index)
+	_check(seen.size() == 6, "Missing district")
 	var forward := RenderingServer.get_current_rendering_method() == "forward_plus"
 	for setup in [[0,2], [0,0], [26,1], [28,2]]:
 		g.track_index = setup[0]
@@ -39,6 +57,9 @@ func _run() -> void:
 		var material: ShaderMaterial = r.builder.root.get_node("Road0").material_override
 		var map: Texture2D = material.get_shader_parameter("pavement")
 		_check(map != null and map.get_width() == 256, "Pavement data")
+		if setup[0] != 28:
+			var panorama: Texture2D = material.get_shader_parameter("horizon_map")
+			_check((panorama != null) == (g.graphics > 0), "Road reflection tier")
 		var reflection = r.get_node_or_null("WaterReflection")
 		_check((reflection != null) == (ultra and setup[0] == 0), "Unexpected reflection viewport")
 		if reflection:

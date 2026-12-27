@@ -159,6 +159,7 @@ func _build_road() -> void:
 	var start := 0
 	var mat := _shader_mat("res://shaders/road.gdshader")
 	mat.set_shader_parameter("polished", Game.graphics == 2 and not Game.light_gpu())
+	preload("res://scripts/tracks/reflections.gd").bind_road(mat, def)
 	mat.set_shader_parameter("base_color", th["road"])
 	mat.set_shader_parameter("line_color", th["line"])
 	mat.set_shader_parameter("glow", th["glow"])

@@ -21,7 +21,7 @@ static func balance(world: Node3D, course: Dictionary) -> void:
 	# Keep the authored sun direction. Tighten contact with the road and
 	# soften the shadow edge without increasing the shadow map resolution.
 	key.shadow_normal_bias = .86
-	key.shadow_blur = 1.58 if Game.graphics else 1.08
+	key.shadow_blur = 1.88 if Game.graphics else 1.08
 	env.fog_sun_scatter = .12 if night else .18
 	env.fog_aerial_perspective = .23 if winter else .38
 	if not ldr:
@@ -32,7 +32,7 @@ static func balance(world: Node3D, course: Dictionary) -> void:
 		key.light_specular = .56
 		return
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("b3bfff") if night else Color("c4d6fa")
+	env.ambient_light_color = Color("b3bfff") if night else Color("d7d9f2")
 	env.ambient_light_energy = .49 if night else .384
 	env.adjustment_contrast = .98 if night else 1.025
 	env.adjustment_saturation = .98
@@ -54,5 +54,5 @@ static func balance(world: Node3D, course: Dictionary) -> void:
 	elif not night:
 		key.light_color = key.light_color.lerp(Color("ffe1bc"),.32)
 	if course.theme.get("sunburst",false):
-		env.ambient_light_color = Color("ccdafa")
-		key.light_energy = .776
+		env.ambient_light_color = Color("e8ddda")
+		key.light_energy = .723
