@@ -4,6 +4,8 @@ Optionally append -- Juke Vela to export a subset. Dimensions in metres after fi
 """
 
 import math
+import random
+import bmesh
 import sys
 from pathlib import Path
 from math import sin, cos, pi, tau
@@ -1405,6 +1407,67 @@ def arms(root, suit, span, pilot=False):
                 poly.use_smooth = True
 
 
+def dress_head(key, obj):
+    """Separate coat, hair and gear even when they share a paint swatch."""
+    label = obj.name.split(".")[0]
+    pile = {"remy", "sol", "rook", "mochi", "bram", "zuzu", "marlo", "lumi"}
+    hair = {"Curls", "Back hair", "Temple", "Hairline", "Fringe", "Ponytail",
+            "Sideburn", "Quiff", "Handlebar", "Coral bun", "Forelock"}
+    coat = {"Face sculpt", "Muzzle", "Ruff", "Nape", "Ear", "Ear lining", "Mane",
+            "Feather", "Plume", "Facial disc", "Lining", "Dapple"}
+    if label in hair or (key == "juke" and label == "Crown"):
+        kind = "hair"
+    elif key in pile and label in coat:
+        kind = "skin_fur"
+    else:
+        return
+    src = obj.data.materials[0]
+    target = kind + "_" + src.name.rsplit("_", 1)[1]
+    if target not in bpy.data.materials:
+        clone = src.copy()
+        clone.name = target
+    obj.data.materials[0] = bpy.data.materials[target]
+
+
+def guard_hairs(obj):
+    """A sparse fringe of tapered locks. Leave the face clear around the eyes.
+    Inherit the coat normal to avoid a sawtooth edge in low-angle sunlight.
+    """
+    mesh = obj.data
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bm.normal_update()
+    rng = random.Random(1403)
+    faces = [f for f in bm.faces if f.normal.y < .44 and f.normal.z < .8]
+    rng.shuffle(faces)
+    normals = {}
+    for face in faces[:220]:
+        n = face.normal.copy()
+        p = face.calc_center_median()
+        flow = Vector((.56 * n.x, -.56, -.91))
+        t = (flow - n * n.dot(flow)).normalized()
+        if t.length < .9:
+            continue
+        width = n.cross(t)
+        t = (t + width * rng.uniform(-.28,.28)).normalized()
+        span = rng.uniform(.016,.037)
+        base = p - n*.003
+        tip = p + t*span + n*span*.23
+        left, right, end = [bm.verts.new(v) for v in
+                            (base + width*span*.19, base - width*span*.19, tip)]
+        tuft = bm.faces.new((left, right, end))
+        tuft.material_index = face.material_index
+        tuft.smooth = True
+        normals[left] = normals[right] = n
+        normals[end] = (n + t*.18).normalized()
+    bm.verts.index_update()
+    overrides = {v.index: n for v, n in normals.items()}
+    bm.to_mesh(mesh)
+    bm.free()
+    mesh.update()
+    mesh.normals_split_custom_set_from_vertices([overrides.get(v.index, v.normal) for v in mesh.vertices])
+
+
 for name, p in zip(names, colors):
     if selected_names and name not in selected_names:
         continue
@@ -1627,6 +1690,12 @@ for name, p in zip(names, colors):
                 if slot.material == discard:
                     slot.material = keep
         counts[keep] += counts.pop(discard)
+    # Do this after palette reduction so the swatch budget cannot make
+    # a cream glove furry or turn a mane into jacket fabric.
+    for obj in head_parts:
+        dress_head(key, obj)
+        if obj.name.split(".")[0] in ("Face sculpt", "Otter") and obj.data.materials[0].name.startswith("skin_fur_"):
+            guard_hairs(obj)
     for root, meshes in groups.items():
         if not meshes:
             continue
