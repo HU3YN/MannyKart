@@ -13,6 +13,7 @@ uniform vec3 top_tint : source_color = vec3(1.12, 1.1, 0.92);
 uniform vec3 bottom_tint : source_color = vec3(0.62, 0.7, 0.78);
 uniform float emission = 0.0;      // night-time self glow for crystals / neon plants
 uniform float leafy = 1.0;         // leaf-clump detail strength
+#include "res://shaders/cloud_shadow.gdshaderinc"
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 uniform float mute = 0.0;          // desaturate toward grey so the racers stay the brightest thing
 uniform vec3 vary_a = vec3(1.0);   // macro tint drift between neighbouring groves
@@ -22,9 +23,11 @@ varying float vy;
 varying vec3 wnrm;
 varying vec3 lpos;
 varying float grove;
+varying vec2 stand_xz;
 
 void vertex() {
 	vec3 o = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+	stand_xz = o.xz;
 	grove = textureLod(noise_tex, o.xz * 0.0035 + vec2(0.21, 0.63), 0.0).r;
 	float scale = length(MODEL_MATRIX[1].xyz);
 	float hgt = max(VERTEX.y - sway_start, 0.0);
@@ -56,7 +59,13 @@ void fragment() {
 	// rim of light around the silhouette
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 	c += c * rim * 0.25 * leafy;
-	ALBEDO = c;
+	// Break up smooth canopy normals without introducing a cutout pass.
+	float leaf = clamp(leafy,0.,1.)*(1.-smoothstep(42.,128.,length(VERTEX)));
+	vec3 fold = vec3(l1-.66,l2-.5,clumps-.5);
+	fold -= wnrm*dot(fold,wnrm);
+	NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX)*fold*.41*leaf);
+	c *= mix(vec3(.72,.8,.91),vec3(1.15,1.08,.94),clumps)*leaf + vec3(1.-leaf);
+	ALBEDO = c*passing_cloud(noise_tex,stand_xz,TIME);
 	ROUGHNESS = roughness;
 	SPECULAR = 0.35;
 	BACKLIGHT = c * translucency;

@@ -2,8 +2,7 @@ extends RefCounted
 ## Compatibility shades in sRGB. Match the fill beneath the grandstands without
 ## adding a second shadow map or applying a linear colour LUT in display space.
 static func balance(world: Node3D, course: Dictionary) -> void:
-	if RenderingServer.get_current_rendering_method() != "gl_compatibility":
-		return
+	var ldr := RenderingServer.get_current_rendering_method() == "gl_compatibility"
 	# These courses have their own animated or location-specific lighting.
 	if course.has("starway") or course.get("marquee", -1) in [0,1,2]:
 		return
@@ -17,26 +16,43 @@ static func balance(world: Node3D, course: Dictionary) -> void:
 	if not env or not key:
 		return
 	var night: bool = course.theme.stars > .5
+	var winter: bool = course.theme.scenery == "snow"
+	var canyon: bool = course.theme.scenery == "canyon"
+	# Keep the authored sun direction. Tighten contact with the road and
+	# soften the shadow edge without increasing the shadow map resolution.
+	key.shadow_normal_bias = .86
+	key.shadow_blur = 1.58 if Game.graphics else 1.08
+	env.fog_sun_scatter = .12 if night else .18
+	env.fog_aerial_perspective = .23 if winter else .38
+	if not ldr:
+		# ACES has headroom for specular peaks. Preserve the authored sky
+		# radiance and the Ultra contact-shadow and reflection settings.
+		env.tonemap_exposure *= .97 if not winter else .91
+		env.ambient_light_energy *= .93 if not night else 1.12
+		key.light_specular = .56
+		return
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color("a7baff") if night else Color("ccdcff")
-	env.ambient_light_energy = .47 if night else .405
-	env.adjustment_contrast = .95 if night else .98
-	env.adjustment_saturation = 1.03
+	env.ambient_light_color = Color("b3bfff") if night else Color("c4d6fa")
+	env.ambient_light_energy = .49 if night else .384
+	env.adjustment_contrast = .98 if night else 1.025
+	env.adjustment_saturation = .98
 	env.adjustment_color_correction = null
-	env.glow_intensity = .34
+	env.glow_intensity = .27
 	env.glow_bloom = 0.
-	key.light_energy = course.theme.sun_energy * (.96 if night else .49)
-	if not night:
+	key.light_energy = course.theme.sun_energy * (.79 if night else .465)
+	key.light_specular = .46
+	if winter:
+		env.ambient_light_color = Color("a0beef")
+		env.ambient_light_energy = .369
+		key.light_energy = .685
+		key.light_color = Color("ffe5d0")
+	elif canyon:
+		# Separate orange rock from the pale sky and retain sand texture.
+		env.ambient_light_color = Color("c3c9ef")
+		key.light_energy = .765
+		key.light_color = Color("ffdab9")
+	elif not night:
 		key.light_color = key.light_color.lerp(Color("ffe1bc"),.32)
-		key.shadow_blur = 1.52 if Game.graphics else 1.
-		env.adjustment_saturation = .99
-		env.adjustment_contrast = 1.035
 	if course.theme.get("sunburst",false):
-		# Keep shade cool. Raking sun brings out the fluting and casts
-		# palm shadows across the road without another shadow map.
-		env.ambient_light_color = Color("d4ddff")
-		env.ambient_light_energy = .405
-		env.adjustment_saturation = .995
-		env.adjustment_contrast = 1.02
-		key.light_energy = .825
-		key.light_specular = .31
+		env.ambient_light_color = Color("ccdafa")
+		key.light_energy = .776

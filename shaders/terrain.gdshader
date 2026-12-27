@@ -5,6 +5,7 @@
 shader_type spatial;
 render_mode diffuse_burley;
 
+#include "res://shaders/cloud_shadow.gdshaderinc"
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 uniform vec3 rock_a : source_color = vec3(0.62, 0.58, 0.54);
 uniform vec3 rock_b : source_color = vec3(0.48, 0.45, 0.43);
@@ -177,7 +178,7 @@ void fragment() {
 	ALBEDO = c;
 	ROUGHNESS = mix(mix(0.92, 0.72, snow), 0.84, rockw);
 	SPECULAR = mix(0.25, 0.4, snow);
-	EMISSION = vec3(1.0, 1.0, 1.1) * glint * 1.6;
+	EMISSION = vec3(1.0, 1.0, 1.1) * glint * .52;
 	// cheap cavity darkening in crevices
 	AO = mix(1.0, 0.6 + 0.4 * smoothstep(0.5, 1.1, h0), 0.6);
 	AO_LIGHT_AFFECT = 0.25;
@@ -200,4 +201,8 @@ void fragment() {
 		AO = stone ? 0.9 : mix(0.55, 1.0, t);
 		AO_LIGHT_AFFECT = 0.3;
 	}
+	// Powder in hollows picks up blue light, sunlit ridges stay warm.
+	float pocket = clamp(.54+.94*(.5-d1)+.66*(.48-m2),0.,1.);
+	ALBEDO *= mix(vec3(1.),vec3(.65,.79,.96),snow*pocket*(1.-rockw));
+	ALBEDO *= passing_cloud(noise_tex,wpos.xz,TIME);
 }
