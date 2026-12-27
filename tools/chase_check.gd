@@ -15,6 +15,7 @@ func _run() -> void:
 	var failures := 0
 	for id in ["mistral", "sport", "titan"]:
 		game.kart_chassis = id
+		game.graphics = 0 if id == "sport" else 1
 		change_scene_to_file("res://scenes/race.tscn")
 		await scene_changed
 		var race = current_scene
@@ -23,6 +24,20 @@ func _run() -> void:
 		race.set_process(false)
 		race.state = "race"
 		var kart = race.player
+		var paint: ShaderMaterial = kart.model._kmat
+		var probe: Texture2D = paint.get_shader_parameter("horizon_map")
+		var enabled: bool = game.graphics > 0
+		if (probe != null) != enabled or paint.get_shader_parameter("course_reflections") != enabled:
+			push_error("Wrong reflection tier on %s" % id)
+			failures += 1
+		if probe and not probe.resource_path.ends_with("/bay.webp"):
+			push_error("Incorrect district on %s" % id)
+			failures += 1
+		for speed in [0.,26.,0.]:
+			kart.model.animate(1./60.,speed,0.)
+			if paint.get_shader_parameter("rolling") != float(speed > 0.):
+				push_error("Wheel shutter failed at %s m/s" % speed)
+				failures += 1
 		game.autotest = false
 		for i in [0, 244, 628, 1602]:
 			kart.place_at(i, 0. if i < 500 else 7.)

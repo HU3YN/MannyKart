@@ -50,6 +50,10 @@ func _go() -> void:
 	sun.shadow_enabled = true
 	world.add_child(sun)
 	g.apply_graphics(env, sun)
+	# Use the same exposure and material response as the coast in a race.
+	var coast: Dictionary = g.track_def(0)
+	load("res://scripts/tracks/race_day/lighting.gd").balance(world, coast)
+	var panorama: Texture2D = load("res://scripts/tracks/reflections.gd").panorama(coast) if g.graphics > 0 else null
 	sun.directional_shadow_max_distance = 60.0
 	var ground := MeshInstance3D.new()
 	var bm := BoxMesh.new()
@@ -74,6 +78,7 @@ func _go() -> void:
 		var km := KartModel.new()
 		world.add_child(km)
 		km.build(_cdata(nm))
+		km.set_course_light(panorama, 0.)
 		km.animate(0.016, 0.0, 0.0)
 		karts.append(km)
 	var views: PackedStringArray = String(args.get("views", "sheet")).split(",")

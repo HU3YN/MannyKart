@@ -177,11 +177,11 @@ func _build() -> void:
 		_spawn_rally()
 	else:
 		_spawn_karts()
-	var port: Texture2D
-	if def.theme.get("sunburst",false):
-		port = load("res://assets/tracks/tour/port.webp")
+	var probe: Texture2D
+	if Game.graphics > 0:
+		probe = preload("res://scripts/tracks/reflections.gd").panorama(def)
 	for kart in karts:
-		kart.model.set_course_light(port, def.theme.get("stars",0.))
+		kart.model.set_course_light(probe, def.theme.get("stars",0.))
 	if free_drive:
 		_setup_free_drive()
 	elif DisplayServer.get_name() != "headless":
@@ -511,8 +511,12 @@ func _grade_light(at: Vector3) -> void:
 		return
 	_light_at = at
 	preload("res://scripts/tracks/starway/light.gd").grade(env, sun, at)
+	var dusk: float = env.sky.sky_material.get_shader_parameter("stars")
 	if speed_lens:
-		speed_lens.set_shader_parameter("night",env.sky.sky_material.get_shader_parameter("stars"))
+		speed_lens.set_shader_parameter("night", dusk)
+	if Game.graphics > 0:
+		for kart in karts:
+			kart.model.set_reflected_weather(dusk, 0.)
 
 
 func _process(delta: float) -> void:
@@ -1310,7 +1314,11 @@ func _update_underwater(dt: float) -> void:
 	if depth > 0.0:
 		var hc := (camera.global_position - (q["c"] as Vector3)).dot(Vector3.UP)
 		under = clampf((depth - hc) * 1.5, 0.0, 1.0)
+	var previous := _uw
 	_uw = move_toward(_uw, under, dt * 4.0)
+	if previous != _uw and Game.graphics > 0:
+		for kart in karts:
+			kart.model.set_reflected_weather(0., _uw)
 	if _uw <= 0.0 and _uw_tint == null:
 		return
 	var deep := Color(0.05, 0.42, 0.52)
