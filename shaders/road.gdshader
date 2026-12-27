@@ -11,6 +11,7 @@ shader_type spatial;
 render_mode diffuse_burley;
 
 #include "res://shaders/pavement.gdshaderinc"
+#include "res://assets/tracks/reflections/asphalt.gdshaderinc"
 #include "res://shaders/cloud_shadow.gdshaderinc"
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 uniform vec3 base_color : source_color = vec3(0.30, 0.31, 0.36);
@@ -268,6 +269,11 @@ void fragment() {
 		ROUGHNESS = mix(ROUGHNESS,.19+.08*g1,film*.88);
 		ROUGHNESS = mix(ROUGHNESS,.32,max(paint,dpaint)*.64);
 		SPECULAR = mix(SPECULAR,.58,film);
+	}
+	if (road_sheen && mid > .001) {
+		vec3 reflected = mat3(INV_VIEW_MATRIX) * reflect(-VIEW,NORMAL);
+		float strength = mid * (polished ? .52 : 1.) * (1.-.71*max(paint,dpaint));
+		EMISSION += strength * road_glints(reflected, clamp(glow,0.,1.), frost, n2, g1, pool, lat);
 	}
 	// Tie the asphalt to the passing shade on the adjacent banks. Keep
 	// painted route lights independent from the diffuse skylight.

@@ -55,6 +55,7 @@ func _build_road() -> void:
 	var start := 0
 	var mat := _shader_mat("res://assets/tracks/horizons/road.gdshader")
 	mat.set_shader_parameter("polished", Game.graphics == 2 and not Game.light_gpu())
+	preload("res://scripts/tracks/reflections.gd").bind_road(mat, def)
 	mat.set_shader_parameter("riviera", def.get("marquee",-1) == 2)
 	if th.get("sunburst",false):
 		mat.set_shader_parameter("grain_amount",.42)
