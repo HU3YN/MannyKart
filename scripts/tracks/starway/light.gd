@@ -22,3 +22,8 @@ static func grade(env: Environment, sun: DirectionalLight3D, pos: Vector3) -> vo
 	env.ambient_light_energy = .63-.09*city
 	sun.light_energy = 1.44-.41*city-.21*snow
 	sun.light_color = Color("fff1d3").lerp(Color("f7e0ff"),snow).lerp(Color("f6bddd"),city)
+	# Compatibility adds the key and sky in display space. Preserve the
+	# continuous blend at district boundaries while leaving room for paint.
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		env.ambient_light_energy = .38+.06*city
+		sun.light_energy *= .57

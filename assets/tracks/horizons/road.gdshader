@@ -12,6 +12,7 @@ render_mode diffuse_burley;
 
 #include "res://shaders/caustics.gdshaderinc"
 #include "res://shaders/pavement.gdshaderinc"
+#include "res://shaders/cloud_shadow.gdshaderinc"
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 uniform vec3 base_color : source_color = vec3(0.30, 0.31, 0.36);
 uniform vec3 line_color : source_color = vec3(0.97, 0.96, 0.92);
@@ -342,6 +343,10 @@ void fragment() {
 		ROUGHNESS = mix(ROUGHNESS,.32,max(paint,dpaint)*.64);
 		SPECULAR = mix(SPECULAR,.58,film);
 	}
+	// Tie the asphalt to the passing shade on the adjacent banks. Keep
+	// painted route lights independent from the diffuse skylight.
+	ALBEDO *= mix(passing_cloud(noise_tex,wpos.xz,TIME),vec3(1.),clamp(glow,0.,1.));
+	ALBEDO *= 1. - .19*smoothstep(.86,1.,lat);
 	pavement_detail(wpos.xz, mat3(VIEW_MATRIX), grain_amount * near * (1. - .68 * max(paint,dpaint)) * (1. - .6 * frost), NORMAL, ROUGHNESS, AO);
 	// Blue vertex channel carries submersion for every dive course.
 	if (COLOR.b > .001) {

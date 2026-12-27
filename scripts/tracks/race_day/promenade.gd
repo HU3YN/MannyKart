@@ -53,6 +53,7 @@ func build(builder: TrackBuilder) -> void:
 		if lots.size()>=34:
 			break
 	_borders()
+	preload("res://scripts/tracks/race_day/landmarks.gd").new().scatter(b,lots)
 	if b.th.scenery == "tropical" and not night:
 		_seafront()
 	if not villas.is_empty():
