@@ -7,6 +7,8 @@ extends DriverRig
 var jacket: Node3D
 var head: Node3D
 var eyes: Node3D
+var grin: Node3D
+var lip_rest: Transform3D
 var soft: Array[Node3D] = []
 var age := 0.0
 var phase := 0.0
@@ -86,7 +88,10 @@ func _install(parent: Node3D, part: Dictionary) -> void:
 			"head": head = pivot
 			"eye": eyes = pivot
 			"wob":
-				if part.name == "Wob_Jacket":
+				if part.name == "Wob_Grin":
+					grin = pivot
+					lip_rest = pivot.transform
+				elif part.name == "Wob_Jacket":
 					jacket = pivot
 				elif not part.name.begins_with("Wob_Upper") and not part.name.begins_with("Wob_Lower") and not part.name.begins_with("Wob_Palm"):
 					soft.append(pivot)
@@ -171,6 +176,17 @@ func driver_update(s: DriverState, dt: float) -> void:
 	var pump := .5 + .5 * cos((finish_age - 1.38) * 7.3)
 	if s.place > 3:
 		pump *= .38
+	if grin:
+		# Follow the sloping muzzle as the jaw closes. A short, soft smile
+		# opens wider on a pass, boost or the winning wave.
+		var delight := clampf(maxf(lift, happy + thrust*.76 + (.36 if s.frozen else 0.)), 0., 1.)
+		var close := .33 * (1.-delight)
+		var shape := Basis.IDENTITY
+		shape.y = Vector3(0., 1.-close, close*.58)
+		grin.transform = lip_rest * Transform3D(shape, Vector3(0.,0.,-.011*close))
+		head.rotation.z += .069*(1.-absf(lean)*.5) + breath*.014
+		head.rotation.x += .043 + .035*delight
+		eyes.scale.y *= 1. - .108*delight
 	if lift > 0.:
 		jacket.rotation.z += lift * .055
 		jacket.position.y += lift * pump * .025

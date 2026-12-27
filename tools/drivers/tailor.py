@@ -824,12 +824,12 @@ def otter_head(coat):
     def section(z):
         t = (z-1.711)/.393
         r = math.sqrt(max(0., 1.-t*t))
-        return (.457*r*(1.+.102*gaussian((z-1.596)/.117)), .411*r, -.196-.032*t)
+        return (.433*r*(1.+.073*gaussian((z-1.597)/.126)), .411*r, -.196-.032*t)
 
     def plane(x, z):
         # Paired whisker pads, a lifted cheek on either side and recessed eyes.
         ax = abs(x)
-        return (.116*gaussian((ax-.071)/.156)*gaussian((z-1.603)/.076)
+        return (.113*gaussian((ax-.063)/.159)*gaussian((z-1.607)/.079)
                 + .070*gaussian(x/.252)*gaussian((z-1.459)/.108)
                 + .031*gaussian((ax-.273)/.109)*gaussian((z-1.60)/.097)
                 - .019*gaussian((ax-.17)/.096)*gaussian((z-1.734)/.072))
@@ -847,7 +847,7 @@ def otter_head(coat):
     for j,v in enumerate(rings):
         for i in range(steps):
             a = tau*i/steps
-            edge = 1.674-.056*gaussian((abs(sin(a))-.435)/.217)-.073*(1-cos(a))**2
+            edge = 1.689-.043*gaussian((abs(sin(a))-.463)/.241)-.074*(1-cos(a))**2
             z = edge + (2.103-edge)*v if v>=0 else edge+(edge-1.319)*v
             w, h, y = section(z)
             x = w*sin(a)
@@ -888,15 +888,15 @@ def otter_head(coat):
         finish(patch,label,col,"mouth")
 
     def lip(u):
-        return 1.434 + .064*(1.-math.sqrt(1.-u*u)) + .042*u*u
+        return 1.427 + .061*(1.-math.sqrt(1.-u*u)) + .062*u*u
 
     def upper(u):
-        return (1.540 + .026*u*u - .026*u**16 + .004*gaussian(u/.22)
+        return (1.538 + .033*u*u - .021*u**16 + .003*gaussian(u/.22)
                 - .003*gaussian((abs(u)-.36)/.27))
 
-    ribbon("Smile", .130, upper, lip, .008, "43181c")
-    ribbon("Smile tongue", .078, lambda u: 1.498-.023*u*u,
-           lambda u: lip(.60*u)+.006, .012, "cf6259")
+    ribbon("Smile", .138, upper, lip, .009, "4c171a")
+    ribbon("Smile tongue", .081, lambda u: 1.494-.021*u*u,
+           lambda u: lip(.587*u)+.005, .014, "df625a")
     for d in (-1,1):
         for j in range(3):
             x,z = d*(.123+.03*j),1.601+.009*(j%2)
@@ -905,32 +905,32 @@ def otter_head(coat):
                   (d*.36,.26,1.647-j*.054),(d*(.561-.02*j),.165,1.699-j*.096)],
                   .0031,cream,[.78,1,.09])
     # Broad bridge and a narrower underside, with a pair of inset nostrils.
-    nose = contour("Nose",(0,.305,1.626),(.079,.052,.044),[
+    nose = contour("Nose",(0,.299,1.641),(.078,.049,.041),[
         (-1,.22,.42,0),(-.76,.64,.76,0),(-.26,.98,1,0),(.38,1,.96,0),
         (.82,.68,.71,0),(1,.28,.35,0)],.91,"391f1c")
     nose.data.materials[0] = mat("391f1c","mouth")
     for d in (-1,1):
-        b(d*.043,.345,1.618,.014,.007,.010,"231411","mouth","Nostril").rotation_euler.y = .52*d
+        b(d*.042,.336,1.635,.014,.007,.010,"231411","mouth","Nostril").rotation_euler.y = .52*d
     return obj
 
 
 def otter_eye(face, d):
     # Shape the entire eye as one cap, cropped by a raised cheek at the
     # bottom. All its colour rings meet exactly, including during blinks.
-    x, z = d*.158, 1.688
+    x, z = d*.147, 1.708
     y = face_point(face,x,z)
     steps = 32
     verts, polys = [], []
-    rings = [.016,.32,.64,.81,.91,1.]
+    rings = [.016,.31,.565,.713,.844,1.]
     def eye_surface(u,v,r):
-        return -.34*u-.33*v+.012+.028*(1-r*r)
+        return -.408*u-.31*v+.012+.023*(1-r*r)
     for j,r in enumerate(rings):
         for i in range(steps):
             a = tau*i/steps
-            u = .077*r*cos(a)-.014*(1-r)
-            v = .067*r*sin(a)
+            u = .073*r*cos(a)-.010*(1-r)
+            v = .065*r*sin(a)
             if v < 0:
-                v *= .48+.61*cos(a)**2
+                v *= .59+.38*cos(a)**2
             verts.append((d*u,eye_surface(u,v,r),v))
             if j:
                 k, l = j*steps+i, j*steps+(i+1)%steps
@@ -951,12 +951,12 @@ def otter_eye(face, d):
             f.material_index = 1
         if i//steps == 4:
             f.material_index = 2
-    u, v = -.013*d-.009,.022
-    b(x+d*u,y+eye_surface(u,v,.45)+.002,z+v,.009,.006,.009,cream,"fabric","Catchlight")
+    u, v = -.015*d-.007,.025
+    b(x+d*u,y+eye_surface(u,v,.45)+.002,z+v,.010,.006,.010,cream,"fabric","Catchlight")
     sweep("Eye rim lid",[(x+d*u,y+eye_surface(u,v,.96),z+v) for u,v in
-        [(-.077,.004),(-.050,.051),(.002,.067),(.055,.049),(.078,-.004)]],
+        [(-.074,.001),(-.047,.050),(.002,.065),(.050,.048),(.074,-.006)]],
         .010,"391f1c",[.26,.93,1.,.91,.11])
-    ink(face,"Brow",x,z+.087,[(-.064*d,.004),(-.022*d,.024),(.022*d,.022),(.079*d,-.010)],.014,"391f1c")
+    ink(face,"Brow",x,z+.078,[(-.066*d,-.005),(-.023*d,.019),(.019*d,.025),(.079*d,-.003)],.016,"391f1c")
 
 
 def tour_driver(key, suit, coat):
@@ -964,8 +964,8 @@ def tour_driver(key, suit, coat):
     leather = "301c1b"
     for d in (-1, 1):
         if key == "remy":
-            b(.442*d, -.139, 1.793, .104, .078, .110, coat, label="Ear")
-            b(.453*d, -.085, 1.803, .067, .037, .067, "442019", label="Ear lining")
+            b(.417*d, -.153, 1.779, .098, .079, .103, coat, label="Ear")
+            b(.427*d, -.096, 1.784, .064, .030, .064, "442019", label="Ear lining")
             existing = set(parent.children)
             # Brass goggles on the forehead. One continuous leather strap at the back.
             x = .152*d
@@ -1031,15 +1031,14 @@ def tour_driver(key, suit, coat):
     if key == "remy":
         ring((0,-.322,1.976),.357,.045,(0,0,0),leather,"rubber")
         rod((-.036,.058,2.048),(.044,.058,2.048),.018,gold,"metal")
-        # Asymmetric sweep just beneath the strap, tapering toward each ear.
-        for d in (-1,1):
-            for j in range(3):
-                x = .056+d*.034*j
-                strand("Forelock",[(x,.091,1.972+.018*j),
-                       (d*.119+.053,.139-.019*j,1.943+.019*j),
-                       (d*.222+.036,.102-.011*j,1.922+.006*j),
-                       (d*(.308+.025*j),.069-.044*j,1.847+.029*j)],.032,
-                       brown if j == 1 else coat,.65)
+        # One windswept fringe, tapering down past the temples.
+        for j in range(4):
+            strand("Forelock", [(-.202,.051,1.948+.019*j),(-.058,.152,1.968+.014*j),
+                   (.134,.155-.017*j,1.922+.016*j),(.26+.023*j,.066-.016*j,1.856+.031*j)],
+                   .035,brown if j in (1,3) else coat,.65)
+        for j in range(2):
+            strand("Forelock",[(-.117,.087,2.004),(-.187,.117,1.955),
+                   (-.301,.066,1.894+.039*j),(-.387,-.04,1.867+.051*j)],.034,coat,.76)
         # Three windswept locks behind the brass rims.
         for j in range(3):
             x = -.188 + j*.118
@@ -1053,9 +1052,9 @@ def tour_driver(key, suit, coat):
                    .049, brown if layer%2 else coat, .51)
         for d in (-1,1):
             for j in range(3):
-                strand("Ruff",[(d*.337,-.16,1.644-j*.047),(d*.415,-.133,1.624-j*.046),
-                        (d*(.449-j*.014),-.127,1.626-j*.048),
-                        (d*(.493-j*.014),-.161,1.651-j*.053)],.033, coat, .81)
+                strand("Ruff",[(d*.325,-.16,1.644-j*.047),(d*.382,-.133,1.624-j*.046),
+                        (d*(.405-j*.014),-.127,1.626-j*.048),
+                        (d*(.451-j*.014),-.161,1.651-j*.053)],.033, coat, .81)
             for j in range(3):
                 x = .126+j*.044
                 strand("Forelock",[(d*x,-.28,2.017),(d*(x+.08),-.40,2.052-j*.026),
@@ -1495,12 +1494,18 @@ for name, p in zip(names, colors):
         eye = pivot("Eye_" + side, center, head)
         groups[eye] = [iris]
         eyes[side] = eye
+    if key == "remy":
+        # Both ribbons pivot from the upper lip so they open as one shape.
+        grin = pivot("Wob_Grin", head_fit @ Vector((0,.266,1.551)), head)
+        groups[grin] = []
     for obj in parts:
         if obj.name.startswith("Iris_"):
             continue
         if obj.name.startswith(("Catchlight", "Eye rim")):
             root = eyes["L" if obj.location.x < 0 else "R"]
 
+        elif key == "remy" and obj.name.startswith("Smile"):
+            root = grin
         elif obj.name.split(".")[0] in (
             "Scarf tail",
             "Ponytail",
