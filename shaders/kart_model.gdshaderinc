@@ -229,7 +229,12 @@ void fragment() {
 		float wave = vnoise(groom*vec3(12.,11.,10.));
 		float x = mix(op.x + .19*op.y*op.x,fall,front);
 		float y = mix(op.y,abs(op.x),front);
-		vec3 comb = vec3(x+.009*wave, y, groom.z+.012*wave);
+		// At the crown the part turns across the head. Use the same
+		// noise samples for both directions so the fibres travel with the rig.
+		float crest = smoothstep(.39,.48,op.y) * smoothstep(.02,.18,op.z);
+		float arc = op.y + .43*op.x*op.x + .026*sin(14.*op.x+op.y*6.);
+		vec3 comb = mix(vec3(x,y,groom.z),vec3(arc,op.x,.53*op.z),crest);
+		comb.xz += vec2(.009,.012)*wave;
 		float tuft = vnoise(comb*vec3(49.,12.,39.));
 		float split = vnoise(comb*vec3(119.,24.,83.) + .51*tuft);
 		float silk = vnoise(comb*vec3(293.,47.,182.) + split*.66);
@@ -237,12 +242,14 @@ void fragment() {
 		float tip = split*keep(.023,px)*detail;
 		float strand = silk*keep(.010,px)*detail;
 		// Light tips over shaded roots. Keep the fine relief below 1 mm.
-		tone = .235*lock + .32*tip + .37*strand;
+		tone = .145*lock + .28*tip + .41*strand;
+		lin *= 1.-.22*crest;
 		// Soft undercoat peeks through the darker partings in the long locks.
 		lin *= mix(vec3(1.), vec3(.95,.83,.78), max(0.,-lock));
 		hgt = .00063*lock + .00049*tip + .00027*strand;
 		cav = 1. - .17*max(-lock,0.) - .10*max(-tip,0.);
-		vec3 flow = vec3(op.x*(.27+front), -.19+.05*wave, .083);
+		vec3 flow = mix(vec3(op.x*(.27+front), -.19+.05*wave, .083),
+				vec3(.26,-.19*op.x+.03*wave,.046),crest);
 		fib = normalize(mat3(VIEW_MATRIX)*mat3(MODEL_MATRIX)*(flow - on*dot(flow,on)) + vec3(.00001));
 	} else if (k == K_FUR) {
 		// strands combed along the part's own up axis (radial from the crown on top)

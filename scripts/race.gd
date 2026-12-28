@@ -45,10 +45,10 @@ var cam_heading := Vector3.FORWARD
 var shake_amt := 0.0
 var fov_boost := 0.0
 var grid_party: GridParty
-const CHASE_DISTANCE := 4.53
-const CHASE_HEIGHT := 2.11
-const CHASE_AIM := -.57
-const CHASE_FOV := 48.5
+const CHASE_DISTANCE := 3.81
+const CHASE_HEIGHT := 1.91
+const CHASE_AIM := -.94
+const CHASE_FOV := 50.
 var speed_lens: ShaderMaterial
 var chase_fov := CHASE_FOV
 var cam_dist := CHASE_DISTANCE          # spring: pulls back when the kart surges forward
@@ -1210,12 +1210,15 @@ func _update_camera(dt: float) -> void:
 	if not k.fly.is_empty():
 		air_goal = 1.0 if k.fly[0] == "glide" else (0.75 if k.fly[0] == "cannon" else 0.45)
 	cam_air = lerpf(cam_air, air_goal, 1.0 - exp(-(2.2 if air_goal > cam_air else 1.4) * dt))
-	var d := _spring(cam_dist, cam_dist_v, CHASE_DISTANCE + spd * .28 + (.48 if boosting else 0.) + cam_air * 2.97, 55.0, 11.0, dt)
+	# A lower pursuit position on straights. Unwind to the wider view
+	# as the kart leans, then raise the horizon for an airborne landing.
+	var corner := smoothstep(.22,.83,absf(k.in_steer))
+	var d := _spring(cam_dist, cam_dist_v, CHASE_DISTANCE + spd * .12 + corner*.39 + (.48 if boosting else 0.) + cam_air * 3.35, 55.0, 11.0, dt)
 	cam_dist = d.x
 	cam_dist_v = d.y
 	# higher chase camera tilted down: the kart sits low in frame and the road
 	# right in front of it (hazards, item boxes) stays clear of sparks and the driver
-	var height := CHASE_HEIGHT + spd * .265 + cam_air * 1.74 + absf(cam_side)*.22
+	var height := CHASE_HEIGHT + spd * .14 + cam_air * 2.06 + absf(cam_side)*.33 + (cam_dist-CHASE_DISTANCE)*.18
 	# the kart's hop off the road is followed with a little lag; landings dip
 	var kq := _surface(k.position, k.track_idx)
 	var kh := (k.position - (kq[0] as Vector3)).dot(kq[1] as Vector3)
@@ -1288,7 +1291,7 @@ func _update_camera(dt: float) -> void:
 	_hide_near_camera()
 	# FOV: widens with speed, kicks out on a boost and eases back
 	fov_boost = maxf(fov_boost - dt * 2.0, 0.0)
-	var target_fov := CHASE_FOV + spd * 5.5 + (6.0 if boosting else 0.0) + fov_boost * fov_boost * 3.5 + cam_air*9.5
+	var target_fov := CHASE_FOV + spd * 2.4 + (6.0 if boosting else 0.0) + fov_boost * fov_boost * 3.5 + cam_air*9.5
 	chase_fov = lerpf(chase_fov, target_fov, 1.0 - exp(-(9.0 if target_fov > chase_fov else 3.5) * dt))
 	camera.fov = 44. if back else chase_fov
 	if speed_lens:

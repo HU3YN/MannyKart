@@ -59,6 +59,15 @@ func _run() -> void:
 				var ok: bool = delta.dot(kart.heading) * (1. if back else -1.) > 2.
 				ok = ok and root.get_visible_rect().has_point(projected)
 				ok = ok and absf(race.camera.fov - (44. if back else fov)) < .05
+				if not back:
+					# A visible head alone does not guarantee a usable chase view.
+					# Check both rear contact patches (one for a bike) and
+					# reserve space above the driver for the next group of items.
+					var viewport := root.get_visible_rect()
+					ok = ok and projected.y > viewport.size.y * .23
+					for point in kart.model.rear_wheel_points:
+						var tyre: Vector2 = race.camera.unproject_position(point.global_position)
+						ok = ok and viewport.has_point(tyre) and tyre.y > projected.y
 				if not ok:
 					push_error("%s at %d, reverse %s, head %s" % [id, i, back, projected])
 					failures += 1
