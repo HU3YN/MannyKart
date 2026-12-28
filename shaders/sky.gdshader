@@ -61,14 +61,21 @@ void sky() {
 	if (coast) {
 		// Overlap the two strips of open water. Keep the distant
 		// shoreline continuous when the camera turns through north.
-		float u = fract(atan(d.x, d.z) * (3. / 6.2831853) + .235) * .953;
-		float v = clamp(.719 - asin(clamp(y,-1.,1.)) * 1.23, .003, .997);
+		float u = fract(-atan(d.x, d.z) * (3. / 6.2831853) + .843) * .953;
+		float v = clamp(.787 - asin(clamp(y,-1.,1.)) * 1.5, .003, .997);
 		float lod = AT_CUBEMAP_PASS ? 2. : 0.;
 		vec3 vista = textureLod(port,vec2(u,v),lod).rgb;
 		if (u < .047) {
 			vec3 end = textureLod(port,vec2(u+.953,v),lod).rgb;
 			vista = mix(end, vista, smoothstep(.002,.045,u));
 		}
+		// Reduce distant wave contrast toward the edge of the real ocean.
+		// A narrow band of haze hides the join even from the glider.
+		vec3 haze = vec3(.58,.749,.83);
+		#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
+		haze *= haze;
+		#endif
+		vista = mix(vista,haze,.17+.83*smoothstep(.706,.879,v));
 		// Let the lower hemisphere reflect warm tarmac into the wheels.
 		float ground = AT_CUBEMAP_PASS ? 1. - smoothstep(-.32,.015,y) : 0.;
 		col = mix(vista, col, max(ground,smoothstep(.40,.68,y)));
