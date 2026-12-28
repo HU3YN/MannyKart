@@ -28,6 +28,17 @@ func build(builder: TrackBuilder) -> void:
 	for i in range(10,82,9):
 		frame = Transform3D(b._flat_frame(i),b.td.point_at(i,-b.td.hw[i]-TrackData.SHOULDER-2.25))
 		_terrace(i)
+	# Finish the grid as a separate batch so it disappears behind the camera.
+	# The promenade has a lower three-row gallery and lighter crowd meshes.
+	_emit()
+	compact = true
+	for i in [79,88,97,106,143,152,161,170,179,188]:
+		var edge := b.td.hw[i] + TrackData.SHOULDER
+		var facing := b._flat_frame(i).rotated(Vector3.UP,PI)
+		frame = Transform3D(facing,b.td.point_at(i,edge+2.35))
+		var rear := frame * Vector3(-8.,0.,0.)
+		if b.track_dist_at(rear.x,rear.z) > edge + 6.:
+			_terrace(i)
 	# Short planters against the approach wall, on both sides of the line.
 	for station in range(-66,105,6):
 		var i := b.td.widx(station)
@@ -36,6 +47,10 @@ func build(builder: TrackBuilder) -> void:
 				continue
 			var point := b.td.point_at(i,side*(b.td.hw[i]+TrackData.SHOULDER+1.35))
 			beds.append(Transform3D(b._flat_frame(i).scaled_local(Vector3(1.1,1.1,1.45)),point+Vector3.UP*.03))
+	_emit()
+
+
+func _emit() -> void:
 	var stand := b._add_mesh(walls.commit(),b._vmat(.73),"SunDeck")
 	stand.visibility_range_end = 260.
 	var gilt := StandardMaterial3D.new()
@@ -52,6 +67,13 @@ func build(builder: TrackBuilder) -> void:
 		crowd.extra_cull_margin = .45
 	b._multi(_flowers(),beds,[],b._vmat(.8,true),false).visibility_range_end = 102.
 	b._multi(_palm(),trees,[],b._vmat(.74,true)).visibility_range_end = 198.
+	walls = MB.new()
+	brass = MB.new()
+	silk = MB.new()
+	groups = [[],[],[]]
+	shirts = [[],[],[]]
+	beds = []
+	trees = []
 
 
 func _box(m: MB, p: Vector3, size: Vector3, color: String, rot := Basis.IDENTITY) -> void:
@@ -61,7 +83,7 @@ func _box(m: MB, p: Vector3, size: Vector3, color: String, rot := Basis.IDENTITY
 
 func _terrace(i: int) -> void:
 	# The deep red and navy step faces keep gaps between the spectators in shade.
-	for row in 5:
+	for row in (3 if compact else 5):
 		var h := 1.34+.91*row
 		var x := -.84-row*1.49
 		_box(walls,Vector3(x,h*.5-2.6,0),Vector3(1.57,h+5.2,9.26),"773f36" if row else STONE)
@@ -90,6 +112,8 @@ func _terrace(i: int) -> void:
 		_box(walls,Vector3(-7.51,7.42,z),Vector3(.19,4.72,3.67),INK)
 		_box(brass,Vector3(-7.37,7.55,z),Vector3(.09,4.87,.1),GILT)
 		_box(brass,Vector3(-7.37,8.64,z),Vector3(.09,.12,3.61),GILT)
+		if compact:
+			_canopy(z,JADE if i%2 else CORAL)
 		for j in 20:
 			var a := PI*(j+.5)/20.
 			var radial := Vector3(0,sin(a),cos(a))
@@ -111,6 +135,22 @@ func _terrace(i: int) -> void:
 		trees.append(frame*Transform3D(Basis(Vector3.UP,float(i)).scaled(Vector3.ONE*rng.randf_range(.83,1.15)),Vector3(-5.,.1,-4.3)))
 	for j in 3:
 		beds.append(frame*Transform3D(Basis.from_scale(Vector3(1.2,1.04,1.45)),Vector3(-7.,12.6,j*3.-3.)))
+
+
+# Segmented canvas rolls over the valance rail above each pair of windows.
+func _canopy(z: float, dye: String) -> void:
+	for j in 9:
+		var color := LINEN if j%2 else dye
+		var at := Vector3(-7.28,9.51,z+(j-4)*.43)
+		for angle in [.12,.39,.87]:
+			var tilt := Basis(Vector3.BACK,-angle)
+			var step := tilt.x*.87
+			_box(walls,at+step*.5,Vector3(.89,.077,.431),color,tilt)
+			at += step
+		_box(walls,at-Vector3.UP*.156,Vector3(.085,.34,.431),color)
+	_box(walls,Vector3(-7.,5.1,z),Vector3(.94,.54,4.),CREAM)
+	for d in [-1.,1.]:
+		beds.append(frame*Transform3D(Basis.from_scale(Vector3(.91,.93,1.16)),Vector3(-6.61,5.45,z+d)))
 
 
 func _swag(z: float) -> void:
