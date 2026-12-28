@@ -15,7 +15,7 @@ from mathutils import Matrix, Vector
 
 selected_names = set(sys.argv[sys.argv.index("--") + 1 :]) if "--" in sys.argv else set()
 names = "Juke Vela Brick Riva Sorrel Pella Marlo Cedar Pip Mochi Rook Sol Remy Lumi Bram Zuzu".split()
-colors = "fc7124 8970cc 6c36ae 348adb 159c95 e33347 ffc332 2c965d ffad13 f2689f 454acd b5312a 005162 7773d9 166b5f d22e55".split()
+colors = "fc7124 8970cc 6c36ae 348adb 159c95 e33347 ffc332 2c965d ffad13 f2689f 454acd b5312a 132c39 7773d9 166b5f d22e55".split()
 cream = "fff1da"
 skin = "ffc49f"
 gold = "f0c779"
@@ -1076,13 +1076,16 @@ def tour_driver(key, suit, coat):
         # Goggle strap fitted to the skull. The edges rise at the temples
         # and dip at the back, exposing the swept locks above the buckle.
         def strap_point(a, z, add=0.):
-            return ((.417+add)*sin(a), -.209-(.391+add)*cos(a),
-                    1.835+.116*(1.-cos(a))+z)
+            # Tuck the strap ends under the forward goggle cups.
+            turn = max(0.,1.-cos(a))
+            radius = .452 - .123*turn*turn - z*.51*turn
+            return ((radius+add)*sin(a), -.209-(.406+add)*cos(a),
+                    1.835+.076*turn+z)
 
         verts, faces = [], []
-        section = [(-.058,-.022),(-.058,.002),(-.05,.011),(.05,.011),(.058,.002),(.058,-.022)]
+        section = [(-.079,-.024),(-.079,.002),(-.068,.011),(.068,.011),(.079,.002),(.079,-.024)]
         for i in range(41):
-            a = (i-20)*.088
+            a = (i-20)*.087
             for j,(z,depth) in enumerate(section):
                 verts.append(strap_point(a,z,depth))
                 if i and j:
@@ -1098,30 +1101,46 @@ def tour_driver(key, suit, coat):
         band.transform(Matrix.Translation((0,0,-1.835)))
         finish(strap,"Goggle strap",suit,"fabric")
         for d in (-1,1):
-            arc = [strap_point(i*.139,d*.044,.013) for i in range(-12,13)]
+            arc = [strap_point(i*.139,d*.058,.014) for i in range(-12,13)]
             sweep("Band seam",arc,.004,cream,[1.]*len(arc))
-        b(0,-.615,1.835,.069,.015,.067,suit,"fabric","Buckle inset")
-        ring((0,-.635,1.835),.059,.012,(pi/2,0,0),gold,"metal").name = "Goggle Rim buckle"
-        rod((-.061,-.642,1.835),(.006,-.642,1.835),.009,gold,"metal")
-        # Curved locks overlap like shingles, with the roots tucked into the crown.
-        # Vary the pitch and break the silhouette at the windward temple.
-        crest = [
-            (coat, [(-.32,1.97),(-.29,2.11),(-.19,2.22),(-.04,2.24),(.11,2.18),(.24,2.22)]),
-            ("693620", [(-.22,2.02),(-.14,2.15),(.00,2.21),(.15,2.17),(.29,2.14),(.38,2.20)]),
-            (coat, [(-.36,1.91),(-.32,2.04),(-.20,2.14),(-.08,2.15),(.04,2.10),(.19,2.13)]),
-            ("693620", [(-.18,1.94),(-.08,2.04),(.04,2.12),(.20,2.06),(.36,2.07),(.44,2.13)]),
-            (coat, [(-.02,1.90),(.05,2.01),(.15,2.04),(.26,2.00),(.34,1.98),(.40,2.01)]),
-            (brown, [(-.27,1.92),(-.21,2.01),(-.12,2.06),(-.02,2.05),(.07,2.02),(.15,2.07)]),
-        ]
-        for j,(color,path) in enumerate(crest):
-            points = [(x, -.477-.015*j+.82*x*x, z, r)
-                      for (x,z),r in zip(path,(.48,1.,.97,.64,.36,.018))]
-            hair_lock("Forelock",points,.082,.079,color)
-        for j in range(5):
-            x = -.28+j*.106
-            strand("Nape",[(x,-.503,1.794),(x+.024,-.584,1.738),
-                    (x+.037,-.589,1.638),(x+.104,-.548,1.538+.034*cos(j))],
-                   .048,coat,.53)
+        b(0,-.63,1.835,.084,.015,.084,suit,"fabric","Buckle inset")
+        ring((0,-.65,1.835),.074,.013,(pi/2,0,0),gold,"metal").name = "Goggle Rim buckle"
+        rod((-.075,-.663,1.835),(.006,-.663,1.835),.009,gold,"metal")
+        # Layer staggered feather tips over the crown. Each lock curves
+        # around the skull before it lifts in the slipstream.
+        rng = random.Random(4242)
+        for row in range(5):
+            for j in range(4):
+                x = -.336 + j*.13 + rng.uniform(-.021,.021)
+                lift = .243 - row*.043 + rng.uniform(-.018,.018)
+                length = rng.uniform(.28,.36)
+                pts = []
+                for k,r in enumerate((.42,1.,.9,.63,.31,.01)):
+                    u = k/5.
+                    xx = x + length*u
+                    y = -.478-row*.032 + .93*xx*xx + .037*cos(4.*u)
+                    z = 1.926 + lift*(.47+.61*u) + .075*sin(3.5*u) - .37*xx*xx + .126*u**5
+                    pts.append((xx,y,z,r))
+                hair_lock("Forelock",pts,.052,.032,coat if (j+row)%3 else "522718")
+        # Run slimmer highlights up the outside of the sweep, following
+        # the profile of the crown instead of forming a separate crest.
+        for j in range(10):
+            x = -.327 + .039*j
+            h = 2.206 + .016*cos(j*.71)
+            strand("Forelock",[(x,-.4,2.01),(x+.072,-.481,h-.05),
+                   (x+.181,-.484,h+.03),(x+.342,-.396,h+.057*sin(j*3.6))],
+                   .017,coat if j%2 else "522718",.73)
+        # Fine nape tufts leave the lower row of strap stitching visible.
+        for j in range(-8,9):
+            a = j*.126
+            pts = []
+            for k,r in enumerate((.64,1.,.88,.53,.02)):
+                u = k/4.
+                angle = a + .16*u*u
+                rad = .372 + .052*sin(2.6*u)
+                pts.append((1.12*rad*sin(angle),-.206-rad*cos(angle),
+                            1.74-.224*u+.028*cos(j*2.)*u,r))
+            hair_lock("Nape",pts,.031,.013,coat if j%3 else "522718")
     if key == "lumi":
         b(0,.207,1.613,.069,.083,.055,sun,"paint","Beak")
         b(0,.223,1.58,.043,.044,.041,sun,label="Beak")
@@ -1153,7 +1172,7 @@ def new_driver(key, suit):
     beast = key in ("brick", "cedar")
     # Face width, height, complexion, hair and scarf colour.
     w, h, base_color, hair, contrast = {
-        "remy": (.487, .405, "804323", navy, "004958"),
+        "remy": (.487, .405, "6c331c", navy, "004958"),
         "lumi": (.458, .427, "9bc4ee", navy, sun),
         "bram": (.466, .435, "cf813f", navy, gold),
         "zuzu": (.48, .39, "c44325", navy, navy),
@@ -1532,8 +1551,15 @@ for name, p in zip(names, colors):
 
     new_driver(key, p)
     if key == "remy":
+        # A raised roll collar hides the seam between the animated head
+        # and torso. Follow the shoulders with paired ivory racing stripes.
+        for j in range(3):
+            ring((0,-.224,1.252+.037*j),.247,.041,(0,0,0),p,"fabric")
         for d in (-1,1):
-            sweep("Back piping",[(d*.242,-.417,1.229),(d*.209,-.506,1.09),(d*.194,-.55,.94),(d*.20,-.537,.79)],.017,cream,[1,1,1,.6])
+            for inset in (.0,.046):
+                sweep("Shoulder stripe",[(d*(.16+inset),-.416,1.23),
+                      (d*(.234+inset),-.46,1.183),(d*(.305+inset),-.424,1.13),
+                      (d*(.37+inset),-.34,1.08)],.019 if inset else .011,cream,[1,1,1,.6])
         sweep("Zipper",[(0,.027,.85),(0,.034,.976),(0,.022,1.16)],.012,gold,[.7,1,1])
         for d in (-1,1):
             sweep("Jacket piping",[(d*.21,.006,1.13),(d*.167,.008,1.047),(d*.142,.014,.871)],
@@ -1554,10 +1580,10 @@ for name, p in zip(names, colors):
     attachment = Vector((0, 0.008, 0.60 if heavy else 0.574))
     if key == "remy":
         # A taller torso keeps the chin above the screen at driving height.
-        span = .711
-        body_fit = Matrix.Diagonal((span, .737, .934, 1)) @ Matrix.Translation((0, .22, -.53))
-        attachment = Vector((0, .038, .727))
-    target = 1.557 if key == "remy" else 1.245 if heavy else 1.19 if small else 1.20
+        span = .844
+        body_fit = Matrix.Diagonal((span, .82, .855, 1)) @ Matrix.Translation((0, .22, -.53))
+        attachment = Vector((0, .014, .67))
+    target = 1.475 if key == "remy" else 1.245 if heavy else 1.19 if small else 1.20
     scale = (target - attachment.z) / (peak - neck.z)
     head_fit = Matrix.Translation(attachment) @ Matrix.Scale(scale, 4) @ Matrix.Translation(-neck)
     for obj in parts:
@@ -1646,7 +1672,7 @@ for name, p in zip(names, colors):
         return 1.0
 
     weighted = sum(len(o.data.loop_triangles) * priority(o) for o in parts)
-    ratio = min(1.0, (13100 if key == "remy" else 17400) / weighted)
+    ratio = min(1.0, (16400 if key == "remy" else 17400) / weighted)
     for obj in parts:
         if key == "remy" and obj.name.startswith(("Otter", "Smile", "Iris_", "Goggle strap")):
             continue
