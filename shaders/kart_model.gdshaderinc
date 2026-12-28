@@ -32,8 +32,8 @@ uniform float dusk = 0.;
 uniform float rolling = 0.;
 // colour richness (applied in linear light, greys and whites unchanged)
 uniform float saturation : hint_range(0.0, 2.0) = 1.07;
-uniform float slot_saturation : hint_range(0.0, 2.0) = 1.13;
-uniform float soft_saturation : hint_range(0.0, 2.0) = 1.06;
+uniform float slot_saturation : hint_range(0.0, 2.0) = .979;
+uniform float soft_saturation : hint_range(0.0, 2.0) = .985;
 // velvet: how far light wraps past the terminator and how strong the rim is
 uniform float soft_wrap : hint_range(0.0, 1.0) = 0.45;
 uniform float satin_wrap : hint_range(0.0, 1.0) = 0.16;
@@ -231,8 +231,8 @@ void fragment() {
 		float y = mix(op.y,abs(op.x),front);
 		// At the crown the part turns across the head. Use the same
 		// noise samples for both directions so the fibres travel with the rig.
-		float crest = smoothstep(.39,.48,op.y) * smoothstep(.02,.18,op.z);
-		float arc = op.y + .43*op.x*op.x + .026*sin(14.*op.x+op.y*6.);
+		float crest = smoothstep(.34,.449,op.y) * smoothstep(.02,.18,op.z);
+		float arc = op.y - .19*op.x + .26*op.x*op.x + .022*sin(13.*op.x+op.y*6.);
 		vec3 comb = mix(vec3(x,y,groom.z),vec3(arc,op.x,.53*op.z),crest);
 		comb.xz += vec2(.009,.012)*wave;
 		float tuft = vnoise(comb*vec3(49.,12.,39.));
@@ -240,10 +240,18 @@ void fragment() {
 		float silk = vnoise(comb*vec3(293.,47.,182.) + split*.66);
 		float lock = tuft*keep(.054,px)*detail;
 		float tip = split*keep(.023,px)*detail;
-		float strand = silk*keep(.010,px)*detail;
+		// The fine ends fade first. Broader ridges remain at normal
+		// pursuit distance, curving with the sweep of the crown.
+		float ridge = sin(comb.x*443.+wave*3.+split*1.5);
+		// Keep the short, fine muzzle coat distinct from the long
+		// guard hairs. A repeating ridge here reads as stripes in portraits.
+		float nap = 1. - .76*front;
+		lock *= nap;
+		tip *= nap;
+		float strand = (silk + .64*ridge*(1.-front))*keep(.021,px)*detail*nap;
 		// Light tips over shaded roots. Keep the fine relief below 1 mm.
 		tone = .145*lock + .28*tip + .41*strand;
-		lin *= 1.-.22*crest;
+		lin *= mix(vec3(1.),vec3(1.08,1.32,1.14),crest) * (1.+.22*strand);
 		// Soft undercoat peeks through the darker partings in the long locks.
 		lin *= mix(vec3(1.), vec3(.95,.83,.78), max(0.,-lock));
 		hgt = .00063*lock + .00049*tip + .00027*strand;
@@ -390,16 +398,18 @@ void fragment() {
 		reflection = 1. - smoothstep(9.,22.,length(VERTEX));
 		if (reflection > .001) {
 			vec3 dir = mat3(INV_VIEW_MATRIX) * reflect(-VIEW,NORMAL);
-			float lod = clamp(log2(1.+px*295.) + (rough_env-.23)*2., .82, 4.8);
+			float lod = clamp(log2(1.+px*167.) + (rough_env-.25)*2., .48, 4.8);
 			vec3 ray = dir;
-			ray.y *= .79 + .21*dir.y*dir.y;
+			// Compress the sky toward the line of buildings in curved
+			// enamel. Leave mirror-polished trim physically aligned.
+			ray.y *= coated ? .48 + .52*dir.y*dir.y : .79 + .21*dir.y*dir.y;
 			vec3 env_color = horizon_sample(ray,lod);
 			float pole = smoothstep(.88,.997,abs(dir.y));
 			vec3 zenith = mix(vec3(.59,.77,.99),vec3(.09,.08,.26),night_mix);
 			if (!OUTPUT_IS_SRGB) zenith *= zenith;
 			env_color = mix(env_color,dir.y > 0. ? zenith : vec3(.12),pole);
 			float luma = dot(env_color, vec3(.24,.65,.11));
-			float ground = smoothstep(-.64,.08,dir.y);
+			float ground = smoothstep(-.48,.08,dir.y);
 			// Suppress the road under the car. Draw a fine, warm glint
 			// along the boundary where the enamel rolls into the light.
 			vec3 radiance = env_color*(.40+.65*ground)*(.62+.75*luma);
@@ -418,8 +428,12 @@ void fragment() {
 				EMISSION += vec3(1.,.946,.84) * smoothstep(.982,.999,gleam) * .49 * reflection;
 			} else {
 				float pearl = paint_finish == 2 ? 1.32 : 1.;
-				float amount = (.195+.385*fr+.058*up) * pearl;
-				ALBEDO *= 1. - (.19+.21*fr)*reflection;
+				float amount = (.265+.43*fr+.047*up) * pearl;
+				float light_band = smoothstep(.27,.84,luma);
+				radiance *= mix(vec3(.58,.52,.48),vec3(1.33,1.18,1.01),light_band);
+				// Retain the paint hue under the skylight.
+				radiance = mix(radiance,vec3(dot(radiance,vec3(.26,.62,.12))),.29);
+				ALBEDO *= 1. - (.23+.21*fr)*reflection;
 				SPECULAR *= 1.-.58*reflection;
 				EMISSION += radiance * amount * reflection;
 			}

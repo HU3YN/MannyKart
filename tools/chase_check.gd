@@ -85,6 +85,17 @@ func _run() -> void:
 				if rival.model.visible != in_view or rival.shield_mesh.visible != in_view:
 					push_error("Rival or shield occlusion on %s" % id)
 					failures += 1
+			var lens: Vector3 = race.camera.global_position
+			var axis: Vector3 = (kart.global_position - lens).slide(Vector3.UP).normalized()
+			rival.fly = ["glide",332,180,18]
+			for offset in [0., 4.]:
+				rival.global_position = lens + axis * 1.6 + Vector3.DOWN * 2.6 + axis.cross(Vector3.UP) * offset
+				race._hide_near_camera()
+				rival._update_transform(1./30.)
+				if rival.model.visible != (offset > 0.) or rival.shield_mesh.visible != (offset > 0.):
+					push_error("Glider occlusion on %s" % id)
+					failures += 1
+			rival.fly = []
 			rival.global_position = start
 			rival.shield_time = 0.
 			break

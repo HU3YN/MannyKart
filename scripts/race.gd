@@ -45,9 +45,9 @@ var cam_heading := Vector3.FORWARD
 var shake_amt := 0.0
 var fov_boost := 0.0
 var grid_party: GridParty
-const CHASE_DISTANCE := 3.81
-const CHASE_HEIGHT := 1.91
-const CHASE_AIM := -.94
+const CHASE_DISTANCE := 3.89
+const CHASE_HEIGHT := 1.744
+const CHASE_AIM := -.42
 const CHASE_FOV := 50.
 var speed_lens: ShaderMaterial
 var chase_fov := CHASE_FOV
@@ -359,7 +359,11 @@ func _spawn_karts() -> void:
 		var ci := order[slot]
 		var k := Kart.new()
 		var is_p := ci == Game.player_character
-		k.setup(track, Game.player_cdata() if is_p else Game.CHARACTERS[ci], ci, is_p, cls["top"] if is_p else Game.bot_top(cls["top"]))
+		var entry: Dictionary = Game.player_cdata() if is_p else Game.CHARACTERS[ci]
+		if not is_p and def.theme.get("sunburst", false):
+			# The Bay's vintage field shares coachwork, never driving stats.
+			entry = entry.merged({"coachwork":"mistral", "trim":Color("ffedc5")})
+		k.setup(track, entry, ci, is_p, cls["top"] if is_p else Game.bot_top(cls["top"]))
 		k.race = self
 		k.spans = spans
 		k.name = "Kart_" + k.display_name
@@ -1244,14 +1248,18 @@ func _update_camera(dt: float) -> void:
 		roll_goal = 0.0
 	cam_roll = lerpf(cam_roll, roll_goal, 1.0 - exp(-3.0 * dt))
 	cam_pos = k.position - up * (kh - cam_base_y) - dir * cam_dist + up * (height + cam_dip * 0.35)
-	cam_pos += right * cam_side
+	# Offset the lens at speed to see around the driver. Ease back to
+	# centre alongside a wall and when the glider opens.
+	var room_side := 1.-smoothstep(.48,.87,absf(k.lat)/maxf(1.,track.hw[k.track_idx]))
+	var shoulder := -.38 * room_side * smoothstep(.12,.86,spd) * (1.-cam_air)
+	cam_pos += right * (cam_side+shoulder)
 	# keep the camera above the road surface
 	var q := _surface(cam_pos, k.track_idx)
 	var h := (cam_pos - (q[0] as Vector3)).dot(q[1] as Vector3)
 	if h < 1.0:
 		cam_pos += (q[1] as Vector3) * (1.0 - h)
 	# look-ahead: aim a little into the coming bend
-	var look_target := k.position + dir * 9.0 + up * CHASE_AIM
+	var look_target := k.position + dir * 9.0 + up * (CHASE_AIM-.68*cam_air)
 	var ahead_goal := Vector3.ZERO
 	if not back and k.spin_time <= 0.0 and not free_drive:
 		# how much the road turns over the next stretch (independent of where
@@ -1303,8 +1311,27 @@ func _update_camera(dt: float) -> void:
 func _hide_near_camera() -> void:
 	# The child kart applies visibility when it updates its pose later in
 	# this frame. Otherwise the spin-out blink overwrites camera culling.
+	var lens := camera.global_position
+	var line := (player.global_position - lens).slide(Vector3.UP)
+	var reach := line.length()
+	var forward := line.normalized()
 	for other in karts:
-		other.camera_distance_sq = INF if other == player else other.global_position.distance_squared_to(camera.global_position)
+		if other == player:
+			other.camera_distance_sq = INF
+			continue
+		var delta: Vector3 = other.global_position - lens
+		other.camera_distance_sq = delta.length_squared()
+		# A deployed wing is wider than the kart. Test the corridor from
+		# the lens to our tail, excluding rivals alongside or on another deck.
+		var wing: bool = not other.fly.is_empty() and other.fly[0] == "glide"
+		var depth := delta.dot(forward)
+		if depth < -1. or depth > reach - (1. if wing else 1.85):
+			continue
+		var lateral := absf(delta.dot(forward.cross(Vector3.UP)))
+		var sight_y := lerpf(lens.y, player.global_position.y + 1., clampf(depth / maxf(reach, .01), 0., 1.))
+		var gap := sight_y - other.global_position.y
+		if gap > -.35 and gap < (3.65 if wing else 2.35) and lateral < (2.75 if wing else 1.22):
+			other.camera_distance_sq = 0.
 
 
 ## Under the water on the Horizons dive sections: thick tinted fog and a blue-green

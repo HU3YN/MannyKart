@@ -1560,8 +1560,10 @@ func build(c: Dictionary) -> void:
 	var kart_col: Color = c["kart"]
 	var body_col: Color = c["body"]
 	var accent: Color = c["accent"]
-	var weight: String = c.get("chassis", c.get("weight", "medium"))
+	var weight: String = c.get("coachwork", c.get("chassis", c.get("weight", "medium")))
 	_d = design(c.get("name", ""))
+	if c.has("coachwork") and c["name"] == "Pippa Portabella":
+		_d.num = "47" # Reserve 42 for Remy in the vintage field.
 	if c.has("rim"):
 		_d.rim = c.rim
 	var second: Color = _d["second"]
