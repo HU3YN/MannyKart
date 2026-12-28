@@ -121,9 +121,9 @@ const MISTRAL := [
 	Vector4(.085,.528,.155,.677), Vector4(.25,.529,.154,.67),
 	Vector4(.42,.528,.154,.685), Vector4(.55,.514,.156,.765),
 	Vector4(.67,.501,.167,.912), Vector4(.73,.498,.175,.962),
-	Vector4(.812,.489,.18,.963), Vector4(.95,.479,.193,.92),
-	Vector4(1.114,.45,.207,.857), Vector4(1.218,.409,.248,.779),
-	Vector4(1.282,.358,.315,.69), Vector4(1.305,.297,.376,.619),
+	Vector4(.812,.521,.18,.984), Vector4(.95,.519,.193,.948),
+	Vector4(1.114,.503,.207,.891), Vector4(1.218,.471,.238,.794),
+	Vector4(1.282,.422,.28,.702), Vector4(1.305,.391,.312,.619),
 	Vector4(1.321,.177,.419,.589), Vector4(1.325,.001,.483,.485)
 ]
 
@@ -147,6 +147,9 @@ func _coachwork() -> void:
 			var index := shell.add(_panel(i,a), along.cross(across).normalized())
 			if i and j:
 				shell.quad(index-42,index-41,index,index-1)
+		# Stop beneath the rear medallion before the shell closes to a point.
+		if i > 21:
+			continue
 		var top := _panel(i,0.)
 		var pitch := (_panel(i+1,0.) - _panel(i-1,0.)).normalized()
 		var n := pitch.cross(Vector3.RIGHT)
@@ -182,7 +185,7 @@ func _roadster() -> void:
 		handwheel.add(K.cyl(.022,.022,.022,14),gold,K.TA(spoke*.197,Vector3.UP.cross(spoke)))
 	body.rim = K._finish_mesh(handwheel.g)
 	_roundel(Vector3(0,.926,-1.096),Vector3(-1.166,PI,0),.199)
-	var strap := K.L(Color("86432d"), .48, 0., 0., .08, 0., K.K_PLASTIC)
+	var strap := K.L(Color("67321e"), .48, 0., 0., .08, 0., K.K_PLASTIC)
 	var grille := PackedVector3Array()
 	var widths := PackedFloat32Array()
 	for j in 49:
@@ -234,12 +237,39 @@ func _roadster() -> void:
 	pane.surface_set_material(0,crystal)
 	body.screen = pane
 	_rod(Vector3(0,.99,-.38),edge[14],.009,alloy)
-	# Flush fuel cap and latch behind the seat.
-	var cap := Vector3(0,.932,.95)
-	var axis := Vector3(0,.954,.301)
-	_rod(cap-axis*.027,cap+axis*.012,.092,gold)
-	_rod(cap+axis*.012,cap+axis*.026,.078,alloy)
-	_box(0,.969,.966,.12,.026,.038,dark,.009,.29)
+	# A hand-rolled saddle around the rear cockpit and a gold-edged
+	# racing disc, tilted to follow the fall of the boot lid.
+	var lining := K.Geo.new()
+	var roll := PackedVector3Array()
+	var radius := PackedFloat32Array()
+	for j in 33:
+		var angle := PI*j/32.
+		var point := Vector3(.437*cos(angle),.687+.319*sin(angle),.26+.445*sin(angle))
+		# Upholster both sides down to the sill, including the gap above
+		# the sloped tail where the bolster meets the driver's shoulders.
+		var radial := Vector3(cos(angle),0.,sin(angle))
+		for d: float in [-1.,1.]:
+			var normal := radial*d
+			var seam := point + normal*.018
+			lining.add(seam,normal)
+			var ix := lining.add(Vector3(seam.x,.49,seam.z),normal)
+			if j:
+				lining.quad(ix-5,ix-4,ix,ix-1)
+		roll.append(point)
+		radius.append(.045)
+		if j%2 == 0 and j > 0 and j < 32:
+			var axis := Vector3(-.437*sin(angle),.319*cos(angle),.445*cos(angle))
+			batch.add(K.tor(.042,.047,12,4),strap,K.TA(point,axis))
+	batch.add(lining.arrays(),strap)
+	for side in [-1.,1.]:
+		_rod(Vector3(.437*side,.507,.26),Vector3(.437*side,.687,.26),.033,strap)
+	batch.add(K.tube(roll,radius,10),K.plastic(Color("793a23")))
+	var disc := Vector3(0,.813,1.243)
+	var tilt := Vector3(-.838,0.,0.)
+	var out := Basis.from_euler(tilt).z
+	batch.add(K.cyl(.208,.21,.024,56),gold,K.TA(disc,out,Vector3(1.04,1.,1.)))
+	batch.add(K.cyl(.198,.202,.016,56),enamel,K.TA(disc+out*.012,out,Vector3(1.04,1.,1.)))
+	body.plate.append(K.T(disc+out*.008,tilt,Vector3(.425,.262,1.)))
 	for d: int in [-1,1]:
 		_roundel(Vector3(d*.533,.465,.044),Vector3(0,d*PI*.5,0),.159)
 		_rod(Vector3(.393*d,.783,-.18),Vector3(.393*d,.914,-.16),.018,gold)
@@ -273,13 +303,6 @@ func _roadster() -> void:
 		_rod(top,center[11]+normals[11]*.017,.006,gold)
 		for index in [15,18,21,24]:
 			_rod(center[index],center[index]+normals[index]*.009,.011,gold)
-		# Rear cowl cooling louvres set into the downward slope.
-		for v in 4:
-			var t := .045*v
-			var louver := Vector3(d*.219,.888-t*.44, .916+t)
-			var tilt := Vector3(.063*d,-.031,0)
-			_rod(louver-tilt,louver+tilt,.014,black)
-			_rod(louver-tilt+Vector3.UP*.013,louver+tilt+Vector3.UP*.013,.008,alloy)
 		var mirror := Vector3(.511*d,.942,-.123)
 		_rod(Vector3(.394*d,.797,-.143),mirror,.013,gold)
 		_oval(mirror.x,mirror.y,mirror.z,.15,.092,.074,paint)
@@ -306,9 +329,9 @@ func _roadster() -> void:
 				coil.append(lo.lerp(hi,.14+.74*t)+Vector3(.053*cos(TAU*t*5.),0,.053*sin(TAU*t*5.)))
 				gauge.append(.017)
 			batch.add(K.tube(coil,gauge,6),gold)
-		_pipe(.244*d,.316,1.387,.069)
-		_rod(Vector3(.244*d,.316,1.342),Vector3(.244*d,.316,1.386),.078,gold)
-		_rod(Vector3(.244*d,.316,1.385),Vector3(.244*d,.316,1.397),.059,black)
+		_pipe(.096*d,.303,1.387,.069)
+		_rod(Vector3(.096*d,.303,1.342),Vector3(.096*d,.303,1.386),.078,gold)
+		_rod(Vector3(.096*d,.303,1.385),Vector3(.096*d,.303,1.397),.059,black)
 
 	# The tail follows a boat-deck profile. Two saddle leather straps wrap
 	# around the rear luggage cover, with rolled seams and brass catches.
@@ -318,30 +341,30 @@ func _roadster() -> void:
 		var belt := K.Geo.new()
 		var seam := PackedVector3Array()
 		var sizes := PackedFloat32Array()
-		for i in range(18,24):
+		for i in range(17,24):
 			var pos := _panel(i, d*.642)
 			var line := (_panel(i+1,d*.642) - _panel(i-1,d*.642)).normalized()
 			var tangent := (_panel(i,d*.642+.004)-_panel(i,d*.642-.004)).normalized()
 			var normal := line.cross(tangent).normalized()
 			pos += normal*.011
-			var vi := belt.add(pos-tangent*.034, normal)
-			belt.add(pos+tangent*.034, normal)
-			if i > 18:
+			var vi := belt.add(pos-tangent*.037, normal)
+			belt.add(pos+tangent*.037, normal)
+			if i > 17:
 				belt.quad(vi-2,vi-1,vi+1,vi)
-			seam.append(pos+tangent*.032*d)
+			seam.append(pos+tangent*.036*d)
 			sizes.append(.005)
-			if i == 21:
+			if i == 20:
 				for end: int in [-1,1]:
 					var pin := pos + line*.045*end + normal*.009
 					_rod(pin-tangent*.04,pin+tangent*.04,.009,gold)
 					pin = pos + tangent*.04*end + normal*.009
 					_rod(pin-line*.045,pin+line*.045,.008,gold)
 				_rod(pos+normal*.014,pos+normal*.014+line*.047,.007,gold)
-			elif i in [19,20,22]:
+			elif i in [18,19,21,22]:
 				_rod(pos,pos+normal*.008,.012,gold)
 		batch.add(belt.arrays(),hide)
 		batch.add(K.tube(seam,sizes,5),welt)
-		var terminal := Vector3(.244*d,.316,1.404)
+		var terminal := Vector3(.096*d,.303,1.404)
 		batch.add(K.tor(.058,.078,24,6),alloy,K.TA(terminal,Vector3.BACK))
 		# Crossmember, swing arm and hub pins beneath both spring seats.
 		for axle in [0,2]:
@@ -368,6 +391,17 @@ func _cycle_guard(center: Vector3, radius: float, width: float) -> void:
 		profile.append(Vector2(r,half*x))
 	var xf := K.T(center,Vector3(0,0,PI*.5))
 	batch.add(K.lathe(profile,20,-.91,.95,true),paint,xf)
+	# Rolled lips close the open ends of each curved mudguard. Match the
+	# section of the shell so the highlight continues around its edge.
+	for a in [-.91,.95]:
+		var lip := PackedVector3Array()
+		var radius_at := PackedFloat32Array()
+		for j in 13:
+			var t := PI*(j/12.-.5)
+			var r := radius+.08-.071*sin(t)*sin(t)
+			lip.append(center+Vector3(half*sin(t),cos(a)*r,sin(a)*r))
+			radius_at.append(maxf(.008,.021*cos(t)))
+		batch.add(K.tube(lip,radius_at,8),paint)
 	for d: int in [-1,1]:
 		var line := PackedVector3Array()
 		var gauge := PackedFloat32Array()
@@ -618,11 +652,10 @@ func _tail_detail(id: String) -> void:
 				_rear_lens(d*.318,.484,1.0,.093,tail)
 				_box(d*.307,.659,.883,.082,.026,.149,trim,.49)
 		"mistral":
-			_plate(.49,1.332,.277)
-			_box(0,.247,1.314,.98,.062,.088,alloy)
+			_box(0,.267,1.232,.94,.048,.104,dark)
 			for d in [-1,1]:
-				_rear_lens(d*.316,.527,1.31,.095,tail)
-				_box(d*.379,.297,1.324,.056,.139,.076,dark)
+				_rear_lens(d*.344,.53,1.318,.101,tail)
+				batch.add(K.tor(.093,.104,24,6),gold,K.TA(Vector3(d*.344,.53,1.323),Vector3.BACK))
 		"comet", "arrow", "jet":
 			_plate(.426,1.323,.268)
 			_box(0,.215,1.241,.968,.06,.254,dark,.023)

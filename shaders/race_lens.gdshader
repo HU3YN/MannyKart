@@ -46,13 +46,14 @@ void fragment() {
 	// A short exposure on passing scenery and tarmac. Mask the kart,
 	// the sightline down the road, the sky and distant landmarks.
 	vec2 ray = uv-vec2(.5,.396);
-	float edge = smoothstep(.285,.48,abs(ray.x)) + smoothstep(.44,.62,ray.y);
+	float shoulder = smoothstep(.25,.48,abs(ray.x));
+	float edge = shoulder + smoothstep(.40,.62,ray.y) * smoothstep(.18,.29,abs(ray.x));
 	float shutter = min(1.,edge)*(1.-smoothstep(11.,52.,z));
 	if (travel < 0.) shutter *= smoothstep(3.9,5.6,z);
 	if (shutter>0. && abs(travel)>.01) {
-		vec2 step_uv = ray*travel*shutter*.012;
-		vec3 trail = textureLod(scene,uv+step_uv,.55).rgb
-			+textureLod(scene,uv-step_uv,.55).rgb;
+		vec2 step_uv = ray*travel*shutter*.015;
+		vec3 trail = textureLod(scene,uv+step_uv,.55+.8*shutter).rgb
+			+textureLod(scene,uv-step_uv,.55+.8*shutter).rgb;
 		col = mix(col,trail*.5,.63*shutter*abs(travel));
 	}
 	if (!OUTPUT_IS_SRGB) {
