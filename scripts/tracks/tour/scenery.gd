@@ -54,6 +54,8 @@ func _bay() -> void:
 				_hotel(rng.randi_range(4,8))
 	for i in range(66,td.n-55,41):
 		for side in [-1,1]:
+			if side > 0 and i in [107,148,189]: # Occupied by the gallery.
+				continue
 			if not _site(i,side*23.,5.) or frame.origin.y < 0.: continue
 			if (i/41+side)%3 != 0:
 				_palm(side)
