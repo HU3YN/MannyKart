@@ -91,8 +91,8 @@ void fragment() {
 		// Project the painted coast back onto the swell using the sky's
 		// longitude. Break up its reflection with two scales of ripples.
 		vec3 r = mat3(INV_VIEW_MATRIX) * reflect(-VIEW, NORMAL);
-		float u = fract(atan(r.x, r.z) * (3. / TAU) + .235) * .953;
-		float v = clamp(.719 - r.y * 1.23 + (a2-a1)*.32, .04, .753);
+		float u = fract(-atan(r.x, r.z) * (3. / TAU) + .843) * .953;
+		float v = clamp(.787 - r.y * 1.5 + (a2-a1)*.32, .04, .753);
 		vec3 vista = textureLod(harbor, vec2(u,v), 3.).rgb;
 		if (u < .047) {
 			vec3 overlap = textureLod(harbor, vec2(u+.953,v), 3.).rgb;
@@ -139,7 +139,8 @@ void fragment() {
 	// The harbor already reflects the coast. Avoid a second, nearly
 	// white sky reflection on top of it at grazing angles.
 	SPECULAR = bay ? .035 : .28;
-	ALPHA = 1.0;
+	// Fade to the sky's marine layer before the far edge of the water.
+	ALPHA = bay ? 1.-smoothstep(260.,520.,dist) : 1.;
 	// sparkle: tiny bright glints on wave crests
 	float g = nz(p * 0.9 + vec2(t * 0.05, -t * 0.04)) * nz(p * 1.3 - vec2(t * 0.06, t * 0.03));
 	EMISSION = vec3(1.0, 0.95, 0.85) * smoothstep(0.475, 0.57, g) * 1.12 * (1.0 - foam) * (1. - smoothstep(30.,160.,dist));

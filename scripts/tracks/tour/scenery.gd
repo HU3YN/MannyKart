@@ -22,7 +22,7 @@ var palms: Array[Transform3D] = []
 
 
 func _bay() -> void:
-	for i in [125, 672, 1250, 2010, 2405]:
+	for i in [672, 1250, 2010, 2405]:
 		_place(i)
 		for side in [-1,1]:
 			for j in 3:
@@ -54,7 +54,7 @@ func _bay() -> void:
 				_hotel(rng.randi_range(4,8))
 	for i in range(66,td.n-55,41):
 		for side in [-1,1]:
-			if side > 0 and i in [107,148,189]: # Occupied by the gallery.
+			if i < 260: # Keep the sea side clear opposite the gallery.
 				continue
 			if not _site(i,side*23.,5.) or frame.origin.y < 0.: continue
 			if (i/41+side)%3 != 0:
@@ -65,7 +65,8 @@ func _bay() -> void:
 				var ang := Basis(Vector3.UP,j*PI/4)
 				_put(2,Vector3.UP*9.+ang.z*2.8,Vector3(1.38,.4,3.61),ROSE if j%2 else IVORY,ang*Basis(Vector3.RIGHT,.3))
 			_put(2,Vector3.UP*10.,Vector3.ONE*.81,BRASS_EDGE)
-	for i in [144,804,1425,2230]:
+	_flying(199,true,.42)
+	for i in [804,1425,2230]:
 		_flying(i,true,1.)
 	for i in [td.n - 22, td.n - 7, 10]:
 		for side in [-1, 1]:
@@ -155,9 +156,17 @@ func _flying(i: int, plane: bool, size: float) -> void:
 	if plane:
 		# Fly through in one direction and reset beyond the fog volume.
 		var center := anchor.position
-		anchor.position -= frame.basis.x*490.
-		motion.tween_property(anchor,"position",center+frame.basis.x*490.,27.)
-		motion.custom_step(12.8 + (i%7)*.18)
+		if i == 199:
+			# Cross the headland at an oblique angle, far beyond the course.
+			center = td.pts[103] + Vector3(-69.,36.,-151.)
+			anchor.basis = Basis(Vector3.UP,-.23).scaled(Vector3.ONE*size)
+			anchor.position = center - Vector3.RIGHT*372.
+			motion.tween_property(anchor,"position",center+Vector3.RIGHT*372.,49.)
+			motion.custom_step(14.4)
+		else:
+			anchor.position -= frame.basis.x*490.
+			motion.tween_property(anchor,"position",center+frame.basis.x*490.,27.)
+			motion.custom_step(12.8 + (i%7)*.18)
 	else:
 		motion.set_trans(Tween.TRANS_SINE)
 		motion.tween_property(anchor,"position:y",anchor.position.y+3.*size,2.6)

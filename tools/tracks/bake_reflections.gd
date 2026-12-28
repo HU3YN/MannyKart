@@ -4,7 +4,7 @@ extends SceneTree
 const DEST := "res://assets/tracks/reflections/"
 const STATIONS := {
 	"lagoon": [0, 312], "mesa": [1, 168], "alpine": [2, 150],
-	"city": [26, 116], "bay": [32, 76], "moon": [33, 200],
+	"city": [26, 116], "bay": [32, 116], "moon": [33, 200],
 }
 const W := 1024
 const H := 384
@@ -19,7 +19,11 @@ func bake() -> void:
 	game.mode = "time_trial"
 	game.graphics = 1
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DEST))
+	# Optional district names allow one changed course to be rebaked alone.
+	var requested := OS.get_cmdline_user_args()
 	for district in STATIONS:
+		if not requested.is_empty() and district not in requested:
+			continue
 		var station: Array = STATIONS[district]
 		game.track_index = station[0]
 		seed(42)

@@ -32,18 +32,28 @@ func build(builder: TrackBuilder) -> void:
 	# The promenade has a lower three-row gallery and lighter crowd meshes.
 	_emit()
 	compact = true
-	for i in [79,88,97,106,143,152,161,170,179,188]:
+	for i in range(78,230,9):
 		var edge := b.td.hw[i] + TrackData.SHOULDER
 		var facing := b._flat_frame(i).rotated(Vector3.UP,PI)
-		frame = Transform3D(facing,b.td.point_at(i,edge+2.35))
+		frame = Transform3D(facing,b.td.point_at(i,edge+.64))
 		var rear := frame * Vector3(-8.,0.,0.)
 		if b.track_dist_at(rear.x,rear.z) > edge + 6.:
 			_terrace(i)
+	# Coping, posts and hanging baskets break up the promenade but leave
+	# the sightline over the sea open between the piers.
+	for i in range(84,282,3):
+		var at := b.td.point_at(i,-b.td.hw[i]-TrackData.SHOULDER-.32)
+		frame = Transform3D(b._flat_frame(i),at)
+		_box(walls,Vector3(0,.42,0),Vector3(.78,.14,3.1),CREAM)
+		_box(walls,Vector3(0,.72,0),Vector3(.42,.65,.44),STONE)
+		_box(walls,Vector3(0,.996,0),Vector3(.66,.14,3.12),LINEN)
+		if i%15 == 0:
+			beds.append(frame*Transform3D(Basis.from_scale(Vector3(1.08,1.67,1.4)),Vector3(.15,.79,0)))
 	# Short planters against the approach wall, on both sides of the line.
 	for station in range(-66,105,6):
 		var i := b.td.widx(station)
 		for side: int in [-1,1]:
-			if side < 0 and station > 4 and station < 81:
+			if (side < 0 and station > 4) or (side > 0 and station > 73):
 				continue
 			var point := b.td.point_at(i,side*(b.td.hw[i]+TrackData.SHOULDER+1.35))
 			beds.append(Transform3D(b._flat_frame(i).scaled_local(Vector3(1.1,1.1,1.45)),point+Vector3.UP*.03))
@@ -131,7 +141,16 @@ func _terrace(i: int) -> void:
 	_box(walls,Vector3(-7.49,13.62,0),Vector3(1.24,.19,9.6),CREAM)
 	_box(brass,Vector3(-7.13,14.68,-4.14),Vector3(.105,4.1,.105),GILT)
 	_box(silk,Vector3(-7.13,16.,-3.),Vector3(.04,1.21,2.23),JADE if i%2 else CORAL)
-	if i%2:
+	if compact:
+		# Alternate flowering balconies with palms near the rail.
+		var height := rng.randf_range(.65,.92)
+		if i%2:
+			trees.append(frame*Transform3D(Basis(Vector3.UP,float(i)).scaled(Vector3(height,height*.9,height)),Vector3(-.22,.5,4.36)))
+		_box(walls,Vector3(-.52,1.67,-4.23),Vector3(.85,3.54,.6),STONE)
+		_box(walls,Vector3(-.52,3.38,-4.23),Vector3(.92,.25,.89),CREAM)
+		for h in [2.14,3.02,3.75]:
+			beds.append(frame*Transform3D(Basis.from_scale(Vector3(.9,1.46,.94)),Vector3(-.39,h,-4.23)))
+	elif i%2:
 		trees.append(frame*Transform3D(Basis(Vector3.UP,float(i)).scaled(Vector3.ONE*rng.randf_range(.83,1.15)),Vector3(-5.,.1,-4.3)))
 	for j in 3:
 		beds.append(frame*Transform3D(Basis.from_scale(Vector3(1.2,1.04,1.45)),Vector3(-7.,12.6,j*3.-3.)))
@@ -141,11 +160,11 @@ func _terrace(i: int) -> void:
 func _canopy(z: float, dye: String) -> void:
 	for j in 9:
 		var color := LINEN if j%2 else dye
-		var at := Vector3(-7.28,9.51,z+(j-4)*.43)
+		var at := Vector3(-7.28,7.39,z+(j-4)*.43)
 		for angle in [.12,.39,.87]:
 			var tilt := Basis(Vector3.BACK,-angle)
-			var step := tilt.x*.87
-			_box(walls,at+step*.5,Vector3(.89,.077,.431),color,tilt)
+			var step := tilt.x*1.47
+			_box(walls,at+step*.5,Vector3(1.49,.077,.431),color,tilt)
 			at += step
 		_box(walls,at-Vector3.UP*.156,Vector3(.085,.34,.431),color)
 	_box(walls,Vector3(-7.,5.1,z),Vector3(.94,.54,4.),CREAM)
@@ -234,7 +253,7 @@ func _flowers() -> Mesh:
 		var color: String = ["185331","0f4032","549040"][k%3]
 		_oval(m,p,Vector3(.21,.19,.29),color,0.,0.,5)
 		var tip := p+Vector3(.14,.147,.02)
-		var pink: String = ["ca1f59","ff5992","d71777","ff795c"][k%4]
+		var pink: String = ["ab0950","ff559c","ce086e","f02987"][k%4] if b.th.get("sunburst",false) else ["ca1f59","ff5992","d71777","ff795c"][k%4]
 		for j in 3:
 			var d := Vector3(.82,sin(j*TAU/3.),cos(j*TAU/3.))
 			var petal := Color(pink).lightened(.13*j).srgb_to_linear()
@@ -254,8 +273,9 @@ func _palm() -> Mesh:
 	var m := MB.new()
 	var crown := Vector3.ZERO
 	var rings := 12 if compact else 36
-	var leaves := 12 if compact else 18
-	var segments := 8 if compact else 17
+	var resort: bool = b.th.get("sunburst",false)
+	var leaves := (17 if resort else 12) if compact else 18
+	var segments := (13 if resort else 8) if compact else 17
 	for row in rings+1:
 		var u := float(row)/rings
 		crown = Vector3(1.87*u*u,17.*u,.12*sin(6.*u))
@@ -273,9 +293,9 @@ func _palm() -> Mesh:
 		var angle := f*2.39996
 		var forward := Vector3(sin(angle),0,cos(angle))
 		var across := forward.cross(Vector3.UP)
-		var length := rng.randf_range(4.1,6.3)
+		var length := rng.randf_range(4.1,6.3) + (.95 if resort else 0.)
 		var dip := rng.randf_range(1.1,6.8)
-		var c := Color(["4c7928","6a8d2b","2f652c"][f%3]).srgb_to_linear()
+		var c := Color(["729039","89a247","46652a"][f%3] if resort else ["4c7928","6a8d2b","2f652c"][f%3]).srgb_to_linear()
 		for j in segments:
 			var t := float(j)/segments
 			var p := crown+forward*(t*length)+Vector3.UP*(t*(3.85-dip*t))

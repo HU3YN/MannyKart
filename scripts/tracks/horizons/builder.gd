@@ -159,8 +159,11 @@ func _build_curbs() -> void:
 
 func _build_verges() -> void:
 	var mat := _verge_mat()
-	var grass_in := lin(th["g1"])
+	var stone: bool = th.get("sunburst", false)
+	var grass_in := lin(Color("bd9c89") if stone else th["g1"])
 	var grass_out := lin((th["g2"] as Color).lerp(th["sand"], 0.3))
+	if stone:
+		grass_out = lin(Color("d6b79b"))
 	var trng := RandomNumberGenerator.new()   # own stream: other scenery keeps its layout
 	trng.seed = def.get("seed", 1) * 7 + 3
 	clump.seed = def.get("seed", 1) + 5
@@ -195,7 +198,8 @@ func _build_verges() -> void:
 					mb.quad(prev[o], row[o], row[o + 1], prev[o + 1])
 					mb.quad(prev[o + 1], row[o + 1], row[o + 2], prev[o + 2])
 			prev = row
-		_verge_tufts(mb, start, end, trng)
+		if not stone:
+			_verge_tufts(mb, start, end, trng)
 		if mb.is_empty():
 			start = end
 			continue
@@ -309,9 +313,15 @@ func _build_barriers() -> void:
 				var col := white if seg % 2 == 0 else c1
 				if seg % 2 == 1 and tight and side * td.curv[i] < 0.0:
 					col = yellow
+				var corniche: bool = th.get("sunburst",false) and i >= 82 and i < 283
+				if corniche:
+					col = lin(Color("f4d5b2") if seg%2 else Color("eac6a8"))
 				for k in prof.size() - 1:
 					var p0: Vector2 = prof[k]
 					var p1: Vector2 = prof[k + 1]
+					if corniche and side < 0.:
+						p0.y *= .43
+						p1.y *= .43
 					var base_i := td.hw[i] + TrackData.SHOULDER
 					var base_j := td.hw[j] + TrackData.SHOULDER
 					var a = td.pts[i] + td.right[i] * side * (base_i + p0.x) + td.up[i] * p0.y
@@ -585,7 +595,8 @@ func _build_scenery() -> void:
 	else:
 		_build_grandstand()
 	_build_chevrons()
-	_build_bunting()
+	if not th.get("sunburst",false):
+		_build_bunting()
 	_build_billboards()
 	_build_tyre_walls()
 	_build_fences()
