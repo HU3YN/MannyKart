@@ -970,8 +970,8 @@ def tour_driver(key, suit, coat):
     leather = "301c1b"
     for d in (-1, 1):
         if key == "remy":
-            b(.417*d, -.153, 1.779, .098, .079, .103, coat, label="Ear")
-            b(.427*d, -.096, 1.784, .064, .030, .064, "442019", label="Ear lining")
+            b(.448*d, -.153, 1.804, .109, .089, .113, coat, label="Ear")
+            b(.459*d, -.086, 1.809, .070, .032, .070, "442019", label="Ear lining")
             existing = set(parent.children)
             # Brass goggles on the forehead. One continuous leather strap at the back.
             x = .152*d
@@ -1035,7 +1035,6 @@ def tour_driver(key, suit, coat):
         elif key not in ("lumi", "bram"):
             b(d*.073,.19,1.576,.128,.081,.086,cream,label="Muzzle")
     if key == "remy":
-        ring((0,-.322,1.976),.357,.045,(0,0,0),leather,"rubber")
         rod((-.036,.058,2.048),(.044,.058,2.048),.018,gold,"metal")
         # One windswept fringe, tapering down past the temples.
         for j in range(4):
@@ -1074,20 +1073,55 @@ def tour_driver(key, suit, coat):
             strand("Nape", [nape(0,.32,1.895), nape(.012,.39,1.799),
                    nape(.035,.403,1.682), nape(.112,.408,1.604+.035*(j%3))],
                    .065, coat if j%3 else brown, .39)
+        # Goggle strap fitted to the skull. The edges rise at the temples
+        # and dip at the back, exposing the swept locks above the buckle.
+        def strap_point(a, z, add=0.):
+            return ((.417+add)*sin(a), -.209-(.391+add)*cos(a),
+                    1.835+.116*(1.-cos(a))+z)
+
+        verts, faces = [], []
+        section = [(-.058,-.022),(-.058,.002),(-.05,.011),(.05,.011),(.058,.002),(.058,-.022)]
+        for i in range(41):
+            a = (i-20)*.088
+            for j,(z,depth) in enumerate(section):
+                verts.append(strap_point(a,z,depth))
+                if i and j:
+                    k = len(verts)-1
+                    faces.append((k-7,k-1,k,k-6))
+        band = bpy.data.meshes.new("Strap")
+        band.from_pydata(verts,[],faces)
+        band.update()
+        strap = bpy.data.objects.new("Goggle strap",band)
+        bpy.context.collection.objects.link(strap)
+        # Keep the origin on the head so the rig fitter groups it correctly.
+        strap.location.z = 1.835
+        band.transform(Matrix.Translation((0,0,-1.835)))
+        finish(strap,"Goggle strap",suit,"fabric")
         for d in (-1,1):
-            # Ridged strap edges and the little winged clasp seen from behind.
-            for z in (1.948,2.004):
-                arc = [(d*.386*sin(i*.12),-.322-.386*cos(i*.12),z) for i in range(12)]
-                sweep("Band seam",arc,.006,gold,[.9]*len(arc))
-            for j in range(3):
-                x = .19-j*.027
-                z = 2.012-j*.026
-                sweep("Pilot wings",[(d*.058,-.733,z-.012),(d*.112,-.715,z-.006),
-                       (d*x,-.69,z+.011)],.012,gold,[.73,1,.44])
-        # The strap and buckle are visible throughout a lap.
-        b(0,-.721,1.98,.091,.018,.065,gold,"metal","Buckle")
-        b(0,-.74,1.98,.064,.012,.038,suit,"fabric","Buckle inset")
-        b(0,-.753,1.98,.026,.007,.026,gold,"metal","Sun stud")
+            arc = [strap_point(i*.139,d*.044,.013) for i in range(-12,13)]
+            sweep("Band seam",arc,.004,cream,[1.]*len(arc))
+        b(0,-.615,1.835,.069,.015,.067,suit,"fabric","Buckle inset")
+        ring((0,-.635,1.835),.059,.012,(pi/2,0,0),gold,"metal").name = "Goggle Rim buckle"
+        rod((-.061,-.642,1.835),(.006,-.642,1.835),.009,gold,"metal")
+        # Curved locks overlap like shingles, with the roots tucked into the crown.
+        # Vary the pitch and break the silhouette at the windward temple.
+        crest = [
+            (coat, [(-.32,1.97),(-.29,2.11),(-.19,2.22),(-.04,2.24),(.11,2.18),(.24,2.22)]),
+            ("693620", [(-.22,2.02),(-.14,2.15),(.00,2.21),(.15,2.17),(.29,2.14),(.38,2.20)]),
+            (coat, [(-.36,1.91),(-.32,2.04),(-.20,2.14),(-.08,2.15),(.04,2.10),(.19,2.13)]),
+            ("693620", [(-.18,1.94),(-.08,2.04),(.04,2.12),(.20,2.06),(.36,2.07),(.44,2.13)]),
+            (coat, [(-.02,1.90),(.05,2.01),(.15,2.04),(.26,2.00),(.34,1.98),(.40,2.01)]),
+            (brown, [(-.27,1.92),(-.21,2.01),(-.12,2.06),(-.02,2.05),(.07,2.02),(.15,2.07)]),
+        ]
+        for j,(color,path) in enumerate(crest):
+            points = [(x, -.477-.015*j+.82*x*x, z, r)
+                      for (x,z),r in zip(path,(.48,1.,.97,.64,.36,.018))]
+            hair_lock("Forelock",points,.082,.079,color)
+        for j in range(5):
+            x = -.28+j*.106
+            strand("Nape",[(x,-.503,1.794),(x+.024,-.584,1.738),
+                    (x+.037,-.589,1.638),(x+.104,-.548,1.538+.034*cos(j))],
+                   .048,coat,.53)
     if key == "lumi":
         b(0,.207,1.613,.069,.083,.055,sun,"paint","Beak")
         b(0,.223,1.58,.043,.044,.041,sun,label="Beak")
@@ -1119,7 +1153,7 @@ def new_driver(key, suit):
     beast = key in ("brick", "cedar")
     # Face width, height, complexion, hair and scarf colour.
     w, h, base_color, hair, contrast = {
-        "remy": (.487, .405, "93502a", navy, "004958"),
+        "remy": (.487, .405, "804323", navy, "004958"),
         "lumi": (.458, .427, "9bc4ee", navy, sun),
         "bram": (.466, .435, "cf813f", navy, gold),
         "zuzu": (.48, .39, "c44325", navy, navy),
@@ -1614,7 +1648,7 @@ for name, p in zip(names, colors):
     weighted = sum(len(o.data.loop_triangles) * priority(o) for o in parts)
     ratio = min(1.0, (13100 if key == "remy" else 17400) / weighted)
     for obj in parts:
-        if key == "remy" and obj.name.startswith(("Otter", "Smile", "Iris_")):
+        if key == "remy" and obj.name.startswith(("Otter", "Smile", "Iris_", "Goggle strap")):
             continue
         if len(obj.data.loop_triangles) > 60:
             dec = obj.modifiers.new("Racing mesh", "DECIMATE")

@@ -13,6 +13,7 @@ var soft: Array[Node3D] = []
 var age := 0.0
 var phase := 0.0
 var lean := 0.0
+var gaze := 0.0
 var thrust := 0.0
 var dizzy := 0.0
 var jolt := 0.0
@@ -137,6 +138,9 @@ func driver_update(s: DriverState, dt: float) -> void:
 	if s.drift_active:
 		steer = s.drift_direction*(.81+.15*s.drift_tier)
 	lean = lerpf(lean,steer,follow)
+	# Lead with the eyes, then the shoulders. The kart state stays read-only.
+	var turn := clampf(s.steer_input + s.slip_angle*.45,-1.,1.)
+	gaze = lerpf(gaze,turn*smoothstep(.08,.63,s.speed_ratio),1.-exp(-dt*12.))
 	thrust = lerpf(thrust,(1.35 if s.boost_kind==1 else 1.0) if s.boost_active else 0.,follow)
 	dizzy = lerpf(dizzy,1.0 if s.spinout_active else 0.,1.0-exp(-dt*(8. if s.recovering else 14.)))
 	if s.spinout_started:
@@ -163,7 +167,7 @@ func driver_update(s: DriverState, dt: float) -> void:
 	jacket.position = waist + Vector3(0,.005*breath+spring*.5,0)
 	jacket.rotation = Vector3(pull+spring*1.5-.038*s.speed_ratio, .18*s.slip_angle,-bank)
 	jacket.scale.y = 1.+spring+.009*breath
-	head.rotation = Vector3(.024*breath+pull*.68-.13*gold,glance-.23*lean+.32*dizzy*sin(18.*age),-.44*bank+.095*cheer*sin(13.*age))
+	head.rotation = Vector3(.024*breath+pull*.68-.13*gold,glance-.23*lean-.21*gaze*(1.-dizzy)+.32*dizzy*sin(18.*age),-.44*bank+.095*cheer*sin(13.*age))
 	var blink := absf(fposmod(t+phase*.23,3.9)-2.8)
 	eyes.scale.y = .09+.91*smoothstep(.012,.099,blink)
 	for i in soft.size():
