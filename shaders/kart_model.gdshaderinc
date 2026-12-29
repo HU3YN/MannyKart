@@ -8,7 +8,7 @@
 //
 // Look: nothing is glossy all over; every material has its own light signature
 // (the SHAPE of its highlight) and its own fine surface detail:
-//   paint    clean colour, ONE narrower satin-gloss sun highlight that travels
+//   paint    clean colour, a broad satin sun highlight that travels
 //            round the curves, a soft sky sheen on top surfaces only;
 //   plastic  softer satin, in between paint and cloth;
 //   metal    small sharp flashes tinted by the metal (silver, gold, brass);
@@ -45,8 +45,8 @@ uniform float fill_all : hint_range(0.0, 1.0) = 0.9;
 // fine surface detail (weave, strands, tread) strength; 0 turns it off
 uniform float detail : hint_range(0.0, 2.0) = 1.0;
 // paint: sun highlight strength and how much sky the tops reflect
-uniform float paint_gloss : hint_range(0.0, 3.0) = 1.3;
-uniform float paint_sky : hint_range(0.0, 1.0) = 0.42;
+uniform float paint_gloss : hint_range(0.0, 3.0) = .77;
+uniform float paint_sky : hint_range(0.0, 1.0) = .245;
 uniform vec3 dust_col : source_color = vec3(0.62, 0.57, 0.5);
 
 // kinds (scripts/kart_model.gd K_*)
@@ -350,25 +350,25 @@ void fragment() {
 	float rough_env = v_m.x;
 	float spec_env = 0.5;
 	if (k == K_PAINT) {
-		rough_env = 0.32;
+		rough_env = .51;
 		spec_env = mix(0.1, paint_sky, up);
 		if (si > 0 && paint_finish == 1) {
 			rough_env = 0.78;
 			spec_env *= 0.33;
 		} else if (si > 0 && paint_finish == 2) {
-			rough_env = 0.25;
+			rough_env = .37;
 			METALLIC = 0.58;
-			spec_env = 0.62;
+			spec_env = .43;
 		} else if (si > 0 && paint_finish == 3) {
 			float edge = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0);
 			ALBEDO = mix(lin, vec3(0.38, 0.7, 1.0), edge * 0.64);
-			rough_env = 0.3;
+			rough_env = .41;
 		}
 	} else if (k == K_PLASTIC || k == K_GEN) {
-		rough_env = max(v_m.x + 0.1, 0.56);
-		spec_env = mix(0.12, 0.28, up);
+		rough_env = max(v_m.x + .16, .67);
+		spec_env = mix(.08, .17, up);
 	} else if (k == K_METAL) {
-		rough_env = max(v_m.x * 1.2, 0.2);
+		rough_env = max(v_m.x * 1.46, .32);
 	} else if (k == K_RUBBER || k == K_TREAD || k == K_WALL) {
 		rough_env = 0.95;
 		spec_env = 0.08;
@@ -398,7 +398,8 @@ void fragment() {
 		reflection = 1. - smoothstep(9.,22.,length(VERTEX));
 		if (reflection > .001) {
 			vec3 dir = mat3(INV_VIEW_MATRIX) * reflect(-VIEW,NORMAL);
-			float lod = clamp(log2(1.+px*167.) + (rough_env-.25)*2., .48, 4.8);
+			// Filter the district reflection over a wider area on satin paint.
+			float lod = clamp(log2(1.+px*167.) + (rough_env-.25)*3.4 + (coated ? .95 : .18), .7, 5.2);
 			vec3 ray = dir;
 			// Compress the sky toward the line of buildings in curved
 			// enamel. Leave mirror-polished trim physically aligned.
@@ -418,9 +419,9 @@ void fragment() {
 			if (k == K_METAL) {
 				// Reserve the bright end of the metal response for reflected
 				// windows and sky. Keep gold warm even in the shade.
-				ALBEDO *= mix(1.,.26+.16*ground,reflection);
+				ALBEDO *= mix(1.,.38+.13*ground,reflection);
 				SPECULAR *= 1.-.65*reflection;
-				EMISSION += lin * radiance * (OUTPUT_IS_SRGB ? .81 : 1.16) * reflection;
+				EMISSION += lin * radiance * (OUTPUT_IS_SRGB ? .62 : .88) * reflection;
 			} else if (k == K_GLOSS) {
 				EMISSION += radiance * (.067+.12*fr) * reflection;
 				// A small sky catchlight travels over the cornea or visor.
@@ -428,12 +429,12 @@ void fragment() {
 				EMISSION += vec3(1.,.946,.84) * smoothstep(.982,.999,gleam) * .49 * reflection;
 			} else {
 				float pearl = paint_finish == 2 ? 1.32 : 1.;
-				float amount = (.265+.43*fr+.047*up) * pearl;
+				float amount = (.115+.214*fr+.022*up) * pearl;
 				float light_band = smoothstep(.27,.84,luma);
-				radiance *= mix(vec3(.58,.52,.48),vec3(1.33,1.18,1.01),light_band);
+				radiance *= mix(vec3(.58,.52,.48),vec3(1.16,1.09,.99),light_band);
 				// Retain the paint hue under the skylight.
 				radiance = mix(radiance,vec3(dot(radiance,vec3(.26,.62,.12))),.29);
-				ALBEDO *= 1. - (.23+.21*fr)*reflection;
+				ALBEDO *= 1. - (.103+.121*fr)*reflection;
 				SPECULAR *= 1.-.58*reflection;
 				EMISSION += radiance * amount * reflection;
 			}
@@ -443,7 +444,7 @@ void fragment() {
 		float horizon = (INV_VIEW_MATRIX * vec4(reflect(-VIEW,NORMAL),0.)).y;
 		float ribbon = smoothstep(.04,.18,horizon) * (1.-smoothstep(.19,.5,horizon));
 		vec3 tint = mix(vec3(.68,.81,1.), lin, .39);
-		float strength = showcase ? .102 : .078;
+		float strength = showcase ? .053 : .037;
 		EMISSION += tint * strength * (ribbon + .75*fr) * (.55+.45*up) * (1.+grain) * (1.-reflection);
 	}
 	{
@@ -481,7 +482,7 @@ void fragment() {
 				float ribs = .5 + .5*cos(op.x*284.);
 				bounce *= .95 + crown*(.18*ribs-.055) + rolling*(.18+.27*ribs)*crown;
 			}
-			EMISSION += near_kart*(vec3(1.,.913,.858)*road*bounce + vec3(.16,.147,.149)*edge*edge*up);
+			EMISSION += near_kart*(vec3(1.,.913,.858)*road*bounce + vec3(.095,.09,.093)*edge*edge*up);
 			ROUGHNESS = .77;
 			SPECULAR = .21;
 		} else if (k == K_METAL || k == K_PAINT) {
@@ -489,9 +490,9 @@ void fragment() {
 			vec3 ray = mat3(INV_VIEW_MATRIX)*reflect(-VIEW,NORMAL);
 			float silver = smoothstep(-.16,.012,ray.y)*(1.-smoothstep(.075,.44,ray.y));
 			vec3 sky_fill = mix(vec3(.78,.855,1.),vec3(.98,.72,.39),smoothstep(-.1,.39,ray.x));
-			float strength = k == K_METAL ? .33 : (paint_finish == 1 ? 0. : .127);
+			float strength = k == K_METAL ? .21 : (paint_finish == 1 ? 0. : .063);
 			EMISSION += sky_fill*silver*strength*near_kart*(1.-.89*reflection)*(.54+.46*lin);
-			float polish = k==K_METAL ? .48 : (paint_finish == 1 ? .0 : .153);
+			float polish = k==K_METAL ? .32 : (paint_finish == 1 ? .0 : .068);
 			float heel = smoothstep(.15,.51,edge)*(1.-smoothstep(.58,.95,edge));
 			EMISSION += (sand * (.25*lift + heel*.47 + edge*edge*.64)) * polish * near_kart * (1.-.77*reflection);
 		}
@@ -607,7 +608,7 @@ void light() {
 		vec3 t = normalize(v_fib - NORMAL * dot(v_fib, NORMAL) + vec3(1e-5));
 		float th = dot(t, H);
 		float sh = pow(max(1.0 - th * th, 0.0), 18.0);
-		spec = sh * 0.091 * mix(vec3(1.0), ALBEDO / mx, 0.5) * smoothstep(0.0, 0.3, ndl) * ATTENUATION;
+		spec = sh * .065 * mix(vec3(1.0), ALBEDO / mx, 0.5) * smoothstep(0.0, 0.3, ndl) * ATTENUATION;
 	} else if (k == K_SKIN) {
 		// very broad, faint skin sheen
 		float a = 0.62;
@@ -621,16 +622,16 @@ void light() {
 		float f0s = 0.04;
 		float gain = 1.0;
 		if (k == K_PAINT) {
-			r = clamp(r*.84, 0.225, 0.41);
+			r = clamp(r*1.27, .384, .54);
 			f0s = 0.05;
 			gain = paint_gloss;
 			if (v_slot > 0.5 && paint_finish == 1) { r = 0.68; gain *= 0.4; }
-			if (v_slot > 0.5 && paint_finish >= 2) { r = 0.23; gain *= 1.24; }
+			if (v_slot > 0.5 && paint_finish >= 2) { r = .304; gain *= 1.18; }
 		} else if (k == K_PLASTIC || k == K_GEN) {
-			r = max(r, 0.42);
+			r = max(r, .61);
 			f0s = 0.035;
 		} else if (k == K_METAL) {
-			r = clamp(r, 0.12, 0.32);
+			r = clamp(r*1.13, .245, .43);
 		} else if (k == K_RUBBER || k == K_TREAD || k == K_WALL) {
 			r = 0.8;
 			f0s = 0.014;
