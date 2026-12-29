@@ -1095,6 +1095,15 @@ static func _bake_mesh(mi: MeshInstance3D, xf: Transform3D, g: Group) -> void:
 		else:
 			idx = PackedInt32Array(range(verts.size()))
 		g.append_raw(verts, norms, idx, xf, lk[0], lk[1], lk[2])
+		# Only portrait materials opt into the baked glTF tints. Other meshes
+		# may store masks in COLOR. Keep packed emission in the alpha channel.
+		if mat and mat.resource_name.ends_with("_portrait") and arr[Mesh.ARRAY_COLOR] != null:
+			var tint: PackedColorArray = arr[Mesh.ARRAY_COLOR]
+			var base := g.col.size() - verts.size()
+			for i in tint.size():
+				var rgb := tint[i].linear_to_srgb()
+				rgb.a = 1.
+				g.col[base + i] *= rgb
 
 
 static func _finish_mesh(g: Group, lods := true) -> ArrayMesh:
