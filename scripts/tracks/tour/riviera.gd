@@ -201,9 +201,56 @@ func _villa(style: int, floors: int, station: int) -> void:
 		if level == 0:
 			for j in 4:
 				beds.append(frame*Transform3D(Basis.from_scale(Vector3(1.45,1.8,1.46)),Vector3(1.17,y+1.13,4.*j-6.)))
+	_harbour_side(floors,foot,shade)
 	# A curved glass stair tower breaks the roofline at alternating corners.
 	if station%3 != 0:
 		_bay_window(roof,5.3 if station%2 else -5.3)
+
+
+# The cannon and glider see the reverse of each block. Keep these details
+# single-sided and batched with the same street as the shopfronts.
+func _harbour_side(floors: int, foot: float, shade: String) -> void:
+	var back := frame*Transform3D(Basis(Vector3.UP,PI),Vector3(-10.,0.,0.))
+	for level in floors:
+		var y := 8.61+level*3.6
+		for j in 5:
+			var z := (j-2)*3.
+			_panel(back,Vector3(.04,y,z),1.68,2.48,CREAM)
+			_panel(back,Vector3(.085,y,z),1.38,2.21,INK)
+			for d in [-1,1]:
+				_panel(back,Vector3(.07,y,z+.99*d),.35,2.38,shade)
+	for face in [back,
+			frame*Transform3D(Basis(Vector3.UP,-PI*.5),Vector3(-5.,0.,7.9)),
+			frame*Transform3D(Basis(Vector3.UP,PI*.5),Vector3(-5.,0.,-7.9))]:
+		var count := 4 if face == back else 3
+		var span := 3.9 if face == back else 3.23
+		for k in count:
+			# A lower arcade supports the promenade over the water.
+			var z := (k-(count-1)*.5)*span
+			_arch(face,Vector3(.07,4.45,z),span*.37,3.39,INK)
+			if foot > 8.:
+				_arch(face,Vector3(.19,-3.67,z),span*.408,foot-4.25,"624743")
+
+
+func _panel(face: Transform3D, at: Vector3, width: float, height: float, tint: String) -> void:
+	var p := face*at
+	var u := face.basis.z*width*.5
+	var v := face.basis.y*height*.5
+	walls.flat_quad(p-u-v,p+u-v,p+u+v,p-u+v,face.basis.x,Color(tint).srgb_to_linear())
+
+
+func _arch(face: Transform3D, spring: Vector3, radius: float, drop: float, tint: String) -> void:
+	_panel(face,spring-Vector3.UP*drop*.5,radius*2.,drop,tint)
+	var p := face*spring
+	var n := face.basis.x
+	var hub := walls.add(p,n,Vector2.ZERO,Color(tint).srgb_to_linear())
+	for j in 7:
+		var dir := face.basis*Vector3(0,sin(j*PI/6.),cos(j*PI/6.))
+		var inner := walls.add(p+dir*radius,n,Vector2.ZERO,Color(tint).srgb_to_linear())
+		var rim := walls.add(p+dir*(radius+.24),n,Vector2.ZERO,Color(CREAM).srgb_to_linear())
+		if j > 0:
+			walls.tri(hub,inner-2,inner)
+			walls.quad(inner-2,inner,rim,rim-2)
 
 
 func _bay_window(roof: float, z: float) -> void:
