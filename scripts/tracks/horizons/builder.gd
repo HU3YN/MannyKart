@@ -591,17 +591,17 @@ func _build_scenery() -> void:
 		_:
 			_scenery_tropical()
 	if th.get("sunburst",false):
-		preload("res://scripts/tracks/tour/sun_deck.gd").new().build(self)
+		preload("res://scripts/tracks/tour/riviera.gd").new().build(self)
 	else:
 		_build_grandstand()
 	_build_chevrons()
 	if not th.get("sunburst",false):
 		_build_bunting()
-	_build_billboards()
-	_build_tyre_walls()
-	_build_fences()
-	_build_flags()
-	_build_spectators()
+		_build_billboards()
+		_build_tyre_walls()
+		_build_fences()
+		_build_flags()
+		_build_spectators()
 	_build_pits()
 	_build_arches()
 	if th["scenery"] != "night":

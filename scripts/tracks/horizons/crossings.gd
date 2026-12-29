@@ -80,6 +80,17 @@ func _span(s: Array) -> void:
 		for d in [-1,1]:
 			for j in 3:
 				_put(0,Vector3(d*(17.2+j*1.55),2.2+j*1.7,0),Vector3(1.15,12.+j*1.8,1.1),color if j!=1 else IVORY,Basis(Vector3.BACK,-d*.29),true)
+	elif b.th.get("sunburst",false):
+		# A pair of buoy lines leaves the channel open below the jump.
+		for i in range(lip+9,end-6,16):
+			for side: int in [-1,1]:
+				_place(i,side*19.)
+				frame.origin.y = 0.
+				var stripe := "bc312d" if side < 0 else "087e75"
+				_put(1,Vector3.UP*.14,Vector3(1.19,.71,1.19),stripe)
+				_put(1,Vector3.UP*.64,Vector3(.68,.44,.68),IVORY)
+				_put(1,Vector3.UP*1.16,Vector3(.51,.73,.51),stripe)
+				_put(2,Vector3.UP*1.54,Vector3(.39,.23,.39),GOLD)
 	else:
 		for i in range(lip+7,end-3,8):
 			_place(i)

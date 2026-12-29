@@ -66,7 +66,7 @@ func _emit() -> void:
 	var gilt := StandardMaterial3D.new()
 	gilt.vertex_color_use_as_albedo = true
 	gilt.metallic = .46
-	gilt.roughness = .32
+	gilt.roughness = .5
 	b._add_mesh(brass.commit(),gilt,"TerraceRails",false).visibility_range_end = 166.
 	b._add_mesh(silk.commit(),b._vmat(.77,true),"PleatedSilk",false).visibility_range_end = 185.
 	var fans := ShaderMaterial.new()

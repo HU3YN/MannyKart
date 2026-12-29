@@ -245,7 +245,7 @@ void fragment() {
 	rough = mix(rough, 0.68, max(paint, dpaint));
 	rough = mix(rough, 0.5, fdrift);
 	ROUGHNESS = clamp(rough, 0.05, 1.0);
-	SPECULAR = 0.35;
+	SPECULAR = .205;
 
 	if (glow > 0.0) {
 		// original "light current" pattern: flowing chevrons between glowing rails
@@ -258,7 +258,7 @@ void fragment() {
 		ALBEDO = col * 0.8 + gc * 0.02;
 		// deep slate, matte away from the lamps; a soft sheen only inside the pools
 		ROUGHNESS = clamp(mix(rough, rough - 0.38, pool) + (g2 - 0.5) * 0.1 * near, 0.32, 1.0);
-		SPECULAR = mix(0.3, 0.55, pool);
+		SPECULAR = mix(.204, .408, pool);
 		EMISSION += lamp_color * pool * (0.08 + col * 2.0);
 	}
 	// Let Ultra reflections catch the smooth binder between stones, the
@@ -268,7 +268,7 @@ void fragment() {
 		float film = max(frost*.68,glow) * finish;
 		ROUGHNESS = mix(ROUGHNESS,.19+.08*g1,film*.88);
 		ROUGHNESS = mix(ROUGHNESS,.32,max(paint,dpaint)*.64);
-		SPECULAR = mix(SPECULAR,.58,film);
+		SPECULAR = mix(SPECULAR,.44,film);
 	}
 	if (road_sheen && mid > .001) {
 		vec3 reflected = mat3(INV_VIEW_MATRIX) * reflect(-VIEW,NORMAL);
