@@ -45,9 +45,9 @@ var cam_heading := Vector3.FORWARD
 var shake_amt := 0.0
 var fov_boost := 0.0
 var grid_party: GridParty
-const CHASE_DISTANCE := 3.89
-const CHASE_HEIGHT := 1.744
-const CHASE_AIM := -.42
+const CHASE_DISTANCE := 4.68
+const CHASE_HEIGHT := 2.36
+const CHASE_AIM := -.74
 const CHASE_FOV := 50.
 var speed_lens: ShaderMaterial
 var chase_fov := CHASE_FOV
@@ -1214,15 +1214,15 @@ func _update_camera(dt: float) -> void:
 	if not k.fly.is_empty():
 		air_goal = 1.0 if k.fly[0] == "glide" else (0.75 if k.fly[0] == "cannon" else 0.45)
 	cam_air = lerpf(cam_air, air_goal, 1.0 - exp(-(2.2 if air_goal > cam_air else 1.4) * dt))
-	# A lower pursuit position on straights. Unwind to the wider view
-	# as the kart leans, then raise the horizon for an airborne landing.
+	# Start above the driver's sightline. Blend towards the existing glide
+	# framing so the wider road view does not shrink the kart in midair.
 	var corner := smoothstep(.22,.83,absf(k.in_steer))
-	var d := _spring(cam_dist, cam_dist_v, CHASE_DISTANCE + spd * .12 + corner*.39 + (.48 if boosting else 0.) + cam_air * 3.35, 55.0, 11.0, dt)
+	var d := _spring(cam_dist, cam_dist_v, CHASE_DISTANCE + spd * .12 + corner*.39 + (.48 if boosting else 0.) + cam_air * 2.56, 55.0, 11.0, dt)
 	cam_dist = d.x
 	cam_dist_v = d.y
 	# higher chase camera tilted down: the kart sits low in frame and the road
 	# right in front of it (hazards, item boxes) stays clear of sparks and the driver
-	var height := CHASE_HEIGHT + spd * .14 + cam_air * 2.06 + absf(cam_side)*.33 + (cam_dist-CHASE_DISTANCE)*.18
+	var height := CHASE_HEIGHT + spd * .14 + cam_air * 1.59 + absf(cam_side)*.33 + (cam_dist-CHASE_DISTANCE)*.18
 	# the kart's hop off the road is followed with a little lag; landings dip
 	var kq := _surface(k.position, k.track_idx)
 	var kh := (k.position - (kq[0] as Vector3)).dot(kq[1] as Vector3)
@@ -1259,7 +1259,7 @@ func _update_camera(dt: float) -> void:
 	if h < 1.0:
 		cam_pos += (q[1] as Vector3) * (1.0 - h)
 	# look-ahead: aim a little into the coming bend
-	var look_target := k.position + dir * 9.0 + up * (CHASE_AIM-.68*cam_air)
+	var look_target := k.position + dir * 9.0 + up * (CHASE_AIM-.36*cam_air)
 	var ahead_goal := Vector3.ZERO
 	if not back and k.spin_time <= 0.0 and not free_drive:
 		# how much the road turns over the next stretch (independent of where
