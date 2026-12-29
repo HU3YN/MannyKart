@@ -261,7 +261,7 @@ void fragment() {
 	rough = mix(rough, 0.68, max(paint, dpaint));
 	rough = mix(rough, 0.5, fdrift);
 	ROUGHNESS = clamp(rough, 0.05, 1.0);
-	SPECULAR = 0.35;
+	SPECULAR = .205;
 
 	if (!riviera && glow > 0.0) {
 		// original "light current" pattern: flowing chevrons between glowing rails
@@ -274,7 +274,7 @@ void fragment() {
 		ALBEDO = col * 0.8 + gc * 0.02;
 		// deep slate, matte away from the lamps; a soft sheen only inside the pools
 		ROUGHNESS = clamp(mix(rough, rough - 0.38, pool) + (g2 - 0.5) * 0.1 * near, 0.32, 1.0);
-		SPECULAR = mix(0.3, 0.55, pool);
+		SPECULAR = mix(.204, .408, pool);
 		EMISSION += lamp_color * pool * (0.08 + col * 2.0);
 	}
 
@@ -295,7 +295,7 @@ void fragment() {
 		float grain_mask = mix(1.,.67 + .53*g2,near);
 		NORMAL = normalize(abs(det)*surface_normal - grad * (.0008 + .003*(1.-film))*near);
 		ROUGHNESS = mix(mix(.29,.085,film),.52,water);
-		SPECULAR = mix(.69,.32,water);
+		SPECULAR = mix(.49,.23,water);
 		ALBEDO = col * mix(.69,1.,water);
 		float border = smoothstep(.22,1.,lat+.11*(n2-.5));
 		float edge_light = border * (.28 + .72*pool);
@@ -316,7 +316,7 @@ void fragment() {
 		float rim = band(lat,.856,.875,aa);
 		ALBEDO = col*(.87+tint-.26*grout) + vec3(.44,.24,.05)*rim;
 		ROUGHNESS = .54+.23*grout+g1*.08;
-		SPECULAR = .39;
+		SPECULAR = .26;
 	}
 	// Satin ice, crosswind scuffs and soft powder at the shoulders.
 	if (palace) {
@@ -331,7 +331,7 @@ void fragment() {
 		ALBEDO = mix(ice,col,.19+.81*frostline);
 		ALBEDO = mix(ALBEDO,line_color,.73*max(edge,dpaint));
 		NORMAL = normalize(abs(det)*surface_normal-grad*(.001+.0025*near+.014*frostline));
-		SPECULAR = mix(.63,.28,frostline);
+		SPECULAR = mix(.46,.2,frostline);
 		ROUGHNESS = mix(film,.78,frostline);
 		EMISSION = vec3(.12,.54,.72)*(.045+side*.91+flake*.54) + vec3(1.25,.63,.18)*diamond*mid;
 	}
@@ -342,7 +342,7 @@ void fragment() {
 		float film = max(frost*.68,glow) * finish;
 		ROUGHNESS = mix(ROUGHNESS,.19+.08*g1,film*.88);
 		ROUGHNESS = mix(ROUGHNESS,.32,max(paint,dpaint)*.64);
-		SPECULAR = mix(SPECULAR,.58,film);
+		SPECULAR = mix(SPECULAR,.44,film);
 	}
 	if (road_sheen && mid > .001) {
 		vec3 reflected = mat3(INV_VIEW_MATRIX) * reflect(-VIEW,NORMAL);

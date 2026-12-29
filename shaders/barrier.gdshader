@@ -85,8 +85,8 @@ void fragment() {
 
 	ALBEDO = c;
 	// satin paint (broad soft sheen), raw concrete matte
-	ROUGHNESS = mix(0.52 + (g1 - 0.5) * 0.08 * near, 0.9, max(chip, 0.0));
-	SPECULAR = mix(0.45, 0.25, chip);
+	ROUGHNESS = mix(.69 + (g1 - 0.5) * 0.08 * near, 0.9, max(chip, 0.0));
+	SPECULAR = mix(.24, .15, chip);
 	if (glow > 0.0) {
 		EMISSION = paint * glow * (1.0 - chip * 0.7);
 	}

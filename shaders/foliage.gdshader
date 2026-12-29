@@ -67,7 +67,7 @@ void fragment() {
 	c *= mix(vec3(.72,.8,.91),vec3(1.15,1.08,.94),clumps)*leaf + vec3(1.-leaf);
 	ALBEDO = c*passing_cloud(noise_tex,stand_xz,TIME);
 	ROUGHNESS = roughness;
-	SPECULAR = 0.35;
+	SPECULAR = .19;
 	BACKLIGHT = c * translucency;
 	EMISSION = c * emission;
 }

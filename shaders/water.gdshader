@@ -134,14 +134,14 @@ void fragment() {
 	}
 
 	ALBEDO = bay ? col*.78 : col;
-	ROUGHNESS = mix(mix(bay ? .43 : .21, 0.6, foam), 0.18, frozen);
+	ROUGHNESS = mix(mix(bay ? .48 : .28, 0.6, foam), 0.18, frozen);
 	METALLIC = 0.0;
 	// The harbor already reflects the coast. Avoid a second, nearly
 	// white sky reflection on top of it at grazing angles.
-	SPECULAR = bay ? .035 : .28;
+	SPECULAR = bay ? .028 : .215;
 	// Fade to the sky's marine layer before the far edge of the water.
 	ALPHA = bay ? 1.-smoothstep(260.,520.,dist) : 1.;
 	// sparkle: tiny bright glints on wave crests
 	float g = nz(p * 0.9 + vec2(t * 0.05, -t * 0.04)) * nz(p * 1.3 - vec2(t * 0.06, t * 0.03));
-	EMISSION = vec3(1.0, 0.95, 0.85) * smoothstep(0.475, 0.57, g) * 1.12 * (1.0 - foam) * (1. - smoothstep(30.,160.,dist));
+	EMISSION = vec3(1.0, 0.95, 0.85) * smoothstep(0.475, 0.57, g) * .76 * (1.0 - foam) * (1. - smoothstep(30.,160.,dist));
 }
