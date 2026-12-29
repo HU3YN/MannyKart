@@ -23,6 +23,13 @@ var hop := 0.0
 var squash := 0.0
 var gold := 0.0
 var waist: Vector3
+var load_shift := 0.
+var wind := 0.
+var ripple := 0.
+var drag := 0.
+var floating := 0.
+var soft_rest: Array[Vector3] = []
+var scarf: Array[bool] = []
 
 class Arm:
 	var upper: Node3D
@@ -96,6 +103,8 @@ func _install(parent: Node3D, part: Dictionary) -> void:
 					jacket = pivot
 				elif not part.name.begins_with("Wob_Upper") and not part.name.begins_with("Wob_Lower") and not part.name.begins_with("Wob_Palm"):
 					soft.append(pivot)
+					soft_rest.append(pivot.rotation)
+					scarf.append("scarf" in String(part.name).to_lower())
 	if part.mesh:
 		var shape := MeshInstance3D.new()
 		shape.mesh = part.mesh
@@ -137,10 +146,27 @@ func driver_update(s: DriverState, dt: float) -> void:
 	var steer := s.steer_input * minf(1.0,s.speed_ratio)
 	if s.drift_active:
 		steer = s.drift_direction*(.81+.15*s.drift_tier)
-	lean = lerpf(lean,steer,follow)
+	# Lead into the bend before the weight of the shoulders catches up.
+	# Inputs are independent of the render rate, including after a pause.
+	var pace := clampf(s.speed_ratio,0.,1.24)
+	var force := 0.
+	if previous and dt > .0001 and dt < .16 and not (s.frozen or previous.frozen or s.spinout_active):
+		force = clampf((s.speed-previous.speed)/(dt*19.),-1.,1.)
+	load_shift = lerpf(load_shift,force,1.-exp(-dt*7.))
+	# Integrate wind over the frame, so the scarf stays on the same beat
+	# at 30 and 120 Hz even when the airflow changes abruptly.
+	var target := pace*pace
+	var decay := 1.-exp(-dt*5.)
+	var airflow := target*dt+(wind-target)*decay/5.
+	ripple += tempo*(4.2*dt+5.1*airflow)
+	wind = lerpf(wind,target,decay)
+	floating = lerpf(floating,0. if s.grounded or s.frozen else 1.,1.-exp(-dt*9.))
+	var mid_lean := lerpf(lean,steer,1.-exp(-dt*3.7*tempo))
+	lean = lerpf(lean,steer,1.-exp(-dt*7.4*tempo))
+	drag = lerpf(drag,mid_lean,1.-exp(-dt*4.3))
 	# Lead with the eyes, then the shoulders. The kart state stays read-only.
 	var turn := clampf(s.steer_input + s.slip_angle*.45,-1.,1.)
-	gaze = lerpf(gaze,turn*smoothstep(.08,.63,s.speed_ratio),1.-exp(-dt*12.))
+	gaze = lerpf(gaze,turn*smoothstep(.08,.63,s.speed_ratio),1.-exp(-dt*15.))
 	thrust = lerpf(thrust,(1.35 if s.boost_kind==1 else 1.0) if s.boost_active else 0.,follow)
 	dizzy = lerpf(dizzy,1.0 if s.spinout_active else 0.,1.0-exp(-dt*(8. if s.recovering else 14.)))
 	if s.spinout_started:
@@ -161,18 +187,32 @@ func driver_update(s: DriverState, dt: float) -> void:
 	var happy := cheer*(.65+.35*cos(15.*age)) + gold*.46
 	var breath := sin(t*2.75+phase)
 	var glance := .13*sin(t*1.8+phase)*pow(maxf(0.,cos(.96*t+phase)),4.) if s.frozen else 0.
-	var bank := (lean*.20+jolt*.23+sin(20.*age)*dizzy*.31)*energy
-	var pull := thrust*.13 + happy*.16 + sin(16.*age)*dizzy*.13
-	var spring := hop*(.042-.075*hop) - squash*.046 + happy*.042
-	jacket.position = waist + Vector3(0,.005*breath+spring*.5,0)
-	jacket.rotation = Vector3(pull+spring*1.5-.038*s.speed_ratio, .18*s.slip_angle,-bank)
+	var bank := (lean*.265+jolt*.23+sin(20.*age)*dizzy*.31)*energy
+	var pull := .076*load_shift + thrust*.13 + happy*.16 + sin(16.*age)*dizzy*.13
+	var spring := floating*.036 + hop*(.042-.075*hop) - squash*.046 + happy*.042
+	jacket.position = waist + Vector3(.022*lean,.005*breath+spring*.5,.015*load_shift)
+	jacket.rotation = Vector3(pull+spring*1.5-.067*pace, .18*s.slip_angle-.088*lean,-bank)
 	jacket.scale.y = 1.+spring+.009*breath
-	head.rotation = Vector3(.024*breath+pull*.68-.13*gold,glance-.23*lean-.21*gaze*(1.-dizzy)+.32*dizzy*sin(18.*age),-.44*bank+.095*cheer*sin(13.*age))
+	# Counter-roll into the turn and keep the eyes level over the landing.
+	head.rotation = Vector3(
+		.024*breath-.37*pull-.13*gold-.065*floating-.35*s.pitch,
+		glance-.14*lean-.39*gaze*(1.-dizzy)+.32*dizzy*sin(18.*age),
+		.34*bank-.38*s.roll+.095*cheer*sin(13.*age))
 	var blink := absf(fposmod(t+phase*.23,3.9)-2.8)
 	eyes.scale.y = .09+.91*smoothstep(.012,.099,blink)
 	for i in soft.size():
-		var wiggle := sin(t*4.2+phase+i)*.056
-		soft[i].rotation = Vector3(wiggle-.17*thrust+spring*3.,bank*.57,-bank*.53+wiggle)
+		# Trailing cloth streams back. Small tufts ripple in sequence with
+		# much less deflection, preserving their attachment to the head.
+		var wave := ripple+phase-i*.69
+		var flutter := (.67*sin(wave)+.33*sin(1.73*wave+phase))*(.026+.069*wind)
+		var lag := lean-drag
+		var bend := Vector3(flutter-.14*thrust+spring*2.1,lag*.24,-drag*.16+flutter*.72)
+		if scarf[i]:
+			bend.x += flutter-.24*wind-.14*floating
+			bend.y -= drag*.42
+		else:
+			bend *= .53
+		soft[i].rotation = soft_rest[i]+bend
 	# Only release a grip after the car has crossed the line. The left
 	# glove stays locked to the steering wheel throughout the celebration.
 	finish_age = finish_age + dt if s.finished and s.is_player else 0.
