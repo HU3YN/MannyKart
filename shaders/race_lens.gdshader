@@ -27,7 +27,7 @@ void fragment() {
 	// and pickups readable at race speed. Long portrait lenses isolate faces.
 	float portrait = smoothstep(1.65,2.74,PROJECTION_MATRIX[1].y);
 	float far_field = smoothstep(mix(13.,6.4,portrait),mix(79.,25.,portrait),z);
-	float lod = far_field * mix(1.14,1.74,portrait) * clamp(VIEWPORT_SIZE.y/820.,.72,1.28);
+	float lod = far_field * mix(1.39,1.76,portrait) * clamp(VIEWPORT_SIZE.y/820.,.72,1.28);
 	vec3 col = textureLod(scene,uv,lod).rgb;
 	// On the laptop preset OpenGL has neither MSAA nor the engine FXAA
 	// pass. Four rotated subpixel taps soften stair steps in the focus
@@ -46,12 +46,12 @@ void fragment() {
 	// A short exposure on passing scenery and tarmac. Mask the kart,
 	// the sightline down the road, the sky and distant landmarks.
 	vec2 ray = uv-vec2(.5,.396);
-	float shoulder = smoothstep(.235,.46,abs(ray.x));
+	float shoulder = smoothstep(.214,.45,abs(ray.x));
 	float edge = shoulder + smoothstep(.40,.62,ray.y) * smoothstep(.18,.29,abs(ray.x));
 	float shutter = min(1.,edge)*(1.-smoothstep(11.,52.,z));
 	if (travel < 0.) shutter *= smoothstep(3.9,5.6,z);
 	if (shutter>0. && abs(travel)>.01) {
-		vec2 step_uv = ray*travel*shutter*.018;
+		vec2 step_uv = ray*travel*shutter*.020;
 		vec3 trail = textureLod(scene,uv+step_uv,.55+.8*shutter).rgb
 			+textureLod(scene,uv-step_uv,.55+.8*shutter).rgb;
 		// Integrate the middle of the streak, too. This keeps passing
@@ -103,7 +103,17 @@ void fragment() {
 	col += vec3(.048,.033,.014)*scatter*scatter*day*smoothstep(4.,64.,z);
 	// Warm light diffuses around the upper storeys and palm crowns.
 	float diffusion = day * smoothstep(9.,48.,z) * (1. - smoothstep(.36,.61,uv.y));
-	col += vec3(.047,.021,.008) * diffusion * (1.-col);
+	// Soft backlight between the skyline and foreground silhouettes.
+	// The existing scene mip stands in for a wide
+	// lens kernel. Bias it towards the sun and away from the pavement.
+	float open_sky = smoothstep(.47,.81,dot(surround,vec3(.21,.72,.07)));
+	float sunward = smoothstep(-.19,.79,dot(ray_ws,sun_axis));
+	float veil = open_sky*day*sunward*(1.-smoothstep(.48,.72,uv.y));
+	col += vec3(.089,.042,.013)*diffusion*(1.-col)*(.24+.76*sunward);
+	col += vec3(.115,.052,.016)*veil*(1.-col);
+	// Cool skylight in shadow, a warmer falloff on lit midtones.
+	col += day*key*(1.-key)*vec3(.061,.023,-.012);
+	col += day*vec3(-.009,.001,.016)*(1.-key);
 	vec2 axis = uv-.5;
 	col *= 1.-.094*smoothstep(.125,.55,dot(axis,axis));
 	ALBEDO = OUTPUT_IS_SRGB ? col : col*col;

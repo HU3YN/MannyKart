@@ -89,6 +89,15 @@ void vertex() {
 	v_soft = k == K_GEN ? soft_g : soft_k;
 	v_op = VERTEX;
 	v_on = NORMAL;
+	// Only the long hair material has this sheen. Ease movement out at
+	// the scalp and front hairline so the eyes and goggle band stay fixed.
+	// Sample the groom in rest space so the fibres follow the moving locks.
+	if (k == K_FUR && v_m.w < .31 && !showcase && rolling > 0.) {
+		float free_end = smoothstep(.44,.78,VERTEX.y)*smoothstep(-.08,.25,VERTEX.z);
+		float gust = TIME*10.7 - VERTEX.z*9. + VERTEX.x*6.;
+		float flutter = sin(gust)*.68 + sin(gust*1.81+VERTEX.y*11.)*.32;
+		VERTEX += vec3(.009*flutter,.018*flutter,.022)*free_end*rolling;
+	}
 }
 
 vec3 rich(vec3 lin, float k) {
@@ -243,6 +252,10 @@ void fragment() {
 		// The fine ends fade first. Broader ridges remain at normal
 		// pursuit distance, curving with the sweep of the crown.
 		float ridge = sin(comb.x*443.+wave*3.+split*1.5);
+		// Broad strands stay stable at chase distance when single hairs
+		// drop below a pixel. Let the root darken into the collar.
+		float parting = sin(comb.x*198.+wave*4.6+tuft*1.95);
+		float wisp = parting*keep(.039,px)*detail*(1.-front);
 		// Keep the short, fine muzzle coat distinct from the long
 		// guard hairs. A repeating ridge here reads as stripes in portraits.
 		float nap = 1. - .76*front;
@@ -250,7 +263,8 @@ void fragment() {
 		tip *= nap;
 		float strand = (silk + .64*ridge*(1.-front))*keep(.021,px)*detail*nap;
 		// Light tips over shaded roots. Keep the fine relief below 1 mm.
-		tone = .145*lock + .28*tip + .41*strand;
+		tone = .17*lock + .25*tip + .32*strand + .12*wisp;
+		lin *= mix(vec3(.86,.77,.74),vec3(1.12,1.20,1.1),smoothstep(.04,.47,op.y));
 		lin *= mix(vec3(1.),vec3(1.08,1.32,1.14),crest) * (1.+.22*strand);
 		// Soft undercoat peeks through the darker partings in the long locks.
 		lin *= mix(vec3(1.), vec3(.95,.83,.78), max(0.,-lock));
@@ -573,6 +587,22 @@ void light() {
 		// The long warm edge is strongest on fur facing away from camera.
 		float silhouette = 1.-clamp(dot(NORMAL,VIEW),0.,1.);
 		float edge_light = smoothstep(.17,.91,dot(NORMAL,vec3(-.81,.58,-.05)));
+		// Sky reflected along upper arcs and warm transmission through
+		// fibres. Follow the actual sun and shadow map through each bend.
+		float shoulder = smoothstep(-.17,.72,ndl);
+		float edge = silhouette*silhouette;
+		float reach = daylight*range_fade*(1.-immersion);
+		if (k == K_FUR || k == K_FABRIC) {
+			float facing = smoothstep(-.43,.56,ndl);
+			float transmission = mix(.33,1.,ATTENUATION)*facing*edge;
+			vec3 amber = vec3(1.,.58,.245);
+			float fibre = (k == K_FUR ? .84 : .32);
+			SPECULAR_LIGHT += amber*transmission*fibre*reach*(.92-.41*mx);
+			DIFFUSE_LIGHT += vec3(.32,.23,.17)*reach*shoulder*(1.-mx*.65);
+		} else if (k == K_PAINT) {
+			float sky = smoothstep(-.11,.76,NORMAL.y);
+			DIFFUSE_LIGHT += vec3(.19,.26,.32)*sky*reach*(1.-.65*mx);
+		}
 		SPECULAR_LIGHT += sand * edge_light * silhouette * silhouette
 				* range_fade * (.048+.22*soft) * (1.-.75*immersion);
 	}

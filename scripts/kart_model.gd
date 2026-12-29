@@ -3141,17 +3141,18 @@ func animate(dt: float, speed: float, steer: float, wheel_radius := 0.33) -> voi
 		_glance_to = Vector2(_rng.randf_range(-0.42, 0.42), _rng.randf_range(-0.06, 0.1)) if _rng.randf() < 0.75 else Vector2.ZERO
 	_glance = _glance.lerp(_glance_to * idle * (1.0 - dz), 1.0 - exp(-4.0 * dt))
 	var corner := steer + _drift_side * _drift * 0.6
-	_hlead = lerpf(_hlead, clampf(corner, -1.3, 1.3) * sf, 1.0 - exp(-6.0 * dt))
-	var hr := _head_rot0 + Vector3(float(st.get("head_pitch", 0.0)) * sf, -float(st.get("head_yaw", 0.3)) * corner, -float(st.get("head_roll", 0.0)) * _lean)
-	if st.get("level", false):
-		hr.z -= driver.rotation.z - _driver_rot.z
+	_hlead = lerpf(_hlead, clampf(corner, -1.3, 1.3) * sf, 1.0 - exp(-13.0 * dt))
+	var hr := _head_rot0 + Vector3(float(st.get("head_pitch", 0.0)) * sf, -float(st.get("head_yaw", 0.3)) * lerpf(corner, _hlead * 1.28, sf), -float(st.get("head_roll", 0.0)) * _lean)
+	# Stabilise the gaze while the shoulders lean into a bend.
+	var level := 1. if st.get("level", false) else .36 * sf
+	hr.z -= (driver.rotation.z - _driver_rot.z) * level
 	hr.x -= (driver.rotation.x - _driver_rot.x) * 0.7
 	hr += Vector3(_glance.y, _glance.x, 0.0).lerp(grid_gaze, smoothstep(0., .10, grid_gaze.length()))
 	hr += Vector3(-0.14 * joy_e, 0.0, sin(PI * 3.0 * joy_p) * 0.2 * joy_e)
 	hr += Vector3(cos(_t * 8.5) * 0.12, sin(_t * 5.0) * 0.1, sin(_t * 8.5) * 0.22) * dz
 	hr += Vector3(-0.06, 1.15, 0.1) * _look
-	head.rotation = head.rotation.lerp(hr, 1.0 - exp(-7.0 * dt))
-	var bob := sin(_t * 2.2) * 0.008 + absf(sin(_t * 11.0)) * 0.012 * sf
+	head.rotation = head.rotation.lerp(hr, 1.0 - exp(-lerpf(7., 16., sf) * dt))
+	var bob := sin(_t * 2.2) * 0.008 + sin(_t * 8.2 + _glance.x) * 0.005 * sf
 	var fwd := -float(st.get("chin", 0.0)) * sf
 	if st.has("bob"):
 		fwd += sin(_t * 7.0) * 0.025 * (0.3 + sf)
