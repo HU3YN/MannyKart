@@ -75,7 +75,11 @@ void sky() {
 		#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
 		haze *= haze;
 		#endif
-		vista = mix(vista,haze,.17+.83*smoothstep(.706,.879,v));
+		// Retain depth in the coves. Warm the tops of the distant clouds
+		// without adding light to the sea or clipping the lighthouse.
+		float cloud = smoothstep(.18,.32,y)*smoothstep(.46,.86,vista.r);
+		vista += (1.-vista)*vec3(.43,.19,.05)*cloud;
+		vista = mix(vista,haze,.09+.91*smoothstep(.706,.879,v));
 		// Let the lower hemisphere reflect warm tarmac into the wheels.
 		float ground = AT_CUBEMAP_PASS ? 1. - smoothstep(-.32,.015,y) : 0.;
 		col = mix(vista, col, max(ground,smoothstep(.40,.68,y)));

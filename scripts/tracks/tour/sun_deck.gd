@@ -10,6 +10,9 @@ const LINEN := "ffefce"
 const CORAL := "bf413a"
 const FANS := preload("res://shaders/bay_fans.gdshader")
 var compact := false
+var plaster := ShaderMaterial.new()
+var branches := ShaderMaterial.new()
+var petals := ShaderMaterial.new()
 var b: TrackBuilder
 var rng := RandomNumberGenerator.new()
 var frame := Transform3D.IDENTITY
@@ -24,6 +27,10 @@ var shirts := [[],[],[]]
 
 func build(builder: TrackBuilder) -> void:
 	b = builder
+	plaster.shader = preload("res://assets/tracks/tour/promenade.gdshader")
+	branches.shader = preload("res://assets/tracks/tour/breeze.gdshader")
+	branches.set_shader_parameter("palm",true)
+	petals.shader = branches.shader
 	rng.seed = b.def.seed + 392
 	for i in range(10,82,9):
 		frame = Transform3D(b._flat_frame(i),b.td.point_at(i,-b.td.hw[i]-TrackData.SHOULDER-2.25))
@@ -61,7 +68,7 @@ func build(builder: TrackBuilder) -> void:
 
 
 func _emit() -> void:
-	var stand := b._add_mesh(walls.commit(),b._vmat(.73),"SunDeck")
+	var stand := b._add_mesh(walls.commit(),plaster,"SunDeck")
 	stand.visibility_range_end = 260.
 	var gilt := StandardMaterial3D.new()
 	gilt.vertex_color_use_as_albedo = true
@@ -75,8 +82,8 @@ func _emit() -> void:
 		var crowd := b._multi(_fan(species),groups[species],shirts[species],fans,false,true)
 		crowd.visibility_range_end = 125. if Game.graphics != 0 else 86.
 		crowd.extra_cull_margin = .45
-	b._multi(_flowers(),beds,[],b._vmat(.8,true),false).visibility_range_end = 102.
-	b._multi(_palm(),trees,[],b._vmat(.74,true)).visibility_range_end = 198.
+	b._multi(_flowers(),beds,[],petals,false).visibility_range_end = 102.
+	b._multi(_palm(),trees,[],branches).visibility_range_end = 198.
 	walls = MB.new()
 	brass = MB.new()
 	silk = MB.new()
