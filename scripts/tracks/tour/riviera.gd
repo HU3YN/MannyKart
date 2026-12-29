@@ -87,7 +87,7 @@ func _district(start: int, end: int, side: int, style: int, stands: Array) -> vo
 
 func _flush_block() -> void:
 	if not walls.is_empty():
-		var street := b._add_mesh(walls.commit(),b._vmat(.82),"Riviera")
+		var street := b._add_mesh(walls.commit(),plaster,"Riviera")
 		street.visibility_range_end = 332.
 		street.visibility_range_end_margin = 24.
 	if not silk.is_empty():
@@ -101,11 +101,11 @@ func _flush_block() -> void:
 		crowd.visibility_range_end = 98. if Game.graphics else 68.
 		crowd.extra_cull_margin = .45
 	if not trees.is_empty():
-		var grove := b._multi(palms,trees,[],b._vmat(.78,true))
+		var grove := b._multi(palms,trees,[],branches)
 		grove.visibility_range_end = 225.
 		grove.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if Game.graphics else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if not beds.is_empty():
-		b._multi(blossom,beds,[],b._vmat(.83,true),false).visibility_range_end = 114. if Game.graphics else 73.
+		b._multi(blossom,beds,[],petals,false).visibility_range_end = 114. if Game.graphics else 73.
 	walls = MB.new()
 	brass = MB.new()
 	silk = MB.new()

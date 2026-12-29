@@ -20,16 +20,27 @@ static func balance(world: Node3D, course: Dictionary) -> void:
 	var canyon: bool = course.theme.scenery == "canyon"
 	# Keep the authored sun direction. Tighten contact with the road and
 	# soften the shadow edge without increasing the shadow map resolution.
-	key.shadow_normal_bias = .86
-	key.shadow_blur = 1.88 if Game.graphics else 1.08
+	key.shadow_normal_bias = .69
+	key.shadow_blur = 2.25 if Game.graphics else 1.18
 	env.fog_sun_scatter = .12 if night else .18
 	env.fog_aerial_perspective = .23 if winter else .38
+	var coast: bool = course.theme.get("sunburst",false)
+	if coast:
+		key.shadow_blur = 2.68 if Game.graphics else 1.32
+		key.directional_shadow_split_1 = .21
+		key.directional_shadow_blend_splits = Game.graphics > 0
+		env.fog_aerial_perspective = .49
 	if not ldr:
 		# ACES has headroom for specular peaks. Preserve the authored sky
 		# radiance and the Ultra contact-shadow and reflection settings.
 		env.tonemap_exposure *= .97 if not winter else .91
 		env.ambient_light_energy *= .93 if not night else 1.12
-		key.light_specular = .56
+		key.light_specular = .49
+		if coast:
+			env.ambient_light_energy = .68
+			key.light_energy = 1.78
+			env.adjustment_saturation = 1.025
+			env.adjustment_contrast = 1.035
 		return
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color("b3bfff") if night else Color("d7d9f2")
@@ -53,6 +64,9 @@ static func balance(world: Node3D, course: Dictionary) -> void:
 		key.light_color = Color("ffdab9")
 	elif not night:
 		key.light_color = key.light_color.lerp(Color("ffe1bc"),.32)
-	if course.theme.get("sunburst",false):
-		env.ambient_light_color = Color("e8ddda")
-		key.light_energy = .723
+	if coast:
+		env.ambient_light_color = Color("c9d4f9")
+		env.ambient_light_energy = .421
+		key.light_energy = .81
+		env.adjustment_contrast = 1.012
+		key.light_specular = .37
