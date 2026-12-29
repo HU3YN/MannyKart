@@ -55,7 +55,10 @@ func _run() -> void:
 					Input.action_release("look_back")
 				race._update_camera(1./30.)
 				var delta: Vector3 = race.camera.global_position - kart.position
-				var projected: Vector2 = race.camera.unproject_position(kart.model.head.global_position)
+				var driver_head: Node3D = kart.model.head
+				if kart.model.driver_rig:
+					driver_head = kart.model.driver_rig.find_child("Head",true,false)
+				var projected: Vector2 = race.camera.unproject_position(driver_head.global_position)
 				var ok: bool = delta.dot(kart.heading) * (1. if back else -1.) > 2.
 				ok = ok and root.get_visible_rect().has_point(projected)
 				ok = ok and absf(race.camera.fov - (44. if back else fov)) < .05
@@ -64,10 +67,13 @@ func _run() -> void:
 					# Check both rear contact patches (one for a bike) and
 					# reserve space above the driver for the next group of items.
 					var viewport := root.get_visible_rect()
-					ok = ok and projected.y > viewport.size.y * .23
+					# Measure against the road plane on slopes, independent of FOV.
+					ok = ok and -delta.dot(kart.heading) > 4.4 and delta.dot(kart.ground_up) > 2.15
+					ok = ok and projected.y > viewport.size.y * .32
 					for point in kart.model.rear_wheel_points:
 						var tyre: Vector2 = race.camera.unproject_position(point.global_position)
 						ok = ok and viewport.has_point(tyre) and tyre.y > projected.y
+						ok = ok and tyre.y < viewport.size.y * .97
 				if not ok:
 					push_error("%s at %d, reverse %s, head %s" % [id, i, back, projected])
 					failures += 1
