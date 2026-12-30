@@ -2,7 +2,9 @@ extends RefCounted
 ## One screen read before transparent glass, spray, the HUD and menu text.
 ## Use the existing screen/depth buffers. Low stays on the material-only path.
 static func install(camera: Camera3D, stars: float) -> ShaderMaterial:
-	if Game.graphics == 0 or DisplayServer.get_name() == "headless":
+	# Integrated graphics skip it too: a full-screen pass with depth and mipmapped
+	# screen reads costs more there than the rest of the post chain.
+	if Game.graphics == 0 or Game.light_gpu() or DisplayServer.get_name() == "headless":
 		return null
 	var pass_mesh := MeshInstance3D.new()
 	var quad := QuadMesh.new()

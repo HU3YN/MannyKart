@@ -132,7 +132,7 @@ func setup(r) -> void:
 
 	# speed feel: edge blur (reads the screen, so only on the higher graphics
 	# tiers and only while boosting), then wind streaks and a cool vignette
-	_blur_ok = Game.graphics >= 1
+	_blur_ok = Game.graphics >= 1 and not Game.light_gpu()
 	if _blur_ok:
 		speedblur = ColorRect.new()
 		speedblur.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

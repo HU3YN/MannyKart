@@ -113,6 +113,8 @@ Crossings on the Horizons courses: jumps and cannons launch you over a gap (stee
 ## Smoothness
 The game starts on the High graphics preset (Options > Graphics: Low / High / Ultra). If a race drops below about 50 fps, it lowers the 3D resolution in small steps (down to 60%, upscaled with AMD FSR) and raises it again when there is headroom. Press F3 during a race to see fps and the current 3D resolution.
 
+On a laptop with built-in graphics (Intel Iris, UHD and the like), the game switches to a lighter path by itself: shorter scenery draw distance, a smaller shadow map, earlier model detail levels and no full-screen lens or boost blur, and it starts at 85% 3D resolution on High (70% on Low). For the smoothest play there, pick **Low**. On Intel Iris Plus and UHD graphics under Windows, the game draws through Direct3D (ANGLE) instead of Intel's OpenGL driver, which is unreliable with older driver versions. Updating the Intel graphics driver also helps.
+
 ## Open or rebuild the project
 1. Install Godot 4.7 (standard, not .NET) from godotengine.org.
 2. Open Godot, Import, pick `project.godot` in this folder.

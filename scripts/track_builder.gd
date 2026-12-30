@@ -627,13 +627,15 @@ func _build_boost_pads() -> void:
 				mb.quad(prev[0], a, c, prev[1])
 			prev = [a, c]
 		_add_mesh(mb.commit(), mat, "BoostPad", false)
-		# soft light so the pad glows on nearby karts
-		var light := OmniLight3D.new()
-		light.light_color = Color(1.0, 0.6, 0.15)
-		light.light_energy = 1.2
-		light.omni_range = 7.0
-		light.position = td.point_at(i + 3, lat) + td.up[td.widx(i + 3)] * 0.8
-		root.add_child(light)
+		# soft light so the pad glows on nearby karts (the OpenGL renderer draws every
+		# lit object again for each point light, so the laptop path keeps the emissive pad)
+		if not Game.light_gpu():
+			var light := OmniLight3D.new()
+			light.light_color = Color(1.0, 0.6, 0.15)
+			light.light_energy = 1.2
+			light.omni_range = 7.0
+			light.position = td.point_at(i + 3, lat) + td.up[td.widx(i + 3)] * 0.8
+			root.add_child(light)
 		boost_pads.append({"i": i, "len": length, "lat": lat, "w": w})
 
 

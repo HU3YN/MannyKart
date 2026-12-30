@@ -1109,7 +1109,9 @@ func apply_graphics(env: Environment, sun: DirectionalLight3D = null) -> void:
 	env.ssr_fade_out = 2.0
 	env.sdfgi_enabled = false
 	env.volumetric_fog_enabled = ultra and sun != null
-	env.glow_enabled = true
+	var laptop := light_gpu()
+	# Laptop path, Low: glow is a chain of full-screen blur passes on the OpenGL renderer.
+	env.glow_enabled = not (laptop and g == 0)
 	if sun:
 		sun.shadow_enabled = true
 		# PCF on the laptop path. Only Ultra pays for angular contact shadows.
@@ -1126,6 +1128,14 @@ func apply_graphics(env: Environment, sun: DirectionalLight3D = null) -> void:
 			env.volumetric_fog_temporal_reprojection_enabled = false
 		sun.directional_shadow_max_distance = 70.0 if g == 0 else (120.0 if g == 1 else 180.0)
 		sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if g < 2 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+		if laptop:
+			# Integrated graphics: shadows only near the karts, and one map on Low.
+			sun.directional_shadow_max_distance = 50.0 if g == 0 else 90.0
+			if g == 0:
+				sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	# The shadow map is 4096 square in the project settings. Integrated graphics
+	# render and sample a smaller one.
+	RenderingServer.directional_shadow_atlas_set_size((1024 if g == 0 else 2048) if laptop else 4096, true)
 	var vp := get_viewport()
 	if vp:
 		vp.msaa_3d = Viewport.MSAA_DISABLED if g == 0 else (Viewport.MSAA_2X if g == 1 else Viewport.MSAA_4X)
@@ -1139,6 +1149,8 @@ func apply_graphics(env: Environment, sun: DirectionalLight3D = null) -> void:
 				vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA
 		vp.scaling_3d_mode = scaling_mode()
 		vp.scaling_3d_scale = base_3d_scale()
+		# Switch mesh LODs earlier on integrated graphics (Godot's default is 1 pixel).
+		vp.mesh_lod_threshold = (4.0 if g == 0 else 2.0) if laptop else 1.0
 
 
 ## True on the OpenGL (compatibility) renderer, which Godot falls back to when Vulkan
@@ -1158,7 +1170,13 @@ func scaling_mode() -> Viewport.Scaling3DMode:
 
 
 func base_3d_scale() -> float:
-	return 0.8 if graphics == 0 else 1.0
+	# Integrated graphics start a step lower; the race's slow-frame guard still
+	# steps the 3D resolution down (to 60%) or back up from here.
+	if graphics == 0:
+		return 0.7 if light_gpu() else 0.8
+	if graphics == 1 and light_gpu():
+		return 0.85
+	return 1.0
 
 
 func ordinal(n: int) -> String:

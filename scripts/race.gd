@@ -182,6 +182,8 @@ func _build() -> void:
 		probe = preload("res://scripts/tracks/reflections.gd").panorama(def)
 	for kart in karts:
 		kart.model.set_course_light(probe, def.theme.get("stars",0.))
+	# integrated graphics: scattered scenery draws over a shorter distance
+	preload("res://scripts/laptop_trim.gd").apply(builder.root)
 	if free_drive:
 		_setup_free_drive()
 	elif DisplayServer.get_name() != "headless":
