@@ -16,6 +16,7 @@ from mathutils import Matrix, Quaternion, Vector
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from mathutils.bvhtree import BVHTree
 from portrait import Portrait, tint, unit
+from finish import finish
 
 CREAM = "fff0cc"
 INK = "341f32"
@@ -78,7 +79,6 @@ class Cast:
         )
 
     def save(self, path):
-        count = 0
         for (node, mat), groups in self.surface.items():
             if node not in self.parts:
                 self.parts[node] = []
@@ -88,8 +88,9 @@ class Cast:
             for pos, _, faces, _ in groups:
                 faces += offset
                 offset += len(pos)
-                count += len(faces)
             self.parts[node].append([mat, *map(np.vstack, zip(*groups))])
+        finish(self)
+        count = sum(len(g[3]) for parts in self.parts.values() for g in parts)
         print(self.key, count, "triangles", len(self.materials), "surfaces", flush=True)
         Portrait.write(self, path)
 
@@ -774,7 +775,16 @@ class Cast:
             i = np.arange(84)
             i = i[i % 21 != 20]
             faces = np.vstack([np.stack((i, i + 1, i + 21), 1), np.stack((i + 1, i + 22, i + 21), 1)])
-            self.add("mouth", points, np.tile([0.0, 0.0, -1.0], (len(points), 1)), faces, tint(c))
+            # Bow the lip and tongue away from the cheek. Follow the actual
+            # curved muzzle with the normals rather than a flat forward normal.
+            grid = points.reshape(5, 21, 3)
+            arch = np.sin(np.linspace(0, pi, 5))[:, None] * (1 - (x / r) ** 2)
+            grid[:, :, 2] -= arch * (.003 if part == "tongue" else .0015)
+            dy, dx = np.gradient(grid, axis=(0, 1))
+            normals = unit(np.cross(dx, dy))
+            normals[:, 0] = normals[:, 1]
+            normals[:, -1] = normals[:, -2]
+            self.add("mouth", points, normals.reshape(-1, 3), faces, tint(c))
 
 
 def enamel(path):
