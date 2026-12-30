@@ -55,6 +55,20 @@ func _run() -> void:
 			await process_frame
 		RenderingServer.force_draw()
 		var img := vp.get_texture().get_image()
+		# Leave room for tall hats, ears and crowns. Move the camera along
+		# its up axis to keep the driver's scale and viewing angle constant.
+		for attempt in 4:
+			var top := img.get_used_rect().position.y
+			if top >= 16:
+				break
+			cam.translate_object_local(Vector3.UP * cam.size * (36.0 - top) / vp.size.y)
+			await process_frame
+			RenderingServer.force_draw()
+			img = vp.get_texture().get_image()
+		if img.get_used_rect().position.y < 16:
+			push_error("Portrait cropped at top for " + c.name)
+			quit(1)
+			return
 		img.resize(288,288,Image.INTERPOLATE_LANCZOS)
 		if img.save_webp(path.path_join(KartModel.driver_key(c.name)+".webp"),true,.90) != OK:
 			quit(1)
