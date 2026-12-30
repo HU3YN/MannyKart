@@ -253,7 +253,7 @@ def eye(key, side, axis, pivot, face):
     angle = np.arange(24) * (-math.tau / 24)
     u, v = np.cos(angle), np.sin(angle)
     dark = tint("361f26")
-    iris = tint(hue) * 0.68 + tint("301722") * 0.32
+    iris = tint(hue) * 0.92 + tint("764039") * 0.12
     gaze = 0.13
     spread = 0.69
     if key in ("boo", "hush", "pippa", "porto", "pella", "mochi"):
@@ -262,8 +262,8 @@ def eye(key, side, axis, pivot, face):
         spread = 0.63
         gaze = 0.105
     if key == "remy":
-        height *= 1.08
-        width *= 1.075
+        height *= 1.19
+        width *= 1.035
     turn = 0.36 if key not in ("shelby", "skids", "hush", "axle") else 0.22
     rotation = axis @ np.array(Matrix.Rotation(-side * turn, 3, "Y"))
 
@@ -311,15 +311,15 @@ def eye(key, side, axis, pivot, face):
 
     ring(np.zeros(1), np.zeros(1), tint("231924"))
     for radius, color in (
-        (0.64, tint("281b24")),
-        (0.69, iris * 0.55),
-        (0.86, iris),
+        (0.59, tint("281b24")),
+        (0.63, iris * 0.75),
+        (0.845, iris * 1.03),
         (0.97, dark),
         (1.0, dark),
     ):
         x = radius * spread * u - side * gaze
         y = radius * 0.95 * v
-        shade = (0.87 - 0.42 * v + 0.046 * np.cos(11 * angle))[:, None] if 0.65 < radius < 0.95 else 1.0
+        shade = (0.87 - 0.42 * v + 0.046 * np.cos(11 * angle))[:, None] if 0.6 < radius < 0.95 else 1.0
         ring(x, y, color * shade)
     sclera = tint("fcedd9") if key not in ("hush", "boo") else tint("30263c")
     lid = np.maximum(v, 0.0)[:, None]
@@ -376,10 +376,25 @@ def sculpt(obj, axis, origin):
                 # Shorten the projecting muzzle and lift the corners of the grin.
                 z += np.clip(-z - 0.035, 0.0, 0.27) * 0.14
                 y += np.clip(-z / 0.14, 0.0, 1.0) * np.minimum(x * x, 0.025) * 0.4
-            if key == "remy" and name.startswith("fabric_fff1da") and len(x) < 400:
-                # Rounded teeth sit slightly inside the upper lip.
-                y += 0.007
-                x *= 0.91
+            if mechanics and (
+                (name.startswith("fabric_") and name != "fabric_ed9674") or name == "metal_b69453"
+            ):
+                # Lower the peak of the crown and give the visor a rolled edge.
+                y -= 0.21 * np.maximum(y - 0.13, 0)
+                y += np.clip(-z / 0.13, 0, 1) * (0.011 - 0.032 * (x / 0.22) ** 2)
+                z += 0.19 * np.minimum(-z, 0.22).clip(0)
+            if key == "marlo" and z.min() < -0.09:
+                amount = np.clip((-z + 0.01) / 0.08, 0, 1)
+                y += amount * (0.029 * (x / 0.16) ** 2 - 0.005)
+                z += amount * 0.018
+            if key == "lumi" and name in ("paint_ffbe32", "fabric_ffbe32"):
+                y += 0.009 * (x / 0.052) ** 2
+                rgb *= [1, 0.76, 0.57] if name.startswith("fabric") else [1, 0.96, 0.92]
+            if key == "hush" and name == "plastic_bisque":
+                edge = np.clip((x / 0.26) ** 2 + (y / 0.25) ** 2, 0, 1)
+                rgb *= 1 - edge[:, None] * np.array([0.054, 0.135, 0.154])
+            if key == "zuzu" and name == "eye_372637":
+                y += np.clip((-y - 0.078) / 0.025, 0, 1) * (0.012 * (x / 0.063) ** 2 - 0.003)
             part[1] = (xyz @ axis.T + origin - xf[:3, 3]) @ np.linalg.inv(xf[:3, :3]).T
             # Warm, localized cheek colour and soft bronze undertones.
             if name.startswith("skin_") and "fur" not in name:
@@ -387,12 +402,12 @@ def sculpt(obj, axis, origin):
                     -(((np.abs(x) - 0.144) / 0.082) ** 2) - ((y + 0.078) / 0.069) ** 2 - (z / 0.16) ** 2
                 )
                 if people or key in ("porto", "pippa", "pella", "pip"):
-                    rgb *= 1.0 - cheek[:, None] * np.array([0.012, 0.176, 0.19])
+                    rgb *= 1.0 - cheek[:, None] * np.array([0.012, 0.25, 0.24])
                     rgb *= [0.997, 0.955, 0.926]
             if name.startswith("hair_") or "fur" in name:
                 # A darker root at the lower edge of each lock.
                 light = np.clip(0.6 + 0.4 * normal[:, 1] + 0.62 * y, 0.0, 1.0)[:, None]
-                rgb *= [0.74, 0.66, 0.69] + light * np.array([0.32, 0.37, 0.31])
+                rgb *= [0.68, 0.60, 0.64] + light * np.array([0.41, 0.45, 0.395])
             if name.startswith("fabric_"):
                 rgb *= [0.95, 0.94, 0.94] + 0.07 * normal[:, 1, None]
                 if mechanics and name not in ("fabric_ed9674", "fabric_fff1da"):
@@ -459,6 +474,161 @@ def brows(obj, axis, face, material):
             )
 
 
+# Half width, jaw opening, lift at one corner and central lip height in mm.
+# Negative openings are closed, asymmetric grins.
+GRINS = {
+    "remy": (119, 86, 5, -161),
+    "axle": (133, -21, 11, -240),
+    "banana": (132, 61, -9, -246),
+    "baron": (111, -20, 11, -262),
+    "boo": (86, 60, -3, -132),
+    "bram": (74, 34, 4, -118),
+    "brick": (122, 53, 6, -144),
+    "cedar": (139, -21, 13, -140),
+    "duchess": (49, 37, 6, -109),
+    "juke": (74, 44, -4, -110),
+    "lou": (60, 37, -5, -160),
+    "manny": (62, 47, 3, -156),
+    "mochi": (61, 38, 2, -73),
+    "otto": (64, 37, 8, -171),
+    "pella": (65, -17, 4, -82),
+    "pip": (71, 48, 0, -74),
+    "pippa": (47, 41, 2, -50),
+    "porto": (49, 43, -3, -50),
+    "princess": (46, 33, 0, -105),
+    "riva": (77, 51, 11, -87),
+    "rook": (83, -17, 8, -130),
+    "shelby": (161, 64, 6, -204),
+    "skids": (117, 56, -6, -271),
+    "sol": (71, 40, -4, -102),
+    "sorrel": (79, -19, 9, -98),
+    "stella": (45, -15, -3, -114),
+    "vela": (73, 41, 3, -85),
+    "vince": (64, -17, 5, -171),
+}
+
+
+def islands(triangles):
+    """Parts sharing a material can include the nose, smile and freckles."""
+    edges = {}
+    for a, b, c in triangles.tolist():
+        edges.setdefault(a, []).extend((b, c))
+        edges.setdefault(b, []).append(c)
+        edges.setdefault(c, []).append(a)
+    while edges:
+        pending = [next(iter(edges))]
+        found = []
+        while pending:
+            v = pending.pop()
+            if v in edges:
+                pending.extend(edges.pop(v))
+                found.append(v)
+        yield found
+
+
+def clean_face(obj, axis, origin):
+    key = obj.key
+    for i in obj.head.difference(obj.eyes.values()):
+        if i not in obj.parts or obj.nodes[i]["name"] not in ("Geometry", "Wob_Grin"):
+            continue
+        xf = obj.transforms[i]
+        for part in obj.parts[i][:]:
+            mat, pos, norm, tri, _ = part
+            name = obj.materials[mat]["name"]
+            if obj.nodes[i]["name"] == "Wob_Grin":
+                obj.parts[i].remove(part)
+                continue
+            if name in ("mouth_86585b", "mouth_9a5551", "mouth_88624b"):
+                obj.parts[i].remove(part)
+                continue
+            blush = name in (
+                "skin_edac92",
+                "fabric_ec8266",
+                "fabric_ed6c2f",
+                "fabric_cf813f",
+                "fabric_f76d84",
+                "fabric_ffbe32",
+            )
+            line = key in GRINS and name in ("eye_372637", "eye_453334")
+            if not (line or blush):
+                continue
+            xyz = (pos @ xf[:3, :3].T + xf[:3, 3] - origin) @ axis
+            keep = np.ones(len(pos), dtype=bool)
+            for indices in islands(tri):
+                points = xyz[indices]
+                x, y, z = points.mean(axis=0)
+                if blush and 20 < len(indices) < 45 and abs(x) > 0.1 and y < 0 and z < 0.09:
+                    keep[indices] = False
+                if (
+                    line
+                    and y < -0.065
+                    and z < 0
+                    and (np.ptp(points[:, 0]) > 0.13 or len(indices) <= 12)
+                ):
+                    keep[indices] = False
+            if not keep.any():
+                obj.parts[i].remove(part)
+            elif not keep.all():
+                part[1:] = [pos[keep], norm[keep], (keep.cumsum() - 1)[tri[keep[tri[:, 0]]]], None]
+
+
+def grin(obj, axis, origin, face, mat):
+    """Taper the lip into dimples and wrap the colour bands around the muzzle."""
+    if obj.key not in GRINS:
+        return
+    anchor = "Wob_Grin" if obj.key == "remy" else "Geometry"
+    target = next(i for i in obj.head if obj.nodes[i]["name"] == anchor)
+    width, height, tilt, base = np.array(GRINS[obj.key]) * 0.001
+    closed = height < 0
+    teeth = obj.key in ("juke", "banana", "brick", "manny", "riva", "sol")
+    rows = (
+        [(0, "5e3238"), (0.35, "371d29"), (0.66, "41222d"), (1, "944a40")]
+        if closed
+        else [
+            (0, "633036"),
+            (0.095, "341824"),
+            (0.11, "ffe7cd" if teeth else "351822"),
+            (0.26, "efceb5" if teeth else "421826"),
+            (0.305, "391623"),
+            (0.70, "70232e"),
+            (0.72, "d5595b"),
+            (0.87, "fc8d77"),
+            (0.9, "6b282c"),
+            (1, "683332"),
+        ]
+    )
+    count = 23
+    vertices, normals, indices, colors = [], [], [], []
+    for row, (v, col) in enumerate(rows):
+        for j, t in enumerate(np.linspace(-1, 1, count)):
+            falloff = 1 - t * t
+            x = width * t
+            top = base + tilt * t + width * (0.225 if closed else 0.134) * t * t
+            y = top - abs(height) * (0.035 + 0.965 * falloff**0.89) * v
+            if not closed and 0.68 < v < 0.75:
+                y -= height * 0.10 * falloff * (t * t * 2 - 0.55)
+            # Ray through the head in the same plane as the eyes.
+            hit, n, _, _ = face.ray_cast(Vector(origin + axis @ [x, y, -0.4]), Vector(axis[:, 2]), 0.8)
+            assert hit is not None, (obj.key, x, y)
+            vertices.append(
+                np.array(hit) - axis[:, 2] * ((0.009 if obj.key == "remy" else 0.004) + 0.002 * falloff)
+            )
+            normals.append(0.36 * np.array(n) - axis[:, 2])
+            colors.append(tint(col) * (0.84 + 0.16 * falloff))
+            if row and j:
+                a = row * count + j
+                indices.extend([(a - count - 1, a - count, a - 1), (a - 1, a - count, a)])
+    obj.parts[target].append(
+        [
+            mat,
+            np.array(vertices) - obj.transforms[target][:3, 3],
+            unit(np.array(normals)),
+            np.array(indices),
+            np.array(colors),
+        ]
+    )
+
+
 def finish(obj):
     key = obj.key
     left, right = [obj.eyes["Eye_" + s] for s in "LR"]
@@ -466,12 +636,17 @@ def finish(obj):
     across = unit(r - l)
     back = unit(np.cross(across, (0, 1, 0)))
     axis = np.column_stack((across, np.cross(back, across), back))
+    clean_face(obj, axis, (l + r) * 0.5)
+    obj.paint()
     sculpt(obj, axis, (l + r) * 0.5)
-    coords, faces = [], []
+    coords, faces, cheeks = [], [], []
     for i in obj.head.difference(obj.eyes.values()):
-        for _, pos, _, tris, _ in obj.parts.get(i, []):
+        for material, pos, _, tris, _ in obj.parts.get(i, []):
             xf = obj.transforms[i]
-            faces.extend((tris.astype(int) + len(coords)).tolist())
+            triangles = (tris.astype(int) + len(coords)).tolist()
+            if obj.materials[material]["name"] in ("skin_ffc49f", "skin_f1ad78"):
+                cheeks.extend(triangles)
+            faces.extend(triangles)
             coords.extend((pos @ xf[:3, :3].T + xf[:3, 3]).tolist())
     face = BVHTree.FromPolygons(coords, faces, all_triangles=True)
     mat = len(obj.materials)
@@ -487,6 +662,11 @@ def finish(obj):
         if key in ("duchess", "riva") and i == left:
             continue
         obj.parts[i] = [[mat, *eye(key, side, axis, obj.transforms[i][:3, 3], face)]]
+    # The tips of a moustache must occlude the lip, never carry it.
+    lips = face
+    if key in ("juke", "manny", "lou", "otto", "vince"):
+        lips = BVHTree.FromPolygons(coords, cheeks, all_triangles=True)
+    grin(obj, axis, (l + r) * 0.5, lips, mat)
     brows(obj, axis, face, mat)
     # Scale around the neck. Keep the rotation pivots and the two lids aligned.
     sx, sy = STYLE[key][-2:]
@@ -507,7 +687,6 @@ if __name__ == "__main__":
     for src in sorted([*base.glob("drivers/*/pit.glb"), *base.glob("models/racers/* *.glb")]):
         obj = Portrait(src)
         if len(args) == 1 or obj.key in args[1:]:
-            obj.paint()
             finish(obj)
             obj.write(Path("assets") / src.relative_to(base))
             print(obj.key, flush=True)

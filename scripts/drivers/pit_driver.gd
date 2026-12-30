@@ -198,8 +198,14 @@ func driver_update(s: DriverState, dt: float) -> void:
 		.024*breath-.37*pull-.13*gold-.065*floating-.35*s.pitch,
 		glance-.14*lean-.39*gaze*(1.-dizzy)+.32*dizzy*sin(18.*age),
 		.34*bank-.38*s.roll+.095*cheer*sin(13.*age))
-	var blink := absf(fposmod(t+phase*.23,3.9)-2.8)
-	eyes.scale.y = .09+.91*smoothstep(.012,.099,blink)
+	# A quick close and a slower release. Stagger the cadence by driver
+	# without consuming the race RNG. The boost and smile ease into a squint.
+	var cycle := 7.6 + .19*phase
+	var clock := fposmod(t+phase*.23, cycle)
+	var blink := clock - (2.8 if clock < 4.5 else 5.9+.21*phase)
+	var open := smoothstep(.012, .072 if blink < 0. else .126, absf(blink))
+	var squint := clampf(.12*thrust+.17*happy+.15*squash+.26*dizzy, 0., .4)
+	eyes.scale.y = lerpf(.09, 1.-squint, open)
 	for i in soft.size():
 		# Trailing cloth streams back. Small tufts ripple in sequence with
 		# much less deflection, preserving their attachment to the head.
@@ -224,9 +230,9 @@ func driver_update(s: DriverState, dt: float) -> void:
 		# Follow the sloping muzzle as the jaw closes. A short, soft smile
 		# opens wider on a pass, boost or the winning wave.
 		var delight := clampf(maxf(lift, happy + thrust*.76 + (.36 if s.frozen else 0.)), 0., 1.)
-		var close := .20 * (1.-delight)
+		var close := .13 * (1.-delight)
 		var shape := Basis.IDENTITY
-		shape.y = Vector3(0., 1.-close, close*.58)
+		shape.y = Vector3(0., 1.-close, close*1.19)
 		grin.transform = lip_rest * Transform3D(shape, Vector3(0.,0.,-.011*close))
 		head.rotation.z += .069*(1.-absf(lean)*.5) + breath*.014
 		head.rotation.x += .095 + .069*delight
