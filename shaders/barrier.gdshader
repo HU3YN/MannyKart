@@ -8,6 +8,8 @@ shader_type spatial;
 render_mode diffuse_burley;
 
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
+uniform sampler2D regatta_paint : source_color, repeat_enable, filter_linear_mipmap;
+uniform bool regatta = false;
 uniform int kind = 0;
 uniform vec3 concrete : source_color = vec3(0.62, 0.61, 0.58);
 uniform vec3 grime : source_color = vec3(0.55, 0.5, 0.44);   // dust / splash colour (per track)
@@ -39,6 +41,14 @@ void fragment() {
 	float m1 = nz(pp * 0.35 + vec2(0.5, 0.9));
 
 	vec3 paint = OUTPUT_IS_SRGB ? sqrt(COLOR.rgb) : COLOR.rgb;
+	// The sign follows the banked block UVs, keeping tight-corner hazard colours.
+	if (regatta) {
+		vec3 enamel = texture(regatta_paint, vec2(UV.x / 6.0 + 0.25, 1.22 - UV.y * 1.21)).rgb;
+		float face = smoothstep(.23, .29, UV.y) * (1.0 - smoothstep(.87, .92, UV.y));
+		// Only the ivory blocks have a blue channel above .5 in both renderers.
+		float ivory = smoothstep(.46, .58, paint.b);
+		paint = mix(paint, enamel, face * ivory * mid);
+	}
 	// paint is never perfectly flat: soft mottling and brush-roll streaks
 	paint *= 0.95 + 0.08 * m1 + (g1 - 0.5) * 0.05 * near;
 	float h = kind == 0 ? UV.x : UV.y;

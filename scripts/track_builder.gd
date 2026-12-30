@@ -284,6 +284,10 @@ func _paint_mat(kind: int) -> ShaderMaterial:
 		_:
 			m.set_shader_parameter("concrete", Color(0.66, 0.65, 0.62))
 			m.set_shader_parameter("grime", Color(0.56, 0.54, 0.44))
+	if kind == 1 and def.name == "Sunset Lagoon":
+		m.set_shader_parameter("regatta", true)
+		m.set_shader_parameter("regatta_paint", load("res://assets/tracks/sunclub/regatta.svg"))
+		m.set_shader_parameter("wear", .38)
 	if kind == 1 and th.get("barrier_glow", false):
 		m.set_shader_parameter("glow", 0.55)
 	return m
@@ -1397,6 +1401,8 @@ func _scenery_tropical() -> void:
 	_scatter(P.reeds(82, Color(0.42, 0.55, 0.25), Color(0.85, 0.85, 0.5)), 500, {"h": Vector2(-0.3, 1.3), "s": Vector2(0.8, 1.4), "mat": grass_m, "shadows": false, "vis": 300.0, "cluster": -0.2, "min_track": 20.0})
 	_scatter(P.umbrella(), 36, {"h": Vector2(0.5, 1.5), "s": Vector2(0.95, 1.1), "mat": _vmat(0.6, true), "colors": [Color(1.0, 0.3, 0.35), Color(0.2, 0.6, 1.0), Color(1.0, 0.8, 0.2), Color(0.3, 0.85, 0.5)], "min_track": 22.0, "tint": 0.0})
 	var huts: Array = [P.hut(Color(0.98, 0.94, 0.86), Color(0.95, 0.45, 0.3)), P.hut(Color(0.96, 0.9, 0.78), Color(0.25, 0.6, 0.85))]
+	if def.name == "Sunset Lagoon":
+		huts = [P.hut(Color("ffedc7"), Color("e8634d")), P.hut(Color("fff3da"), Color("1c9992"))]
 	for k in 2:
 		_scatter(huts[k], 7, {"h": Vector2(1.8, 9.0), "s": Vector2(0.9, 1.2), "mat": _vmat(0.7), "slope": 0.92, "min_track": 30.0, "tint": 0.03, "dens": 1.0})
 	_build_balloons()
