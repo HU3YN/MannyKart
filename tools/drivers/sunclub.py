@@ -25,7 +25,7 @@ CHERRY = "de3751"
 SUITS = dict(
     zip(
         "juke vela brick riva sorrel pella marlo cedar pip mochi rook sol remy lumi bram zuzu manny lou princess duchess porto skids baron banana shelby boo axle hush pippa otto vince stella".split(),
-        "ed5824 7355bc 452790 295abe 037e8c b92b54 0b8093 117552 f28b24 d54084 3649a7 ca3826 008e98 594bab 006453 cf3144 c72839 167654 dc548e e26c22 2556b2 007d75 293756 b73724 188263 7164b8 326c85 c42345 b72c78 d47a0b 5a3090 168d9a".split(),
+        "ed5824 7355bc 452790 295abe 037e8c b92b54 0b8093 117552 f28b24 d54084 3649a7 ca3826 006977 594bab 006453 cf3144 c72839 167654 dc548e e26c22 2556b2 007d75 293756 b73724 188263 7164b8 326c85 c42345 b72c78 d47a0b 5a3090 168d9a".split(),
     )
 )
 CUSTOM = set("remy porto pippa skids baron banana boo hush shelby axle".split())
@@ -275,7 +275,7 @@ class Cast:
         key = self.key
         self.active = self.jacket
         cloth = {
-            "remy": "f55632",
+            "remy": "d83b32",
             "boo": "554193",
             "banana": "1d7583",
             "baron": "ce4928",
@@ -310,7 +310,7 @@ class Cast:
         # Sculpt in local neck space. The cheek mask is a separate, shallow
         # volume on the hood, with the inset eyes pivoting on its surface.
         color, iris = {
-            "remy": ("bb622f", "087981"),
+            "remy": ("904f36", "087981"),
             "porto": ("ffb880", "ac511d"),
             "pippa": ("ffbe91", "7544a0"),
             "skids": ("54c87c", "086561"),
@@ -635,7 +635,7 @@ class Cast:
         if key == "remy":
             # A single ivory bib curls up around the nose. Keep the brow clear
             # of the flight goggles so the expression reads at thumbnail size.
-            b((0, .142, -.207), (.251, .142, .131), "ffdc98", "skin", 28, 16, power=.89)
+            b((0, .142, -.207), (.251, .142, .131), "edc58b", "skin", 28, 16, power=.89)
             b((0, .203, -.338), (.059, .036, .031), "462337", "plastic", 18, 10, taper=-.25)
             b((-.016, .216, -.365), (.013, .005, .004), "ffd6b5", "eye", 10, 5)
             # A continuous elastic strap and brass clasp read from the chase cam.
@@ -666,7 +666,7 @@ class Cast:
             b((0, .476, -.187), (.036, .018, .023), GOLD, "metal", 12, 6)
             for i in range(2):
                 b((-.029+i*.063, .535, .017), (.052, .107-i*.03, .081),
-                  "bb602e" if i else "db7834", "hair", 14, 9, tilt=-.87, taper=.52)
+                  "995034" if i else "b76b3f", "hair", 14, 9, tilt=-.87, taper=.52)
         # Raycast against the finished head once at bake time. Use a
         # narrow contact offset so markings do not detach in profile.
         verts, triangles = [], []
