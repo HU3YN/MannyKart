@@ -9,7 +9,6 @@ import sys
 import struct
 from pathlib import Path
 from math import sin, cos, pi
-import bpy
 from collections import defaultdict
 import numpy as np
 from mathutils import Matrix, Quaternion, Vector
@@ -26,36 +25,12 @@ CHERRY = "de3751"
 SUITS = dict(
     zip(
         "juke vela brick riva sorrel pella marlo cedar pip mochi rook sol remy lumi bram zuzu manny lou princess duchess porto skids baron banana shelby boo axle hush pippa otto vince stella".split(),
-        "ed5824 7355bc 452790 295abe 037e8c b92b54 0b8093 117552 f28b24 d54084 3649a7 ca3826 095260 594bab 006453 cf3144 c72839 167654 dc548e e26c22 2556b2 007d75 293756 b73724 188263 7164b8 326c85 c42345 b72c78 d47a0b 5a3090 168d9a".split(),
+        "ed5824 7355bc 452790 295abe 037e8c b92b54 0b8093 117552 f28b24 d54084 3649a7 ca3826 008e98 594bab 006453 cf3144 c72839 167654 dc548e e26c22 2556b2 007d75 293756 b73724 188263 7164b8 326c85 c42345 b72c78 d47a0b 5a3090 168d9a".split(),
     )
 )
-CUSTOM = set("porto pippa skids baron banana boo hush shelby axle".split())
+CUSTOM = set("remy porto pippa skids baron banana boo hush shelby axle".split())
 BIG = set("baron banana brick sol bram cedar otto".split())
 SMALL = set("porto pippa boo hush shelby axle mochi pip riva pella vela lumi".split())
-
-
-def reduce_fur(pos, nrm, faces, rgb):
-    """Collapse the broadest patches of Remy's coat, leaving the face trim intact."""
-    mesh = bpy.data.meshes.new("Fur")
-    mesh.from_pydata(pos.tolist(), [], faces.tolist())
-    colors = mesh.color_attributes.new(name="Shade", type="FLOAT_COLOR", domain="POINT")
-    colors.data.foreach_set("color", np.column_stack((rgb, np.ones(len(pos)))).astype("f").ravel())
-    mesh.update()
-    ob = bpy.data.objects.new("Fur", mesh)
-    bpy.context.collection.objects.link(ob)
-    mod = ob.modifiers.new("Coat", "DECIMATE")
-    mod.ratio = 0.63
-    graph = bpy.context.evaluated_depsgraph_get()
-    out = ob.evaluated_get(graph).data
-    result = (
-        np.array([v.co[:] for v in out.vertices]),
-        np.array([v.normal[:] for v in out.vertices]),
-        np.array([p.vertices[:] for p in out.polygons]),
-        np.array([v.color[:3] for v in out.color_attributes["Shade"].data]),
-    )
-    bpy.data.objects.remove(ob, do_unlink=True)
-    bpy.data.meshes.remove(mesh)
-    return result
 
 
 class Cast:
@@ -218,13 +193,6 @@ class Cast:
                     elif kind == "fabric" and rgb.ndim == 1 and min(rgb) < 0.67 and max(rgb) > 0.25:
                         rgb = 0.28 * rgb + 0.72 * tint(SUITS[self.key])
                     faces = read(prim["indices"]).reshape(-1, 3)
-                    if (
-                        self.key == "remy"
-                        and parent == self.head
-                        and kind in ("skin_fur", "hair")
-                        and len(faces) > 500
-                    ):
-                        p, n, faces, rgb = reduce_fur(p, n, faces, np.broadcast_to(rgb, p.shape))
                     self.add(kind, p, n, faces, rgb)
             for child in node.get("children", []):
                 visit(child, parent, xf, in_head)
@@ -307,6 +275,7 @@ class Cast:
         key = self.key
         self.active = self.jacket
         cloth = {
+            "remy": "f55632",
             "boo": "554193",
             "banana": "1d7583",
             "baron": "ce4928",
@@ -316,8 +285,6 @@ class Cast:
             "hush": "008b99",
         }.get(key, SUITS[key])
         w = 0.253 if key in BIG else 0.215
-        if key == "remy":
-            return
         self.ball((0, 0.406, 0), (w, 0.083, 0.213), cloth, "fabric", 20, 9, power=0.79)
         self.ball((0, 0.423, 0), (w + 0.003, 0.018, 0.215), CREAM, "fabric", 20, 6)
         self.ball((0, 0.392, -0.207), (0.039, 0.039, 0.014), GOLD, "metal", 12, 7)
@@ -343,6 +310,7 @@ class Cast:
         # Sculpt in local neck space. The cheek mask is a separate, shallow
         # volume on the hood, with the inset eyes pivoting on its surface.
         color, iris = {
+            "remy": ("bb622f", "087981"),
             "porto": ("ffb880", "ac511d"),
             "pippa": ("ffbe91", "7544a0"),
             "skids": ("54c87c", "086561"),
@@ -374,6 +342,9 @@ class Cast:
         if reptile:
             eye_x, eye_y = 0.119, 0.305
             mouth_y = 0.114
+        if key == "remy":
+            w, h, depth = 0.321, 0.286, 0.282
+            eye_x, eye_y, mouth_y = 0.113, 0.277, 0.126
         if key == "boo":
             w, h, depth = 0.314, 0.303, 0.293
 
@@ -661,6 +632,41 @@ class Cast:
                 b((0, 0.231, 0.172), (0.29, 0.266, 0.105), CREAM, "skin", 20, 12)
                 b((0, 0.231, 0.197), (0.272, 0.248, 0.113), SUITS[key], "paint", 20, 12)
                 self.active = self.head
+        if key == "remy":
+            # A single ivory bib curls up around the nose. Keep the brow clear
+            # of the flight goggles so the expression reads at thumbnail size.
+            b((0, .142, -.207), (.251, .142, .131), "ffdc98", "skin", 28, 16, power=.89)
+            b((0, .203, -.338), (.059, .036, .031), "462337", "plastic", 18, 10, taper=-.25)
+            b((-.016, .216, -.365), (.013, .005, .004), "ffd6b5", "eye", 10, 5)
+            # A continuous elastic strap and brass clasp read from the chase cam.
+            strap = []
+            for angle in np.linspace(0, 2 * pi, 49):
+                # Follow the head section, climbing towards the lens mounts.
+                level = .392 + .064 * max(0., cos(angle))
+                v = (level - y) / h
+                radial = (1 - v ** (2 / .928)) ** (.928 / 2)
+                x = w * (1 - .09 * v) * sin(angle)
+                z = -depth * cos(angle)
+                strap.append((x * radial, level, z * radial))
+            self.stroke(strap, .033, "12415d", "fabric", 10)
+            b((0, .392, .277), (.051, .037, .012), GOLD, "metal", 12, 6, power=.54)
+            b((0, .392, .287), (.031, .019, .008), "126374", "paint", 12, 6, power=.54)
+            for s in (-1, 1):
+                b((s*.292, .327, -.006), (.076, .08, .054), color, "skin", 18, 10)
+                b((s*.3, .328, -.039), (.046, .049, .028), "793934", "skin", 14, 8)
+                # Lenses lean back along the crown, with a rolled gold rim.
+                for dy, dz, radius, shade, kind in [
+                    (0, 0, .1, "12384d", "fabric"),
+                    (.01, -.015, .096, GOLD, "metal"),
+                    (.019, -.026, .074, "126292", "paint"),
+                ]:
+                    b((s*.111, .474+dy, -.164+dz), (radius, radius*.85, .046),
+                      shade, kind, 18, 10, turn=-s*.28)
+                b((s*.111-.019, .52, -.232), (.022, .009, .005), "9beeff", "eye", 10, 5, tilt=.42)
+            b((0, .476, -.187), (.036, .018, .023), GOLD, "metal", 12, 6)
+            for i in range(2):
+                b((-.029+i*.063, .535, .017), (.052, .107-i*.03, .081),
+                  "bb602e" if i else "db7834", "hair", 14, 9, tilt=-.87, taper=.52)
         # Raycast against the finished head once at bake time. Use a
         # narrow contact offset so markings do not detach in profile.
         verts, triangles = [], []
@@ -706,7 +712,7 @@ class Cast:
                 self.stroke(
                     path,
                     [0.002, 0.01, 0.014, 0.016, 0.016, 0.016, 0.014, 0.01, 0.002],
-                    "763921" if heavy or cap else "235548",
+                    "763921" if heavy or cap or key == "remy" else "235548",
                     "mouth",
                 )
             bx = 0.151 if cap else 0.173
@@ -732,6 +738,8 @@ class Cast:
             span = 0.073
         if key == "baron":
             span = 0.084
+        if key == "remy":
+            span = .087
         if key == "pippa":
             span = 0.067
         # The lip curves upward at both corners. A fine strip of ivory
@@ -839,7 +847,10 @@ def bake(source):
     target = Path("assets/drivers") / (source.stem.replace(" ", "_") if star else key)
     target.mkdir(exist_ok=True)
     model = Cast(key)
-    if star:
+    if key == "remy":
+        model.uniform()
+        model.face()
+    elif star:
         model.uniform()
         if key in CUSTOM:
             model.face()
