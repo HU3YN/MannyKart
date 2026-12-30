@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from mathutils.bvhtree import BVHTree
 from portrait import Portrait, tint, unit
 from finish import finish
+from team_kit import KIT, PILOTS, fit_eyes, gear
 
 CREAM = "fff0cc"
 INK = "341f32"
@@ -29,7 +30,7 @@ SUITS = dict(
         "ed5824 7355bc 452790 295abe 037e8c b92b54 0b8093 117552 f28b24 d54084 3649a7 ca3826 006977 594bab 006453 cf3144 c72839 167654 dc548e e26c22 2556b2 007d75 293756 b73724 188263 7164b8 326c85 c42345 b72c78 d47a0b 5a3090 168d9a".split(),
     )
 )
-CUSTOM = set("manny remy porto pippa skids baron banana boo hush shelby axle".split())
+CUSTOM = set("lou otto vince manny remy porto pippa skids baron banana boo hush shelby axle".split())
 BIG = set("baron banana brick sol bram cedar otto".split())
 SMALL = set("porto pippa boo hush shelby axle mochi pip riva pella vela lumi".split())
 
@@ -155,6 +156,8 @@ class Cast:
                 Quaternion((q[3], *q[:3])),
                 Vector(node.get("scale", (1, 1, 1))),
             )
+            if name == "Wob_Scarf_tail":
+                return
             eye = name.startswith("Eye_")
             if name == "Head":
                 in_head = True
@@ -275,46 +278,23 @@ class Cast:
     def collar(self):
         key = self.key
         self.active = self.jacket
-        cloth = {
-            "manny": "086b80",
-            "remy": "d83b32",
-            "boo": "554193",
-            "banana": "1d7583",
-            "baron": "ce4928",
-            "skids": "fc9742",
-            "porto": "f25f2e",
-            "pippa": "ae2163",
-            "hush": "008b99",
-        }.get(key, SUITS[key])
+        cloth = "086b80" if key == "manny" else KIT[key][0]
         w = 0.253 if key in BIG else 0.215
         self.ball((0, 0.406, 0), (w, 0.083, 0.213), cloth, "fabric", 20, 9, power=0.79)
         self.ball((0, 0.423, 0), (w + 0.003, 0.018, 0.215), CREAM, "fabric", 20, 6)
         self.ball((0, 0.392, -0.207), (0.039, 0.039, 0.014), GOLD, "metal", 12, 7)
         self.ball((0, 0.392, -0.221), (0.024, 0.024, 0.009), cloth, "paint", 12, 7)
-        if key in CUSTOM:
-            self.active = self.node("Wob_Scarf_tail", (-0.135, 0.401, 0.121), self.jacket)
-            if key == "manny":
-                # Two folded tails trail behind the shoulder on the scarf pivot.
-                for height, angle in [(.018, -.63), (-.027, -.42)]:
-                    self.ball((-.097, height, .143), (.027, .058, .18),
-                              cloth, "fabric", 12, 7, turn=angle, power=.73)
-                return
-            self.stroke(
-                [
-                    (0, 0, 0),
-                    (-0.057, -0.01, 0.079),
-                    (-0.132, -0.021, 0.175),
-                    (-0.204, 0.024, 0.25),
-                    (-0.229, 0.012, 0.286),
-                ],
-                [0.035, 0.045, 0.042, 0.034, 0.004],
-                cloth,
-            )
+        self.active = self.node("Wob_Scarf_tail", (-0.135, 0.401, 0.121), self.jacket)
+        for height, angle in [(.018, -.63), (-.027, -.42)]:
+            self.ball((-.097, height, .143), (.027, .058, .18),
+                      cloth, "fabric", 12, 7, turn=angle, power=.73)
 
     def speedway(self):
         """Open-face racing helmet. Cut high over the brows, low at the nape."""
         b = self.ball
         shell, seal, leather = "d82440", "19233d", "542434"
+        if self.key != "manny":
+            shell = SUITS[self.key]
         count = 48
         # Put the crown stripes directly in the shell to avoid z-fighting.
         a, v = np.meshgrid(np.arange(count) * 2 * pi / count, np.linspace(0, 1, 16))
@@ -323,6 +303,8 @@ class Cast:
         normals = np.stack([np.sin(a)*np.cos(t), np.sin(t), -np.cos(a)*np.cos(t)], axis=-1)
         xyz = normals * [.342, .364, .343] + [0, .261, .035]
         stripe = np.clip((.065 - np.abs(xyz[:, :, 0:1])) / .038, 0., 1.)
+        if self.key in ("otto", "vince"):
+            stripe = np.clip((.038 - np.abs(np.abs(xyz[:, :, 0:1]) - .071)) / .026, 0., 1.)
         rgb = tint(shell) + stripe * (tint(CREAM) - tint(shell))
         i = np.arange(15 * count)
         j = i - i % count + (i + 1) % count
@@ -345,6 +327,19 @@ class Cast:
                   16, 8, turn=-s*.32, power=.81)
             b((s*.122-.019,.557,-.294), (.023,.009,.006), "90ebf7", "eye", 12, 5, tilt=.37)
         b((0,.527,-.243), (.049,.019,.021), seal, "rubber", 12, 6)
+        if self.key != "manny":
+            reach, curl, size = {
+                "lou": (.158, .042, .022),
+                "vince": (.184, .073, .019),
+                "otto": (.164, .017, .038),
+            }[self.key]
+            for s in (-1, 1):
+                path = [(s*t*reach, .166-.014*sin(pi*t)+curl*t**4, -.293+.062*t*t)
+                        for t in np.linspace(0, 1, 14)]
+                self.stroke(path, [size*(1.2-t**3*1.15) for t in np.linspace(0,1,14)],
+                            "492035", "hair", 10)
+            b((0,.216,-.285), (.069,.057,.08), "f7956b", "skin", 20, 11)
+            return
         # Handlebar ends sweep up around the cheeks, clear of the smile.
         for s in (-1, 1):
             self.stroke([(s*x,y,z) for x,y,z in [
@@ -360,6 +355,9 @@ class Cast:
         # Sculpt in local neck space. The cheek mask is a separate, shallow
         # volume on the hood, with the inset eyes pivoting on its surface.
         color, iris = {
+            "lou": ("ffc58d", "178651"),
+            "otto": ("e59a6c", "98582b"),
+            "vince": ("ed9969", "884bc2"),
             "manny": ("ffb680", "087e96"),
             "remy": ("904f36", "087981"),
             "porto": ("ffb880", "ac511d"),
@@ -374,7 +372,7 @@ class Cast:
         }[key]
         cap = key in ("porto", "pippa")
         reptile = key in ("skids", "shelby", "axle")
-        heavy = key in BIG
+        heavy = key in BIG and key not in PILOTS
         fur = "skin_fur" if key == "banana" else "skin"
         w, h, depth = 0.298, 0.276, 0.276
         y = 0.25
@@ -393,9 +391,15 @@ class Cast:
         if reptile:
             eye_x, eye_y = 0.119, 0.305
             mouth_y = 0.114
-        if key == "manny":
+        if key in PILOTS:
             w, h, depth = .303, .298, .281
             eye_x, eye_y, mouth_y = .106, .30, .118
+            if key == "lou":
+                w, h, eye_x = .279, .325, .099
+            elif key == "vince":
+                w, eye_x = .288, .112
+            elif key == "otto":
+                w, eye_x, mouth_y = .321, .119, .111
         if key == "remy":
             w, h, depth = 0.321, 0.286, 0.282
             eye_x, eye_y, mouth_y = 0.113, 0.277, 0.126
@@ -646,33 +650,6 @@ class Cast:
                         0.013,
                         CREAM,
                     )
-                    b(
-                        (s * 0.11, 0.49, -0.229),
-                        (0.11, 0.106, 0.061),
-                        "cb8035",
-                        "metal",
-                        18,
-                        10,
-                        turn=-s * 0.36,
-                    )
-                    b(
-                        (s * 0.116, 0.49, -0.247),
-                        (0.093, 0.088, 0.059),
-                        "267e94",
-                        "eye",
-                        18,
-                        10,
-                        turn=-s * 0.36,
-                    )
-                    b(
-                        (s * 0.116 - 0.026, 0.521, -0.296),
-                        (0.027, 0.01, 0.01),
-                        "b0efff",
-                        "eye",
-                        10,
-                        6,
-                        tilt=0.38,
-                    )
                     b((s * 0.296, 0.27, 0), (0.058, 0.095, 0.092), GOLD, "metal", 14, 8)
                     b((s * 0.343, 0.27, 0), (0.02, 0.059, 0.057), "273852", "plastic", 12, 7)
                     b((s * 0.36, 0.27, 0), (0.019, 0.033, 0.031), CREAM, "metal", 10, 6)
@@ -744,7 +721,7 @@ class Cast:
             x = eye_x * s
             z = surface(x, eye_y) - 0.004
             self.active = self.node("Eye_L" if s < 0 else "Eye_R", (x, eye_y, z), self.head)
-            wide = 1.12 if key == "manny" else 1.08 if reptile or heavy else 0.92 if cap else 1.0
+            wide = 1.02 if cap else 1.17 if reptile or heavy else 1.12
             b((0, 0.005, 0.003), (0.059 * wide, 0.077, 0.028), INK, "mouth", 20, 12, turn=-s * 0.26)
             b((0, 0, -0.002), (0.057 * wide, 0.074, 0.03), "fff8e7", "eye", 20, 12, turn=-s * 0.26)
             for y1, z1, r, c in [
@@ -755,7 +732,7 @@ class Cast:
                 b((-s * 0.007, y1, z1), (r * wide, r * 1.32, 0.016), c, "eye", 18, 10, turn=-s * 0.21)
             b((-0.015 - s * 0.006, 0.028, -0.05), (0.014, 0.016, 0.006), "fffefd", "eye", 10, 7)
             b((0.013 - s * 0.008, -0.024, -0.048), (0.006, 0.007, 0.004), "ffebb3", "eye", 8, 5)
-            if key == "manny":
+            if key in PILOTS:
                 self.nodes[self.active]["scale"] = [1., 1.045, 1.]
             self.active = self.head
             if key not in ("hush", "boo", "axle"):
@@ -768,7 +745,7 @@ class Cast:
                 self.stroke(
                     path,
                     [0.002, 0.01, 0.014, 0.016, 0.016, 0.016, 0.014, 0.01, 0.002],
-                    "542337" if key == "manny" else "763921" if heavy or cap or key == "remy" else "235548",
+                    "542337" if key in PILOTS else "763921" if heavy or cap or key == "remy" else "235548",
                     "mouth",
                 )
             bx = 0.151 if cap else 0.173
@@ -794,12 +771,14 @@ class Cast:
             span = 0.073
         if key == "baron":
             span = 0.084
-        if key == "manny":
+        if key in PILOTS:
             span = .09
         if key == "remy":
             span = .087
         if key == "pippa":
             span = 0.067
+        if key not in PILOTS:
+            span *= 1.12
         # The lip curves upward at both corners. A fine strip of ivory
         # enamel and an inset tongue keep the grin legible at race scale.
         for part, r, c in [
@@ -921,7 +900,7 @@ def bake(source):
         model.uniform()
         if key in CUSTOM:
             model.face()
-            if key == "manny":
+            if key in PILOTS:
                 model.speedway()
         else:
             model.inherit(source, True)
@@ -932,6 +911,9 @@ def bake(source):
         )
     else:
         model.inherit(source)
+    if key not in CUSTOM:
+        fit_eyes(model)
+    gear(model, SUITS[key])
     model.collar()
     model.save(target / "pit.glb")
     enamel(target / "pit.glb")
