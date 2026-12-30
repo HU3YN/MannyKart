@@ -29,7 +29,7 @@ SUITS = dict(
         "ed5824 7355bc 452790 295abe 037e8c b92b54 0b8093 117552 f28b24 d54084 3649a7 ca3826 006977 594bab 006453 cf3144 c72839 167654 dc548e e26c22 2556b2 007d75 293756 b73724 188263 7164b8 326c85 c42345 b72c78 d47a0b 5a3090 168d9a".split(),
     )
 )
-CUSTOM = set("remy porto pippa skids baron banana boo hush shelby axle".split())
+CUSTOM = set("manny remy porto pippa skids baron banana boo hush shelby axle".split())
 BIG = set("baron banana brick sol bram cedar otto".split())
 SMALL = set("porto pippa boo hush shelby axle mochi pip riva pella vela lumi".split())
 
@@ -276,6 +276,7 @@ class Cast:
         key = self.key
         self.active = self.jacket
         cloth = {
+            "manny": "086b80",
             "remy": "d83b32",
             "boo": "554193",
             "banana": "1d7583",
@@ -292,6 +293,12 @@ class Cast:
         self.ball((0, 0.392, -0.221), (0.024, 0.024, 0.009), cloth, "paint", 12, 7)
         if key in CUSTOM:
             self.active = self.node("Wob_Scarf_tail", (-0.135, 0.401, 0.121), self.jacket)
+            if key == "manny":
+                # Two folded tails trail behind the shoulder on the scarf pivot.
+                for height, angle in [(.018, -.63), (-.027, -.42)]:
+                    self.ball((-.097, height, .143), (.027, .058, .18),
+                              cloth, "fabric", 12, 7, turn=angle, power=.73)
+                return
             self.stroke(
                 [
                     (0, 0, 0),
@@ -304,6 +311,48 @@ class Cast:
                 cloth,
             )
 
+    def speedway(self):
+        """Open-face racing helmet. Cut high over the brows, low at the nape."""
+        b = self.ball
+        shell, seal, leather = "d82440", "19233d", "542434"
+        count = 48
+        # Put the crown stripes directly in the shell to avoid z-fighting.
+        a, v = np.meshgrid(np.arange(count) * 2 * pi / count, np.linspace(0, 1, 16))
+        lip = .04 + .66 * np.cos(a)
+        t = lip + (pi / 2 - lip) * v
+        normals = np.stack([np.sin(a)*np.cos(t), np.sin(t), -np.cos(a)*np.cos(t)], axis=-1)
+        xyz = normals * [.342, .364, .343] + [0, .261, .035]
+        stripe = np.clip((.065 - np.abs(xyz[:, :, 0:1])) / .038, 0., 1.)
+        rgb = tint(shell) + stripe * (tint(CREAM) - tint(shell))
+        i = np.arange(15 * count)
+        j = i - i % count + (i + 1) % count
+        tris = np.vstack((np.stack((i, i+count, j), 1),
+                          np.stack((j, i+count, j+count), 1)[:-count]))
+        self.add("paint", xyz.reshape(-1, 3), normals.reshape(-1, 3), tris, rgb.reshape(-1, 3))
+        self.stroke(np.vstack((xyz[0], xyz[0, :1])), .017, seal, "rubber")
+        b((0, .278, .054), (.315, .31, .296), leather, "hair", 20, 10)
+        for s in (-1, 1):
+            b((s*.285, .22, -.045), (.062, .087, .058), "ef915c", "skin", 14, 8)
+            b((s*.278, .301, -.105), (.043, .112, .053), leather, "hair", 14, 8, tilt=s*.17)
+            # Padded ear guards with concentric brass fasteners.
+            for x, r, shade, kind in [(.319,.113,seal,"rubber"), (.349,.086,shell,"paint"),
+                                      (.369,.053,GOLD,"metal"), (.381,.028,seal,"rubber")]:
+                b((s*x,.241,.014), (.031,r,r), shade, kind, 12, 7)
+            # Lifted, smoked blue driving goggles.
+            for z, radius, shade, kind in [(-.211,.116,seal,"rubber"), (-.231,.107,GOLD,"metal"),
+                                           (-.247,.092,"106080","paint")]:
+                b((s*.122,.528,z), (radius,.78*radius,.048), shade, kind,
+                  16, 8, turn=-s*.32, power=.81)
+            b((s*.122-.019,.557,-.294), (.023,.009,.006), "90ebf7", "eye", 12, 5, tilt=.37)
+        b((0,.527,-.243), (.049,.019,.021), seal, "rubber", 12, 6)
+        # Handlebar ends sweep up around the cheeks, clear of the smile.
+        for s in (-1, 1):
+            self.stroke([(s*x,y,z) for x,y,z in [
+                (0,.16,-.299),(.033,.166,-.295),(.067,.159,-.284),(.101,.156,-.269),
+                (.13,.166,-.253),(.15,.183,-.243),(.155,.2,-.236),(.15,.211,-.232)]],
+                [.019,.031,.034,.029,.022,.014,.008,.001], "41212a", "hair", 12)
+        b((0,.214,-.291), (.077,.06,.071), "ffab7a", "skin", 22, 12, taper=.17)
+
     def face(self):
         key = self.key
         self.active = self.head
@@ -311,6 +360,7 @@ class Cast:
         # Sculpt in local neck space. The cheek mask is a separate, shallow
         # volume on the hood, with the inset eyes pivoting on its surface.
         color, iris = {
+            "manny": ("ffb680", "087e96"),
             "remy": ("904f36", "087981"),
             "porto": ("ffb880", "ac511d"),
             "pippa": ("ffbe91", "7544a0"),
@@ -343,6 +393,9 @@ class Cast:
         if reptile:
             eye_x, eye_y = 0.119, 0.305
             mouth_y = 0.114
+        if key == "manny":
+            w, h, depth = .303, .298, .281
+            eye_x, eye_y, mouth_y = .106, .30, .118
         if key == "remy":
             w, h, depth = 0.321, 0.286, 0.282
             eye_x, eye_y, mouth_y = 0.113, 0.277, 0.126
@@ -691,7 +744,7 @@ class Cast:
             x = eye_x * s
             z = surface(x, eye_y) - 0.004
             self.active = self.node("Eye_L" if s < 0 else "Eye_R", (x, eye_y, z), self.head)
-            wide = 1.08 if reptile or heavy else 0.92 if cap else 1.0
+            wide = 1.12 if key == "manny" else 1.08 if reptile or heavy else 0.92 if cap else 1.0
             b((0, 0.005, 0.003), (0.059 * wide, 0.077, 0.028), INK, "mouth", 20, 12, turn=-s * 0.26)
             b((0, 0, -0.002), (0.057 * wide, 0.074, 0.03), "fff8e7", "eye", 20, 12, turn=-s * 0.26)
             for y1, z1, r, c in [
@@ -702,18 +755,20 @@ class Cast:
                 b((-s * 0.007, y1, z1), (r * wide, r * 1.32, 0.016), c, "eye", 18, 10, turn=-s * 0.21)
             b((-0.015 - s * 0.006, 0.028, -0.05), (0.014, 0.016, 0.006), "fffefd", "eye", 10, 7)
             b((0.013 - s * 0.008, -0.024, -0.048), (0.006, 0.007, 0.004), "ffebb3", "eye", 8, 5)
+            if key == "manny":
+                self.nodes[self.active]["scale"] = [1., 1.045, 1.]
             self.active = self.head
             if key not in ("hush", "boo", "axle"):
-                slope = 0.026 if key == "baron" else 0.009
+                slope = .026 if key == "baron" else .009
                 path = []
                 for t in np.linspace(-1, 1, 9):
                     u = x + s * t * 0.061
-                    v = eye_y + 0.098 + slope * t + 0.016 * (1 - t * t)
+                    v = eye_y + (.101 if key == "manny" else .098) + slope * t + 0.016 * (1 - t * t)
                     path.append((u, v, surface(u, v) - 0.005))
                 self.stroke(
                     path,
                     [0.002, 0.01, 0.014, 0.016, 0.016, 0.016, 0.014, 0.01, 0.002],
-                    "763921" if heavy or cap or key == "remy" else "235548",
+                    "542337" if key == "manny" else "763921" if heavy or cap or key == "remy" else "235548",
                     "mouth",
                 )
             bx = 0.151 if cap else 0.173
@@ -739,6 +794,8 @@ class Cast:
             span = 0.073
         if key == "baron":
             span = 0.084
+        if key == "manny":
+            span = .09
         if key == "remy":
             span = .087
         if key == "pippa":
@@ -864,6 +921,8 @@ def bake(source):
         model.uniform()
         if key in CUSTOM:
             model.face()
+            if key == "manny":
+                model.speedway()
         else:
             model.inherit(source, True)
         scene = Path("assets/drivers/juke/driver.tscn").read_text().split("energy")[0]

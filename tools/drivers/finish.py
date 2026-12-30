@@ -99,3 +99,12 @@ def finish(model):
     for node, parts in model.parts.items():
         if not model.nodes[node]["name"].startswith("Eye_"):
             shade(parts)
+    # The ends of each curved mouth strip converge at a single point.
+    # Drop the zero-area halves of the end quads after the colour bake so
+    # this cleanup cannot alter the smoothing weights of adjacent vertices.
+    for group in head:
+        if not model.materials[group[0]]["name"].startswith("mouth_"):
+            continue
+        a, b, c = group[1][group[3]].transpose(1, 0, 2)
+        area = np.linalg.norm(np.cross(b - a, c - a), axis=1)
+        group[3] = group[3][area > 1e-11]
