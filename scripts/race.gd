@@ -149,7 +149,9 @@ func _build() -> void:
 	def = Game.track_def(Game.track_index)
 	free_drive = def.get("explore", false)
 	rally = Game.is_rally() and not free_drive
-	if rally or free_drive or Game.mode == "sprint":
+	if rally:
+		Game.lock_laps(Game.ELIMINATION_LAPS)
+	elif free_drive or Game.mode == "sprint":
 		Game.lock_laps(1)
 	track = TrackData.new()
 	track.build(def["control"])
@@ -315,7 +317,7 @@ func _build_environment() -> void:
 	var th: Dictionary = def["theme"]
 	var sky_mat := ShaderMaterial.new()
 	sky_mat.shader = load("res://shaders/sky.gdshader")
-	sky_mat.set_shader_parameter("top_color", th["sky_top"])
+	sky_mat.set_shader_parameter("top_color", SunnyLight.sky_top(th))
 	sky_mat.set_shader_parameter("mid_color", th["sky_mid"])
 	sky_mat.set_shader_parameter("horizon_color", th["sky_horizon"])
 	sky_mat.set_shader_parameter("ground_color", th["sky_ground"])
@@ -349,6 +351,9 @@ func _build_environment() -> void:
 	sun.light_specular = 0.4
 	add_child(sun)
 	Game.apply_graphics(env, sun)
+	# warm, sunny daylight with soft open shade on daytime courses (free per frame)
+	SunnyLight.apply_env(env, sun, th)
+	SunnyLight.apply_sun(env, sun)
 
 
 func _spawn_karts() -> void:
@@ -357,6 +362,13 @@ func _spawn_karts() -> void:
 	order.shuffle()
 	# player starts at the back of the grid's front half (alone on the grid in Time Trial)
 	order.insert(order.size() if Game.mode == "sprint" else mini(5, order.size()), Game.player_character)
+	# Grand Prix: after the first race, the grid is the last race's finishing order
+	if Game.mode == "gp" and Game.cup_race > 0 and Game.cup_grid.size() == order.size():
+		var same := true
+		for ci in order:
+			same = same and Game.cup_grid.has(ci)
+		if same:
+			order = Game.cup_grid.duplicate()
 	for slot in order.size():
 		var ci := order[slot]
 		var k := Kart.new()
@@ -517,6 +529,7 @@ func _grade_light(at: Vector3) -> void:
 		return
 	_light_at = at
 	preload("res://scripts/tracks/starway/light.gd").grade(env, sun, at)
+	SunnyLight.apply_sun(env, sun)
 	var dusk: float = env.sky.sky_material.get_shader_parameter("stars")
 	if speed_lens:
 		speed_lens.set_shader_parameter("night", dusk)
@@ -1075,7 +1088,8 @@ func shake(amount: float) -> void:
 
 func _on_lap(k: Kart, lap_done: int, lap_time: float) -> void:
 	# the last lap is reported by the finish itself (no "LAP 4" banner on a 3-lap race)
-	if k != player or k.finished or lap_done >= Game.laps:
+	# no lap banner over "ELIMINATED" once the player is out of the Elimination
+	if k != player or k.finished or lap_done >= Game.laps or _out_place.has(k):
 		return
 	if lap_done == Game.laps - 1:
 		hud.banner("FINAL LAP!", Color(1.0, 0.5, 0.3), 2.5)
@@ -1519,7 +1533,8 @@ func _spawn_rally() -> void:
 func _rally_cut() -> void:
 	if _stage >= Game.RALLY_CUTS.size():
 		return
-	var line := track.length * (_stage + 1) / 3.0
+	# one cut at the end of each lap but the last (24 -> 16 -> 8 over three laps)
+	var line := track.length * Game.laps * (_stage + 1) / float(Game.RALLY_CUTS.size() + 1)
 	var cap: int = Game.RALLY_CUTS[_stage]
 	var alive: Array = []
 	for k in karts:
@@ -1530,6 +1545,14 @@ func _rally_cut() -> void:
 	if _through.size() < mini(cap, alive.size()):
 		return
 	var cut: Array = alive.filter(func(k: Kart) -> bool: return not _through.has(k))
+	# Two karts can cross in the same step: only the first `cap` go through (the
+	# furthest round), so the cut always leaves exactly 16, then 8.
+	if _through.size() > cap:
+		var over: Array = _through.keys()
+		over.sort_custom(func(a: Kart, b: Kart) -> bool: return a.race_dist > b.race_dist)
+		for j in range(cap, over.size()):
+			_through.erase(over[j])
+			cut.append(over[j])
 	cut.sort_custom(func(a: Kart, b: Kart) -> bool: return a.race_dist > b.race_dist)
 	var base := alive.size() - cut.size()
 	_stage += 1
@@ -1539,7 +1562,7 @@ func _rally_cut() -> void:
 		player_out = player_out or cut[j] == player
 		_retire(cut[j], base + j + 1)
 	if Game.autotest:
-		print("[autotest] rally cut %d at %.0f m: %d through, %d out%s" % [_stage, line, base, cut.size(), ", player out" if player_out else ""])
+		print("[autotest] rally cut %d at %.0f m: %d through, %d out%s (player at %.0f m)" % [_stage, line, base, cut.size(), ", player out" if player_out else "", player.race_dist])
 	if not player_out and state == "race":
 		hud.banner("TOP %d THROUGH" % base if _stage < Game.RALLY_CUTS.size() else "FINAL %d: RACE TO THE LINE" % base, Color(1.0, 0.82, 0.3), 2.4)
 		Game.play_sfx("final_lap" if _stage == Game.RALLY_CUTS.size() else "lap", -2.0)
@@ -1581,11 +1604,12 @@ func _rally_rows() -> Array:
 	for k in live:
 		if k.finished:
 			lead_t = k.finish_time if lead_t == 0.0 else minf(lead_t, k.finish_time)
-	var avg_speed := track.length / lead_t if lead_t > 0.0 else 24.0
+	var race_len := track.length * Game.laps
+	var avg_speed := race_len / lead_t if lead_t > 0.0 else 24.0
 	var rows: Array = []
 	for i in live.size():
 		var k: Kart = live[i]
-		var t := k.finish_time if k.finished else race_time + (track.length - k.race_dist) / maxf(avg_speed, 1.0)
+		var t := k.finish_time if k.finished else race_time + (race_len - k.race_dist) / maxf(avg_speed, 1.0)
 		rows.append({"place": i + 1, "name": k.display_name, "char": k.char_data["name"], "time": t,
 			"player": k == player, "done": k.finished, "color": k.char_data["kart"]})
 	var outs := _out_rows.duplicate()

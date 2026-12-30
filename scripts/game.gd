@@ -63,11 +63,13 @@ const TRACK_NAMES := ["Sunset Lagoon", "Redrock Canyon", "Frostpeak Pass", "Midn
 const CLASSIC_TRACKS := 4
 const STARWAY_TRACK := 28
 const FREE_DRIVE_TRACK := 29
-## A Single Race on Starway is the elimination rally: 24 karts, one lap, the field cut
-## to 16 at a third of the way round and to 8 at two thirds.
+## Elimination (its own Arcade mode, always on Starway): 24 karts, three laps, the
+## field cut to 16 at the end of lap 1 and to 8 at the end of lap 2.
 const RALLY_FIELD := 24
 const RALLY_CUTS := [16, 8]
-## Free Drive is a destination only. The Starway Cup has three races.
+const ELIMINATION_LAPS := 3
+## Elimination and Free Drive are Arcade modes with their own course, so neither
+## Starway course (28, 29) sits in a cup: every cup is four races.
 const CUPS := [
 	{"name": "Manny Cup", "tracks": [0, 1, 2, 3]},
 	{"name": "Harbor Cup", "tracks": [4, 5, 6, 7]},
@@ -76,8 +78,7 @@ const CUPS := [
 	{"name": "Skyport Cup", "tracks": [16, 17, 18, 19]},
 	{"name": "Wayfarer Cup", "tracks": [20, 21, 22, 23]},
 	{"name": "Marquee Cup", "tracks": [24, 25, 26, 27]},
-	{"name": "Starway Cup", "tracks": [28, 29, 30, 31]},
-	{"name": "Grand Tour Cup", "tracks": [32, 33]},
+	{"name": "Starway Cup", "tracks": [30, 31, 32, 33]},
 ]
 
 const Fleet := preload("res://scripts/garage/fleet.gd")
@@ -97,7 +98,10 @@ const PAINT_NAMES := ["Cherry", "Tangerine", "Sunny", "Lime", "Teal", "Sky Blue"
 	"Merlot", "Coral", "Apricot", "Ivory", "Emerald", "Pine", "Mint", "Lagoon", "Glacier", "Indigo", "Lilac", "Dragonfruit", "Titanium", "Onyx"]
 const CUP_POINTS := [15, 12, 10, 8, 6, 4, 2, 1]
 const MODE_NAMES := {"gp": "Grand Prix", "single": "Single Race", "time_trial": "Time Trial",
-	"duel": "Duel", "pure": "Pure Race", "sprint": "Last Dash", "turbo": "Turbo Rush"}
+	"duel": "Duel", "pure": "Pure Race", "sprint": "Last Dash", "turbo": "Turbo Rush",
+	"elimination": "Elimination", "free_drive": "Free Drive"}
+## Modes that always race one course: no track select.
+const FIXED_COURSE := {"elimination": STARWAY_TRACK, "free_drive": FREE_DRIVE_TRACK}
 
 var track_index := 0
 var player_character := BASE_RACERS.size() + GUESTS.size()  # Manny, first All Star
@@ -127,6 +131,7 @@ var cup_prev: Array = []
 var cup_last: Array = []
 var cup_applied := false
 var cup_field: Array[int] = []   # the cup's eight racers, player included
+var cup_grid: Array[int] = []    # the last cup race's finishing order: the next race's grid
 var menu_screen := ""    # screen the menu opens on ("" = title)
 var menu_shots_dir := ""
 var _fx_layer: CanvasLayer
@@ -347,14 +352,19 @@ func unlock_laps() -> void:
 		_laps_keep = 0
 
 
-## The race about to start is Starway's elimination rally.
+## The race about to start is the Elimination mode (Starway, 24 karts, two cuts).
 func is_rally() -> bool:
-	return mode == "single" and track_index == STARWAY_TRACK
+	return mode == "elimination"
 
 
 ## The race about to start is Starway Free Drive.
 func is_free_drive() -> bool:
-	return track_index == FREE_DRIVE_TRACK
+	return mode == "free_drive" or track_index == FREE_DRIVE_TRACK
+
+
+## Elimination and Free Drive pick their own course.
+func fixed_course() -> int:
+	return int(FIXED_COURSE.get(mode, -1))
 
 
 func save_settings() -> void:
@@ -386,11 +396,14 @@ func save_settings() -> void:
 ## Records use track, class and laps. Single Race and Grand Prix share the legacy key.
 func best_time_key(track := -1) -> String:
 	var ti := track_index if track < 0 else track
-	var record_laps := 1 if mode == "sprint" or ti == FREE_DRIVE_TRACK or (ti == STARWAY_TRACK and mode == "single") else laps
+	var record_laps := 1 if mode == "sprint" or ti == FREE_DRIVE_TRACK else laps
+	if mode == "elimination":
+		record_laps = ELIMINATION_LAPS
 	var k := "%d_%s_%d" % [ti, SPEED_CLASSES[speed_class]["name"], record_laps]
 	match mode:
 		"time_trial": return "tt_" + k
 		"duel", "pure", "sprint", "turbo": return mode + "_" + k
+		"elimination": return "elim_" + k
 	return k
 
 
@@ -688,7 +701,7 @@ func race_card() -> Dictionary:
 	elif is_free_drive():
 		m = "FREE DRIVE  ·  FIND THE 12 STARS"
 	elif is_rally():
-		m = "ELIMINATION RALLY  ·  %s  ·  %d KARTS  ·  1 LAP" % [SPEED_CLASSES[speed_class]["name"].to_upper(), RALLY_FIELD]
+		m = "ELIMINATION  ·  %s  ·  %d KARTS  ·  %d LAPS" % [SPEED_CLASSES[speed_class]["name"].to_upper(), RALLY_FIELD, ELIMINATION_LAPS]
 	else:
 		m = "%s  ·  %s  ·  %d LAP%s" % [m.to_upper(), SPEED_CLASSES[speed_class]["name"].to_upper(), laps, "" if laps == 1 else "S"]
 	return {"track": track_index, "title": TRACK_NAMES[track_index], "mode": m}
@@ -703,8 +716,10 @@ func preview_card(on: bool) -> void:
 
 func start_race(preview_elapsed := -1.) -> void:
 	# Direct launches and saved Free Drive selections must obey the same rules as the picker.
-	if mode in ["duel", "pure", "sprint", "turbo"] and track_index == FREE_DRIVE_TRACK:
-		track_index = STARWAY_TRACK
+	if fixed_course() >= 0:
+		track_index = fixed_course()
+	elif track_index == FREE_DRIVE_TRACK or track_index == STARWAY_TRACK:
+		track_index = 0
 	if mode == "duel":
 		duel_opponent = valid_opponent()
 	get_tree().paused = false
@@ -834,6 +849,7 @@ func start_cup(cup := -1) -> void:
 		cup_prev.append(0)
 		cup_last.append(0)
 	cup_applied = false
+	cup_grid.clear()
 	cup_field = [player_character]
 	cup_field.append_array(pick_rivals())
 	track_index = cup_track(0)
@@ -895,6 +911,14 @@ func cup_apply_results(rows: Array) -> void:
 	cup_prev = cup_points.duplicate()
 	for i in cup_last.size():
 		cup_last[i] = 0
+	# Where each racer finished is where they start the next race.
+	var by_place := rows.duplicate()
+	by_place.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["place"]) < int(b["place"]))
+	cup_grid.clear()
+	for r in by_place:
+		var gi := char_index(str(r.get("char", r["name"])))
+		if gi >= 0 and not cup_grid.has(gi) and (cup_field.is_empty() or cup_field.has(gi)):
+			cup_grid.append(gi)
 	for r in rows:
 		var ci := char_index(str(r["name"]))
 		var place := int(r["place"])
@@ -926,12 +950,8 @@ func cup_size() -> int:
 	return cup_tracks(cup_index).size()
 
 
-## Free Drive is available in Single Race and Time Trial only.
 func cup_tracks(cup: int) -> Array:
-	var t: Array = (CUPS[cup]["tracks"] as Array).duplicate()
-	if mode in ["gp", "duel", "pure", "sprint", "turbo"]:
-		t.erase(FREE_DRIVE_TRACK)
-	return t
+	return (CUPS[cup]["tracks"] as Array).duplicate()
 
 
 func cup_name(cup := -1) -> String:

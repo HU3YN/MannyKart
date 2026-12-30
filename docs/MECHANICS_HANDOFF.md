@@ -137,26 +137,34 @@ lookup; it is `null` on the classic four, which is why they are untouched.
   The menu renders a fallback for a driver with no portrait.
 - A race is still 8 karts: the player plus `Game.race_rivals()`, 7 drawn at random.
   A Grand Prix keeps one field for the whole cup (`Game.cup_field`); standings and
-  points only count that field.
+  points only count that field. The first race's grid is random with the player
+  sixth; after that the grid is the last race's finishing order (`Game.cup_grid`,
+  set in `cup_apply_results`, used in `race.gd::_spawn_karts`; `tools/gp_check.gd`
+  checks it every round).
 
 ## 8. Starway: elimination rally and Free Drive
 
 Astra built the Starway course (`scripts/tracks/starway/`, track 28) and asked for
 both modes. Track 29 is the same world as Free Drive (`Game.FREE_DRIVE_TRACK`).
 
-- **Elimination rally** (Single Race on track 28, `Game.is_rally()`): 24 karts,
-  the player and 23 distinct opponents drawn from the roster in six staggered rows.
-  One lap. At one third of the lap the first 16 through survive; at two thirds the
-  first 8. Everyone else retires with a place by how far round they got
-  (`race.gd::_rally_cut`, `_retire`). If the player is out, the camera keeps
+- **Elimination** (its own Arcade mode, `Game.mode == "elimination"`,
+  `Game.is_rally()`, always track 28 via `Game.FIXED_COURSE`): 24 karts in six
+  staggered rows, three laps (`Game.ELIMINATION_LAPS`). At the end of lap 1 the
+  first 16 across the line survive; at the end of lap 2 the first 8. Everyone else
+  retires with a place by how far round they got (`race.gd::_rally_cut`, `_retire`).
+  When two karts cross in the same step and the count goes past 16 (or 8), the one
+  further back is cut too, so exactly 16 and 8 go on (before Dec 30 one run let 17
+  through). If the player is out, the camera keeps
   watching with AI driving the player's kart. Astra's telemetry reads `race.stage`
   and `race.markers` (via `_get`).
-- **Free Drive** (track 29): `kart.roam = true`. The kart rides the Starway hills
+- **Free Drive** (its own Arcade mode, `Game.mode == "free_drive"`, track 29):
+  `kart.roam = true`. Neither Starway course is in a cup or the track picker any
+  more; the menu goes straight from the paint shop to the start. The kart rides the Starway hills
   (`StarwayRoute.ground/normal`) instead of the road ribbon; the five inner roads
   count as road (`_on_spoke`), buildings and trees are circles from the builder's
   `obstacles` (`_roam_bounds`, `_glance`), and the world edge is a circle of radius
   446 m. Twelve stars sit at `StarwayRoute.TARGETS`; picking up all twelve ends the
-  run. Laps are locked to 1 for both modes (`Game.lock_laps`) and restored after.
+  run. Laps are locked (Elimination 3, Free Drive 1, `Game.lock_laps`) and restored after.
 - The autotest pilot for Free Drive (`_roam_pilot`) steers to the nearest star and
   around obstacles. It used to circle a star for good because its turning circle at
   roaming speed was wider than the 4 m pick-up; it now brakes when a star is close
@@ -231,6 +239,9 @@ Don't commit `.godot/`.
 | Free Drive kart frozen in place, or flung at 70+ m/s | road jumps and cannons still grabbed the off-road kart | crossings only when racing |
 | Free Drive kart wedged at full speed between obstacles | speed never reflected the pinned kart | speed follows distance covered |
 | Low preset and frame guard did nothing on OpenGL | FSR mode only exists on Forward+ | bilinear on other renderers |
+| Grand Prix grid reshuffled every race | grid was shuffled each race | grid follows the last finish (`cup_grid`) |
+| Elimination let 17 (or 9) through | two karts crossing in one step both counted | cut back to exactly 16 and 8 |
+| "LAP 2" banner over "ELIMINATED" | lap banner ignored retired karts | no banner once out |
 
 ## 12. Still open
 
