@@ -9,7 +9,8 @@ uniform bool planar = false;
 uniform bool bay = false;
 uniform sampler2D harbor : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D depth_tex : hint_depth_texture, filter_linear;
-uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
+// Read at mip 0 only, so no mipmaps: they cost a downsample chain every frame.
+uniform sampler2D screen_tex : hint_screen_texture, filter_linear;
 uniform sampler2D noise_tex : repeat_enable, filter_linear_mipmap;
 uniform vec3 shallow_color : source_color = vec3(0.25, 0.92, 0.88);
 uniform vec3 deep_color : source_color = vec3(0.02, 0.32, 0.62);
