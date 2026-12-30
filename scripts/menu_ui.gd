@@ -318,6 +318,11 @@ static func icon(ci: CanvasItem, kind: String, c: Vector2, s: float, col: Color,
 			for v in [Vector2(-.07,-.9),Vector2(.64,-.9),Vector2(.1,-.13),Vector2(.65,-.13),Vector2(-.42,.97),Vector2(-.13,.15),Vector2(-.68,.15)]:
 				bolt.append(c+v*s)
 			ci.draw_colored_polygon(bolt,col)
+		"elim":
+			# 24 -> 16 -> 8: three bars, each shorter than the last
+			for k in 3:
+				var hw := (0.82 - k * 0.27) * s
+				ci.draw_rect(Rect2(c + Vector2(-hw, (-0.78 + k * 0.6) * s), Vector2(hw * 2.0, 0.36 * s)), col)
 		"speed":
 			for k in n:
 				chevron(ci, c + Vector2((k - (n - 1) * 0.5) * 0.48, 0) * s, s * 0.5, 1.0, col, w * 1.2)

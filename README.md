@@ -1,6 +1,6 @@
 # Manny Kart
 
-Race through 33 courses or hunt for stars in Starway Free Drive. Manny Kart is an original arcade kart racer for Windows and macOS, built with Godot 4.7. Pair any of the 32 drivers with one of 15 vehicles.
+Race through 32 courses, survive the 24-kart Elimination or hunt for stars in Free Drive. Manny Kart is an original arcade kart racer for Windows and macOS, built with Godot 4.7. Pair any of the 32 drivers with one of 15 vehicles.
 
 Manny Manifold leads the opening lap on a fresh install. Returning players keep their driver, garage favorites, photos and records in the original Starlight Circuit save folder.
 
@@ -45,21 +45,23 @@ Select **Open folder** after saving to see the PNG at the game's current render 
 
 ## Pick a destination
 
-Use the numbered tabs to jump to a cup, or move left or right at the edge of the grid. Each card shows a view from the course, its outline and the special sections along the route.
+Click a dot under the cup name to jump to a cup, or move left or right at the edge of the grid. Each card shows a view from the course, its outline and the special sections along the route.
 
 Click **Preview**, press V or click the right stick to inspect a course full screen. The route highlights glides in mint, jumps in orange, dives in blue and cannons in pink. Browse the cup with the arrows or mouse wheel. Press Esc or B to return to the grid, or Enter or A to race. Grand Prix always starts with the first round.
 
-- **Single Race** pits you against seven rivals on a regular circuit. Pick Starway Rally for a one-lap elimination race that narrows the field from 24 to 16 to eight. Choose Starway Free Drive to explore the side roads and find 12 stars.
-- **Grand Prix** awards points across a cup. The first seven cups have four races each. The Starway Cup takes you through Starway in a regular race, past the koi and underwater gates of Koi Gardens, then through the two cannons of Orbit Arcade.
+The main menu has two tabs. **Classic** holds Grand Prix, Single Race and Time Trial. **Arcade** holds Elimination, Free Drive, Duel, Pure Race, Last Dash and Turbo Rush.
+
+- **Single Race** pits you against seven rivals on any course.
+- **Grand Prix** awards points across a cup of four races. Where you finish a race is where you start the next one. The Starway Cup runs past the koi and underwater gates of Koi Gardens, through the two cannons of Orbit Arcade, then past the seaplanes and seaside hotels of Aurelia Bay and beneath the lanterns of Moonpetal Lake.
 - **Time Trial** lets you chase your best lap without other karts.
 - **Duel** lets you choose one of the other 31 drivers as your computer-controlled rival. Pick your driver first, then choose your opponent. Item boxes are active.
 - **Pure Race** puts eight karts on the grid without item boxes. Drift boosts, boost pads and rings still work.
 - **Last Dash** starts you in eighth with one lap to take the lead. The game restores your usual lap count when you leave.
 - **Turbo Rush** puts boosts in every box. Save a Twin Turbo charge for your next exit. The last three karts can also find Mega Jelly.
+- **Elimination** puts 24 karts on Starway for three laps. Only the first 16 across the line after lap 1 go on, and only the first eight after lap 2.
+- **Free Drive** lets you explore Starway's hills and side roads and find 12 stars.
 
-Duel, Pure Race, Last Dash and Turbo Rush each keep separate records. All four offer 33 courses, including Starway as a regular race. For the 24-kart rally or Free Drive, choose Single Race.
-
-The ninth tab opens the **Grand Tour Cup**. Fly past the seaplanes, palms and seaside hotels of Aurelia Bay, then dive beneath the lanterns of Moonpetal Lake. Each race also appears in the individual course picker.
+Duel, Pure Race, Last Dash and Turbo Rush each keep separate records and offer the same 32 courses as Single Race.
 
 Choose your speed class and bot difficulty, then pick your driver and kart. Navigate with the arrow keys, D-pad, stick or mouse. Press Enter, Space or A to confirm and Esc, Backspace or B to go back. During a race, press F4 to toggle the speed meter and race strip.
 
@@ -106,7 +108,7 @@ A red rocket warning below the reel shows the distance to a rocket closing in fr
 | Mega Jelly | Boost for 2.6 seconds. Available near the back of the pack. |
 | Bubble Shield | Block one hit in the next 10 seconds. |
 
-Tracks: the Manny Cup has Sunset Lagoon (tropical island), Redrock Canyon (desert), Frostpeak Pass (snowy mountains) and Midnight Causeway (night, glowing road). The Harbor, Petal, Lantern, Skyport, Wayfarer and Marquee Cups hold the twenty-four Horizons courses. Starway Rally is a long one-race event through Honeybell, Frostlight and Riviera, with a jump, a glide and a cannon flight.
+Tracks: the Manny Cup has Sunset Lagoon (tropical island), Redrock Canyon (desert), Frostpeak Pass (snowy mountains) and Midnight Causeway (night, glowing road). The Harbor, Petal, Lantern, Skyport, Wayfarer and Marquee Cups hold the twenty-four Horizons courses. Starway, the Elimination course, runs through Honeybell, Frostlight and Riviera, with a jump, a glide and a cannon flight.
 
 Crossings on the Horizons courses: jumps and cannons launch you over a gap (steer in the air to line up the rings for extra speed and a landing boost); glides open a glider over your kart (fly through the three rings, then hold brake to dive for speed); underwater sections slow you down and make the kart slide more.
 

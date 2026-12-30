@@ -45,3 +45,15 @@ godot --rendering-method gl_compatibility -- --perf --track=0 --gfx=1
 ```
 
 To regenerate the pavement map, run `python3 tools/tracks/surface/bake.py` with NumPy and Pillow, then reimport. Keep the texture linear with mipmaps and lossless compression. Normal-map compression would discard the two material channels.
+
+## Sunny daylight pass
+
+`scripts/sunny_light.gd` (Dec 30) warms every daytime course on top of its own
+theme: sunlight 45% toward a warm gold and 15% brighter, 25% more ambient fill so
+shade stays soft and coloured, +0.06 exposure, +0.15 saturation, a warmer
+highlight split tone and more vibrance in the grade LUT, a slightly warm far haze,
+a deeper blue at the top of the sky and a wider shadow filter on High and Ultra.
+How much it applies follows daylight (the sky's stars and the sun's strength), so
+night and dusk courses are untouched. On Starway it is re-applied after the route's
+own light grading. It only changes light and environment values: no extra passes,
+so the laptop path costs the same.

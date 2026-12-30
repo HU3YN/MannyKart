@@ -28,7 +28,7 @@ func _run() -> void:
 		game.mode = mode
 		for page in game.CUPS.size():
 			var ids: Array = game.cup_tracks(page)
-			var count: int = 3 if mode in ["gp", "duel", "pure", "sprint", "turbo"] and game.FREE_DRIVE_TRACK in game.CUPS[page].tracks else game.CUPS[page].tracks.size()
+			var count: int = game.CUPS[page].tracks.size()
 			_check(ids.size() == count, "Wrong page size on %s %d" % [mode, page])
 			game.track_index = ids[0]
 			menu._goto("track", 1, true)
@@ -73,11 +73,13 @@ func _run() -> void:
 			_check(game.cup_of(game.track_index) == page, "Previous page failed")
 			await process_frame
 			await process_frame
+	# Elimination and Free Drive reach their own courses from the Arcade menu
+	destinations.append_array(game.FIXED_COURSE.values())
 	destinations.sort()
 	_check(destinations == range(game.TRACK_NAMES.size()), "Missing or repeated destination")
-	_check(covers.size() == destinations.size(), "Repeated artwork")
-	game.start_cup(game.cup_of(game.STARWAY_TRACK))
-	_check(game.cup_tracks(game.cup_index) == [28, 30, 31], "Incorrect Starway race order")
+	_check(covers.size() == destinations.size() - game.FIXED_COURSE.size(), "Repeated artwork")
+	game.start_cup(game.CUPS.size() - 1)
+	_check(game.cup_tracks(game.cup_index) == [30, 31, 32, 33], "Incorrect Starway race order")
 	_check(game.cup_field.size() == 8, "Wrong GP field size")
 	print("cover_check: %d covers, %d failure(s)" % [covers.size(), failures])
 	quit(1 if failures else 0)

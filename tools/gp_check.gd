@@ -6,6 +6,7 @@ extends SceneTree
 var g
 var _saved := ""
 var _created_settings := false
+var _prev_rows: Array = []
 
 
 func _init() -> void:
@@ -62,7 +63,7 @@ func _run() -> void:
 	g.laps = 1
 	g.menu_screen = "main"
 	g.mode = "gp"
-	g.track_index = g.STARWAY_TRACK if "--starway" in OS.get_cmdline_user_args() else 0
+	g.track_index = 30 if "--starway" in OS.get_cmdline_user_args() else 0
 	if "--tour" in OS.get_cmdline_user_args():
 		g.track_index = 32
 	var courses: Array = g.cup_tracks(g.cup_of(g.track_index))
@@ -82,6 +83,19 @@ func _run() -> void:
 		var race = await _wait_scene("karts")
 		if race.get("karts") != null and race.karts.size() == 8 and g.track_index == courses[race_no]:
 			print("[gp] race %d loaded: %s (cup_race=%d, track_index=%d, karts=%d)" % [race_no + 1, race.def["name"], g.cup_race, g.track_index, race.karts.size()])
+			if race_no > 0:
+				# the grid is the last race's finishing order
+				var grid: PackedStringArray = []
+				for k in race.karts:
+					grid.append(k.display_name)
+				var want: PackedStringArray = []
+				for r in _prev_rows:
+					want.append(str(r["name"]))
+				print("[gp] grid %s" % ", ".join(grid))
+				if grid != want:
+					push_error("Grid is not the last finishing order: want %s" % ", ".join(want))
+					quit(1)
+					return
 			race.player.controller = load("res://scripts/ai_driver.gd").new(999, 1.0)
 			Engine.time_scale = 6.0
 			while not race.results_shown and race.race_time < 480.:
@@ -92,6 +106,7 @@ func _run() -> void:
 				quit(1)
 				return
 			print("[gp] race driven: player finished %s" % g.ordinal(race.player.place))
+			_prev_rows = (g.last_results as Array).duplicate()
 		else:
 			print("[gp] FAILURE")
 			quit(1)

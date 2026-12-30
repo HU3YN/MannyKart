@@ -15,12 +15,16 @@ func _check_tour() -> void:
 	game.autotest = true
 	game.laps = 5
 	var keys := {}
+	var raced := 0
 	for mode in game.MODE_NAMES:
+		if game.FIXED_COURSE.has(mode):
+			continue   # Elimination and Free Drive never race a tour course
+		raced += 1
 		game.mode = mode
 		keys[game.best_time_key(32)] = true
 		if mode in ["sprint","turbo"]:
 			_check(not game.cup_tracks(7).has(game.FREE_DRIVE_TRACK), "Free drive in competitive grid")
-	_check(keys.size() == game.MODE_NAMES.size()-1, "Only single race and GP share records")
+	_check(keys.size() == raced-1, "Only single race and GP share records")
 	for id in [32,33]:
 		game.track_index = id
 		game.mode = "sprint" if id == 32 else "turbo"

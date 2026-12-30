@@ -48,6 +48,7 @@ func _run() -> void:
 		for mode in ["single", "time_trial", "rally"]:
 			var grid = grid_script.new()
 			grid.track = track
+			grid.def = {"theme": {}}   # _spawn_karts reads the course theme (vintage field)
 			game.mode = "time_trial" if mode == "time_trial" else "single"
 			root.add_child(grid)
 			if mode == "rally":
