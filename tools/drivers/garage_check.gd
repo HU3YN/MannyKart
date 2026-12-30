@@ -66,8 +66,7 @@ func _run() -> void:
 			if slot < game.ALL_STARS.size():
 				var path := KartModel.RACER_DIR + name.to_lower() + ".glb"
 				_check(KartModel._racer_cache.has(path) and grid.player.model._d.num != "1", "Fallback model or kart for " + name)
-			else:
-				_check(grid.player.model.driver_rig != null, "Missing animated rig for " + name)
+			_check(grid.player.model.driver_rig != null and not grid.player.model.driver.visible, "Missing animated rig for " + name)
 			grid.free()
 		print("Checked ", name, " in slot ", slot + 1)
 		menu._goto("racer", 1, true)

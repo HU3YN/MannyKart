@@ -1,0 +1,866 @@
+"""Bake the Sun Club cast in Godot axes (metres, forward = -Z).
+git archive 94c7d69 assets/drivers assets/models/racers | tar -x -C /tmp/masters
+blender -b -t 2 --python-exit-code 1 -P tools/drivers/sunclub.py -- /tmp/masters/assets
+Optionally append first names to rebuild individual drivers.
+"""
+
+import json
+import sys
+import struct
+from pathlib import Path
+from math import sin, cos, pi
+import bpy
+from collections import defaultdict
+import numpy as np
+from mathutils import Matrix, Quaternion, Vector
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from mathutils.bvhtree import BVHTree
+from portrait import Portrait, tint, unit
+
+CREAM = "fff0cc"
+INK = "341f32"
+GOLD = "ffb43a"
+TURQ = "058c99"
+CHERRY = "de3751"
+SUITS = dict(
+    zip(
+        "juke vela brick riva sorrel pella marlo cedar pip mochi rook sol remy lumi bram zuzu manny lou princess duchess porto skids baron banana shelby boo axle hush pippa otto vince stella".split(),
+        "ed5824 7355bc 452790 295abe 037e8c b92b54 0b8093 117552 f28b24 d54084 3649a7 ca3826 095260 594bab 006453 cf3144 c72839 167654 dc548e e26c22 2556b2 007d75 293756 b73724 188263 7164b8 326c85 c42345 b72c78 d47a0b 5a3090 168d9a".split(),
+    )
+)
+CUSTOM = set("porto pippa skids baron banana boo hush shelby axle".split())
+BIG = set("baron banana brick sol bram cedar otto".split())
+SMALL = set("porto pippa boo hush shelby axle mochi pip riva pella vela lumi".split())
+
+
+def reduce_fur(pos, nrm, faces, rgb):
+    """Collapse the broadest patches of Remy's coat, leaving the face trim intact."""
+    mesh = bpy.data.meshes.new("Fur")
+    mesh.from_pydata(pos.tolist(), [], faces.tolist())
+    colors = mesh.color_attributes.new(name="Shade", type="FLOAT_COLOR", domain="POINT")
+    colors.data.foreach_set("color", np.column_stack((rgb, np.ones(len(pos)))).astype("f").ravel())
+    mesh.update()
+    ob = bpy.data.objects.new("Fur", mesh)
+    bpy.context.collection.objects.link(ob)
+    mod = ob.modifiers.new("Coat", "DECIMATE")
+    mod.ratio = 0.63
+    graph = bpy.context.evaluated_depsgraph_get()
+    out = ob.evaluated_get(graph).data
+    result = (
+        np.array([v.co[:] for v in out.vertices]),
+        np.array([v.normal[:] for v in out.vertices]),
+        np.array([p.vertices[:] for p in out.polygons]),
+        np.array([v.color[:3] for v in out.color_attributes["Shade"].data]),
+    )
+    bpy.data.objects.remove(ob, do_unlink=True)
+    bpy.data.meshes.remove(mesh)
+    return result
+
+
+class Cast:
+    def __init__(self, key):
+        self.key = key
+        self.nodes, self.materials, self.parts = [], [], {}
+        self.doc = dict(
+            asset=dict(version="2.0"),
+            scenes=[dict(nodes=[0])],
+            scene=0,
+            meshes=[],
+            nodes=self.nodes,
+            materials=self.materials,
+        )
+        self.surface = defaultdict(list)
+        self.palette = {}
+        self.root = self.node("Racer", (0, 0, 0))
+        self.jacket = self.node("Wob_Jacket", (0, 0.12, 0), self.root)
+        self.head = self.node("Head", (0, 0.48 if key in BIG else 0.454, -0.01), self.jacket)
+        self.active = self.head
+
+    def node(self, name, location, parent=None):
+        i = len(self.nodes)
+        self.nodes.append(dict(name=name, translation=list(location)))
+        if parent is not None:
+            self.nodes[parent].setdefault("children", []).append(i)
+        return i
+
+    def add(self, kind, xyz, normals, triangles, rgb):
+        # Merge by material response. The game packs these into a single draw per joint.
+        if kind not in self.palette:
+            self.palette[kind] = len(self.materials)
+            self.materials.append(
+                dict(
+                    name=kind + "_club",
+                    pbrMetallicRoughness=dict(
+                        baseColorFactor=[1.0, 1.0, 1.0, 1.0],
+                        metallicFactor=float(kind == "metal"),
+                        roughnessFactor=0.23 if kind in ("metal", "paint", "eye") else 0.8,
+                    ),
+                )
+            )
+        self.surface[self.active, self.palette[kind]].append(
+            (xyz, normals, triangles.astype(int), np.broadcast_to(rgb, xyz.shape))
+        )
+
+    def save(self, path):
+        count = 0
+        for (node, mat), groups in self.surface.items():
+            if node not in self.parts:
+                self.parts[node] = []
+                self.nodes[node]["mesh"] = len(self.doc["meshes"])
+                self.doc["meshes"].append({})
+            offset = 0
+            for pos, _, faces, _ in groups:
+                faces += offset
+                offset += len(pos)
+                count += len(faces)
+            self.parts[node].append([mat, *map(np.vstack, zip(*groups))])
+        print(self.key, count, "triangles", len(self.materials), "surfaces", flush=True)
+        Portrait.write(self, path)
+
+    def ball(
+        self, center, size, color, kind="skin", n=16, rings=10, tilt=0.0, turn=0.0, power=1.0, taper=0.0
+    ):
+        # Superellipsoid with an optional narrower crown. Analytic normals
+        # avoid a hard line at the cheek and pinching at the poles.
+        a, b = np.meshgrid(np.arange(n) * 2 * pi / n, np.linspace(-pi / 2, pi / 2, rings + 1))
+        v = np.stack((np.cos(a) * np.cos(b), np.sin(b), np.sin(a) * np.cos(b)), axis=-1).reshape(-1, 3)
+        v[np.abs(v) < 1e-8] = 0.0
+        p = np.sign(v) * np.abs(v) ** power
+        normal = np.sign(v) * np.abs(v) ** (2 - power)
+        width = 1.0 - taper * p[:, 1]
+        normal[:, 0] /= width
+        normal[:, 1] += normal[:, 0] * taper * p[:, 0]
+        p[:, 0] *= width
+        rot = np.array(Matrix.Rotation(tilt, 3, "Z") @ Matrix.Rotation(turn, 3, "Y"))
+        xyz = (p * size) @ rot.T + center
+        norm = unit((normal / size) @ rot.T)
+        i = np.arange(rings * n)
+        j = i - i % n + (i + 1) % n
+        tris = np.vstack((np.stack([i, i + n, j], 1)[n:], np.stack([j, i + n, j + n], 1)[:-n]))
+        rgb = tint(color) * (0.916 + 0.084 * p[:, 1:2]) + np.maximum(p[:, 1:2], 0) * [0.036, 0.023, 0.008]
+        self.add(kind, xyz, norm, tris, rgb)
+
+    def stroke(self, points, radius, color, kind="fabric", sides=8):
+        pos = np.array(points)
+        direction = unit(np.gradient(pos, axis=0))
+        axis = np.eye(3)[np.argmin(np.max(np.abs(direction), axis=0))]
+        side = unit(np.cross(direction, axis))
+        up = np.cross(direction, side)
+        t = np.arange(sides)[None, :, None] * 2 * pi / sides
+        normals = side[:, None, :] * np.cos(t) + up[:, None, :] * np.sin(t)
+        xyz = pos[:, None, :] + normals * np.broadcast_to(radius, len(pos))[:, None, None]
+        i = np.arange((len(pos) - 1) * sides)
+        j = i - i % sides + (i + 1) % sides
+        triangles = np.vstack([np.stack([i, j, i + sides], 1), np.stack([j, j + sides, i + sides], 1)])
+        self.add(kind, xyz.reshape(-1, 3), normals.reshape(-1, 3), triangles, tint(color))
+
+    def inherit(self, path, head_only=False):
+        # Reuse only the sculpted parts of the 94c7d69 masters, with their
+        # original joint pivots, custom split normals and baked occlusion.
+        raw = path.read_bytes()
+        length = struct.unpack_from("<I", raw, 12)[0]
+        doc = json.loads(raw[20 : 20 + length])
+
+        def read(index):
+            acc = doc["accessors"][index]
+            buf = doc["bufferViews"][acc["bufferView"]]
+            width = dict(VEC3=3, VEC4=4, SCALAR=1)[acc["type"]]
+            offset = 28 + length + buf.get("byteOffset", 0) + acc.get("byteOffset", 0)
+            dtype = {5126: "<f4", 5123: "<u2", 5125: "<u4"}[acc["componentType"]]
+            return np.frombuffer(raw, dtype, acc["count"] * width, offset).reshape(-1, width)
+
+        def visit(i, parent, xf, in_head=False):
+            node = doc["nodes"][i]
+            name = node["name"]
+            q = node.get("rotation", (0, 0, 0, 1))
+            xf = xf @ Matrix.LocRotScale(
+                Vector(node.get("translation", (0, 0, 0))),
+                Quaternion((q[3], *q[:3])),
+                Vector(node.get("scale", (1, 1, 1))),
+            )
+            eye = name.startswith("Eye_")
+            if name == "Head":
+                in_head = True
+                parent = self.head
+                if not head_only:
+                    self.nodes[parent]["translation"] = list(xf.translation)
+                xf = Matrix.Identity(4)
+            elif name == "Wob_Jacket":
+                parent = self.jacket
+                xf = Matrix.Identity(4)
+            elif (eye or name.startswith("Wob_")) and (in_head or not head_only):
+                parent = self.node(name, xf.translation, parent)
+                xf.translation = Vector()
+            if "mesh" in node and (in_head or not head_only):
+                self.active = parent
+                for prim in doc["meshes"][node["mesh"]]["primitives"]:
+                    attr = prim["attributes"]
+                    mat = doc["materials"][prim["material"]]
+                    label = mat["name"]
+                    kind = label.split("_")[0]
+                    if "skin_fur" in label:
+                        kind = "skin_fur"
+                    p = read(attr["POSITION"]) @ np.array(xf.to_3x3()).T + list(xf.translation)
+                    n = unit(read(attr["NORMAL"]) @ np.linalg.inv(np.array(xf.to_3x3())))
+                    rgb = np.array(mat["pbrMetallicRoughness"].get("baseColorFactor", [1] * 4)[:3]) ** (
+                        1 / 2.2
+                    )
+                    if "COLOR_0" in attr:
+                        rgb = rgb * (read(attr["COLOR_0"])[:, :3] / 65535.0) ** (1 / 2.2)
+                    if eye:
+                        p *= [1.12, 1.105, 1.06]
+                        p[:, 2] -= 0.002
+                    elif in_head:
+                        rgb = np.asarray(rgb) * [1.04, 1.005, 0.988]
+                        if kind in ("skin", "skin_fur", "hair", "fabric"):
+                            rgb = rgb * (0.987 + 0.05 * n[:, 1:2])
+                    elif kind == "fabric" and rgb.ndim == 1 and min(rgb) < 0.67 and max(rgb) > 0.25:
+                        rgb = 0.28 * rgb + 0.72 * tint(SUITS[self.key])
+                    faces = read(prim["indices"]).reshape(-1, 3)
+                    if (
+                        self.key == "remy"
+                        and parent == self.head
+                        and kind in ("skin_fur", "hair")
+                        and len(faces) > 500
+                    ):
+                        p, n, faces, rgb = reduce_fur(p, n, faces, np.broadcast_to(rgb, p.shape))
+                    self.add(kind, p, n, faces, rgb)
+            for child in node.get("children", []):
+                visit(child, parent, xf, in_head)
+
+        for root in doc["scenes"][0]["nodes"]:
+            visit(root, self.root, Matrix.Identity(4))
+
+    def uniform(self):
+        key = self.key
+        suit = SUITS[key]
+        wide = 1.16 if key in BIG else 0.91 if key in SMALL else 1.0
+        self.active = self.root
+        for s in (-1, 1):
+            self.ball((s * 0.105, 0.108, -0.21), (0.105, 0.107, 0.25), "203358", "fabric", 12, 7)
+            self.ball((s * 0.105, 0.1, -0.50), (0.099, 0.099, 0.14), suit, "fabric", 12, 7)
+        self.active = self.jacket
+        self.ball((0, 0.173, 0.014), (0.253 * wide, 0.292, 0.224), suit, "fabric", 24, 14, power=0.84)
+        for s in (-1, 1):
+            self.stroke(
+                [
+                    (s * x * wide, y, z)
+                    for x, y, z in [
+                        (0.096, 0.385, -0.125),
+                        (0.128, 0.32, -0.172),
+                        (0.125, 0.23, -0.195),
+                        (0.103, 0.11, -0.19),
+                        (0.089, 0.04, -0.169),
+                    ]
+                ],
+                0.014,
+                CREAM,
+            )
+            self.stroke(
+                [
+                    (s * x * wide, y, z)
+                    for x, y, z in [
+                        (0.105, 0.388, 0.155),
+                        (0.15, 0.31, 0.19),
+                        (0.144, 0.19, 0.212),
+                        (0.125, 0.08, 0.196),
+                    ]
+                ],
+                0.019,
+                CREAM,
+            )
+        self.stroke(
+            [(0, 0.05, -0.19), (0, 0.17, -0.213), (0, 0.28, -0.207), (0, 0.39, -0.16)], 0.009, GOLD, "metal"
+        )
+        for s, side in [(-1, "L"), (1, "R")]:
+            compact = key == "boo"
+            self.active = self.node(
+                "Wob_Upper" + side, (s * 0.19 * wide, 0.422, -0.136 if compact else -0.03), self.root
+            )
+            sleeve = "d5d4ff" if compact else suit
+            self.ball(
+                (0, 0, -0.133), (0.087 * wide, 0.085 * wide, 0.21), sleeve, "fabric", 14, 9, power=0.84
+            )
+            for at in (0.074, 0.112):
+                self.ball((0, 0, -at), (0.089 * wide, 0.087 * wide, 0.018), CREAM, "fabric", 14, 6)
+            self.active = self.node("Wob_Lower" + side, (s * 0.19, 0.425, -0.30), self.root)
+            self.ball(
+                (0, 0, -0.103), (0.079 * wide, 0.077 * wide, 0.184), sleeve, "fabric", 14, 9, power=0.86
+            )
+            self.ball((0, 0, -0.202), (0.081 * wide, 0.078 * wide, 0.045), "243654", "fabric", 14, 6)
+            self.ball((0, 0, -0.221), (0.081 * wide, 0.077 * wide, 0.016), GOLD, "metal", 14, 6)
+            self.active = self.node("Wob_Palm" + side, (s * 0.13, 0.46, -0.50), self.root)
+            self.ball((0, 0, 0), (0.091, 0.083, 0.081), CREAM, "fabric", 14, 9, power=0.85)
+            self.ball((-s * 0.062, 0.035, 0.012), (0.045, 0.047, 0.053), CREAM, "fabric", 12, 7)
+            for k in (-1, 0, 1):
+                self.ball(
+                    (k * 0.042, 0.005, -0.054),
+                    (0.029, 0.057 - 0.006 * abs(k), 0.036),
+                    CREAM,
+                    "fabric",
+                    10,
+                    6,
+                )
+
+    def collar(self):
+        key = self.key
+        self.active = self.jacket
+        cloth = {
+            "boo": "554193",
+            "banana": "1d7583",
+            "baron": "ce4928",
+            "skids": "fc9742",
+            "porto": "f25f2e",
+            "pippa": "ae2163",
+            "hush": "008b99",
+        }.get(key, SUITS[key])
+        w = 0.253 if key in BIG else 0.215
+        if key == "remy":
+            return
+        self.ball((0, 0.406, 0), (w, 0.083, 0.213), cloth, "fabric", 20, 9, power=0.79)
+        self.ball((0, 0.423, 0), (w + 0.003, 0.018, 0.215), CREAM, "fabric", 20, 6)
+        self.ball((0, 0.392, -0.207), (0.039, 0.039, 0.014), GOLD, "metal", 12, 7)
+        self.ball((0, 0.392, -0.221), (0.024, 0.024, 0.009), cloth, "paint", 12, 7)
+        if key in CUSTOM:
+            self.active = self.node("Wob_Scarf_tail", (-0.135, 0.401, 0.121), self.jacket)
+            self.stroke(
+                [
+                    (0, 0, 0),
+                    (-0.057, -0.01, 0.079),
+                    (-0.132, -0.021, 0.175),
+                    (-0.204, 0.024, 0.25),
+                    (-0.229, 0.012, 0.286),
+                ],
+                [0.035, 0.045, 0.042, 0.034, 0.004],
+                cloth,
+            )
+
+    def face(self):
+        key = self.key
+        self.active = self.head
+        b = self.ball
+        # Sculpt in local neck space. The cheek mask is a separate, shallow
+        # volume on the hood, with the inset eyes pivoting on its surface.
+        color, iris = {
+            "porto": ("ffb880", "ac511d"),
+            "pippa": ("ffbe91", "7544a0"),
+            "skids": ("54c87c", "086561"),
+            "shelby": ("92ca63", "416c42"),
+            "axle": ("e2ecec", "317285"),
+            "banana": ("804032", "944721"),
+            "baron": ("eb8a37", "a54a1b"),
+            "boo": ("ebe5ff", "774cc7"),
+            "hush": ("e83653", "165565"),
+        }[key]
+        cap = key in ("porto", "pippa")
+        reptile = key in ("skids", "shelby", "axle")
+        heavy = key in BIG
+        fur = "skin_fur" if key == "banana" else "skin"
+        w, h, depth = 0.298, 0.276, 0.276
+        y = 0.25
+        eye_x, eye_y = 0.112, 0.268
+        mouth_y = 0.137
+        if cap:
+            w, h, depth = 0.266, 0.222, 0.246
+            y = 0.207
+            eye_x, eye_y = 0.097, 0.202
+            mouth_y = 0.105
+        if heavy:
+            w, h, depth = 0.342, 0.308, 0.296
+            y = 0.285
+            eye_x, eye_y = 0.124, 0.328
+            mouth_y = 0.124
+        if reptile:
+            eye_x, eye_y = 0.119, 0.305
+            mouth_y = 0.114
+        if key == "boo":
+            w, h, depth = 0.314, 0.303, 0.293
+
+        if key == "hush":
+            w, h, depth = 0.327, 0.312, 0.298
+
+        b(
+            (0, y, 0),
+            (w, h, depth),
+            color,
+            fur if key != "hush" else "fabric",
+            32,
+            20,
+            power=0.928,
+            taper=0.09,
+        )
+        if cap:
+            # Rounded bell, scalloped gills, a piping roll and embroidered
+            # petal rosettes. Each sits on the curved dome tangent.
+            pink = key == "pippa"
+            crown = "ed5591" if pink else "ff7940"
+            petals = "ffe3bd" if pink else "fff1d4"
+            b((0, 0.398, 0.01), (0.374, 0.068, 0.351), CREAM, "fabric", 36, 10, power=0.86)
+            b((0, 0.487, 0.013), (0.382, 0.205, 0.354), crown, "fabric", 36, 18, power=0.86)
+            b((0, 0.363, 0), (0.351, 0.031, 0.331), "a13261" if pink else "ba4426", "fabric", 28, 6)
+            for i in range(7):
+                a = 2 * pi * i / 7
+                x, z = 0.37 * sin(a), -0.346 * cos(a) + 0.013
+                for j in range(5):
+                    t = 2 * pi * j / 5
+                    b(
+                        (x + 0.039 * sin(t) * cos(a), 0.505 + 0.037 * cos(t), z + 0.039 * sin(t) * sin(a)),
+                        (0.029, 0.033, 0.013),
+                        petals,
+                        "fabric",
+                        8,
+                        5,
+                        turn=-a,
+                    )
+                b(
+                    (x + 0.01 * sin(a), 0.505, z - 0.01 * cos(a)),
+                    (0.024, 0.024, 0.014),
+                    GOLD,
+                    "metal",
+                    8,
+                    5,
+                    turn=-a,
+                )
+            if pink:
+                for s in (-1, 1):
+                    self.active = self.node("Wob_Braid" + str(s), (s * 0.256, 0.345, 0.092), self.head)
+                    for j in range(4):
+                        b(
+                            (s * (0.036 * j + 0.015 * (-1) ** j), -0.071 * j, 0.014 * j),
+                            (0.072 - 0.005 * j, 0.072, 0.064),
+                            "d33474" if j % 2 else "ff80ae",
+                            "hair",
+                            12,
+                            7,
+                        )
+                    b((s * 0.108, -0.244, 0.044), (0.054, 0.028, 0.06), GOLD, "metal", 10, 6)
+                    b((s * 0.119, -0.295, 0.05), (0.068, 0.065, 0.062), crown, "hair", 12, 7)
+                self.active = self.head
+            else:
+                b((0.018, 0.684, 0.035), (0.074, 0.033, 0.065), TURQ, "fabric", 14, 7)
+                b((0.068, 0.704, 0.041), (0.088, 0.024, 0.049), "3bc8a2", "fabric", 12, 7, tilt=0.36)
+        if key == "boo":
+            # A swept crest gives the pearl spirit a readable rear silhouette.
+            for j in range(3):
+                b(
+                    (0.065 * j, 0.5 + 0.022 * j, 0.033 + 0.05 * j),
+                    (0.12 - 0.02 * j, 0.105, 0.126),
+                    "ddd5ff",
+                    "skin",
+                    14,
+                    9,
+                    tilt=-0.6,
+                )
+            for s in (-1, 1):
+                b((s * 0.278, 0.175, 0), (0.084, 0.091, 0.106), "cabfff", "skin", 14, 8)
+                b((s * 0.299, 0.198, -0.093), (0.039, 0.039, 0.018), GOLD, "metal", 10, 6)
+        if key == "hush":
+            b((0, 0.247, -0.202), (0.276, 0.25, 0.132), "862545", "fabric", 28, 16)
+            b((0, 0.25, -0.221), (0.256, 0.23, 0.125), "ffebc8", "plastic", 28, 16, power=0.86)
+            for s in (-1, 1):
+                b((s * 0.316, 0.251, 0), (0.052, 0.115, 0.11), "213353", "rubber", 16, 10)
+                b((s * 0.349, 0.251, 0), (0.035, 0.087, 0.085), TURQ, "paint", 14, 8)
+                b((s * 0.379, 0.251, 0), (0.013, 0.051, 0.05), GOLD, "metal", 12, 8)
+                b(
+                    (s * 0.176, 0.504, 0),
+                    (0.084, 0.13, 0.081),
+                    CHERRY,
+                    "fabric",
+                    14,
+                    9,
+                    tilt=-s * 0.48,
+                    taper=0.36,
+                )
+            self.stroke(
+                [
+                    (0, 0.518, -0.15),
+                    (0, 0.568, 0),
+                    (0, 0.516, 0.16),
+                    (0, 0.405, 0.266),
+                    (0, 0.25, 0.302),
+                    (0, 0.1, 0.266),
+                ],
+                0.008,
+                "ff896d",
+            )
+        if reptile or heavy:
+            cheek = {
+                "banana": "f1b072",
+                "skids": "cef1a1",
+                "baron": "ffcc78",
+                "axle": "fff4d9",
+                "shelby": "ffdf92",
+            }[key]
+            b((0, 0.166, -0.251), (0.269 if heavy else 0.239, 0.142, 0.168), cheek, fur, 28, 15, power=0.9)
+            if key == "banana":
+                for s in (-1, 1):
+                    b((s * 0.121, 0.337, -0.241), (0.129, 0.136, 0.061), cheek, fur, 20, 12, tilt=s * 0.25)
+                    b((s * 0.334, 0.274, 0.01), (0.098, 0.105, 0.062), "884032", fur, 16, 10)
+                    b((s * 0.351, 0.277, -0.03), (0.062, 0.069, 0.038), "ed9160", fur, 12, 8)
+                    for j in range(3):
+                        b(
+                            (s * (0.268 + 0.012 * j), 0.185 + 0.045 * j, -0.071),
+                            (0.089, 0.092, 0.113),
+                            "7e3d2c",
+                            fur,
+                            12,
+                            8,
+                            tilt=s * 0.45,
+                        )
+
+                b((0, 0.248, -0.416), (0.087, 0.046, 0.039), "552836", fur, 18, 10)
+                for s in (-1, 1):
+                    b(
+                        (s * 0.041, 0.246, -0.449),
+                        (0.018, 0.013, 0.008),
+                        INK,
+                        "mouth",
+                        10,
+                        6,
+                        tilt=-s * 0.37,
+                    )
+                for j in range(3):
+                    b(
+                        (0.062 * (j - 1), 0.579 - 0.021 * j, -0.036),
+                        (0.07, 0.127 - 0.013 * j, 0.088),
+                        "90442b",
+                        "hair",
+                        14,
+                        9,
+                        tilt=-0.7,
+                    )
+            else:
+                for s in (-1, 1):
+                    b(
+                        (s * 0.072, 0.217, -0.41),
+                        (0.014, 0.01, 0.007),
+                        "974b35" if heavy else "447757",
+                        "mouth",
+                        10,
+                        6,
+                        tilt=-s * 0.38,
+                    )
+            if key == "baron":
+                for s in (-1, 1):
+                    self.stroke(
+                        [
+                            (s * 0.238, 0.418, 0.02),
+                            (s * 0.315, 0.478, 0.02),
+                            (s * 0.361, 0.55, 0.033),
+                            (s * 0.368, 0.623, 0.044),
+                            (s * 0.347, 0.682, 0.04),
+                        ],
+                        [0.078, 0.073, 0.054, 0.032, 0.003],
+                        CREAM,
+                        "skin",
+                        16,
+                    )
+                    b((s * 0.293, 0.466, 0.022), (0.09, 0.046, 0.098), GOLD, "metal", 16, 8, tilt=-s * 0.76)
+                    for j in range(3):
+                        b(
+                            (s * (0.29 - 0.021 * j), 0.249 + 0.048 * j, -0.148),
+                            (0.054 - 0.005 * j, 0.038, 0.046),
+                            "ca5229",
+                            "skin",
+                            12,
+                            7,
+                            tilt=s * 0.43,
+                        )
+                    b(
+                        (s * 0.161, 0.132, -0.383),
+                        (0.024, 0.046, 0.022),
+                        CREAM,
+                        "skin",
+                        12,
+                        8,
+                        tilt=-s * 0.12,
+                        taper=0.44,
+                    )
+                for j in range(7):
+                    a = j * 0.46 - 0.42
+                    b(
+                        (0, 0.31 + 0.276 * cos(a), 0.284 * sin(a)),
+                        (0.125 - 0.008 * j, 0.124, 0.126),
+                        "b83327" if j % 2 else "e64c21",
+                        "hair",
+                        14,
+                        9,
+                        tilt=-0.24,
+                    )
+            if key == "skids":
+                for j in range(5):
+                    b(
+                        (0, 0.266 + 0.249 * cos(j * 0.55), 0.264 * sin(j * 0.55)),
+                        (0.065, 0.091 - 0.009 * j, 0.08),
+                        "1c9f79",
+                        "skin",
+                        14,
+                        9,
+                    )
+                for s in (-1, 1):
+                    for j in range(3):
+                        b(
+                            (s * (0.245 + 0.017 * j), 0.278 - 0.039 * j, -0.16 + 0.034 * j),
+                            (0.028, 0.019, 0.029),
+                            "c9ed80",
+                            "skin",
+                            10,
+                            6,
+                        )
+            if key == "axle":
+                # Riveted leather flight helmet with a twin ivory stripe and
+                # a pair of brass instruments instead of a second flat cap.
+                b((0, 0.412, 0.015), (0.319, 0.187, 0.287), "263959", "fabric", 24, 14)
+                for s in (-1, 1):
+                    self.stroke(
+                        [
+                            (s * 0.042, 0.415 + 0.185 * cos(a), 0.015 + 0.285 * sin(a))
+                            for a in np.linspace(-1.38, 2.6, 18)
+                        ],
+                        0.013,
+                        CREAM,
+                    )
+                    b(
+                        (s * 0.11, 0.49, -0.229),
+                        (0.11, 0.106, 0.061),
+                        "cb8035",
+                        "metal",
+                        18,
+                        10,
+                        turn=-s * 0.36,
+                    )
+                    b(
+                        (s * 0.116, 0.49, -0.247),
+                        (0.093, 0.088, 0.059),
+                        "267e94",
+                        "eye",
+                        18,
+                        10,
+                        turn=-s * 0.36,
+                    )
+                    b(
+                        (s * 0.116 - 0.026, 0.521, -0.296),
+                        (0.027, 0.01, 0.01),
+                        "b0efff",
+                        "eye",
+                        10,
+                        6,
+                        tilt=0.38,
+                    )
+                    b((s * 0.296, 0.27, 0), (0.058, 0.095, 0.092), GOLD, "metal", 14, 8)
+                    b((s * 0.343, 0.27, 0), (0.02, 0.059, 0.057), "273852", "plastic", 12, 7)
+                    b((s * 0.36, 0.27, 0), (0.019, 0.033, 0.031), CREAM, "metal", 10, 6)
+            if key == "shelby":
+                b((0, 0.481, 0), (0.31, 0.079, 0.286), SUITS[key], "fabric", 22, 10)
+                b((0, 0.458, -0.174), (0.258, 0.032, 0.185), CREAM, "fabric", 20, 7)
+                for s in (-1, 1):
+                    b((s * 0.281, 0.242, -0.014), (0.044, 0.085, 0.084), SUITS[key], "plastic", 14, 8)
+                    b((s * 0.316, 0.242, -0.014), (0.017, 0.056, 0.056), GOLD, "metal", 12, 7)
+                self.active = self.jacket
+                b((0, 0.231, 0.172), (0.29, 0.266, 0.105), CREAM, "skin", 20, 12)
+                b((0, 0.231, 0.197), (0.272, 0.248, 0.113), SUITS[key], "paint", 20, 12)
+                self.active = self.head
+        # Raycast against the finished head once at bake time. Use a
+        # narrow contact offset so markings do not detach in profile.
+        verts, triangles = [], []
+        for (node, material), parts in self.surface.items():
+            if node != self.head:
+                continue
+            for positions, _, indices, _ in parts:
+                triangles.extend((indices + len(verts)).tolist())
+                verts.extend(positions.tolist())
+        skin = BVHTree.FromPolygons(verts, triangles, all_triangles=True)
+
+        def surface(x, y):
+            hit = skin.ray_cast(Vector((x, y, -1.0)), Vector((0, 0, 1)))[0]
+            if hit is None:
+                raise ValueError((key, x, y))
+            return hit.z
+
+        for s in (-1, 1):
+            # Gentle arch instead of a scowl. Separate catchlights and
+            # dark lash line stay together throughout the blink.
+            x = eye_x * s
+            z = surface(x, eye_y) - 0.004
+            self.active = self.node("Eye_L" if s < 0 else "Eye_R", (x, eye_y, z), self.head)
+            wide = 1.08 if reptile or heavy else 0.92 if cap else 1.0
+            b((0, 0.005, 0.003), (0.059 * wide, 0.077, 0.028), INK, "mouth", 20, 12, turn=-s * 0.26)
+            b((0, 0, -0.002), (0.057 * wide, 0.074, 0.03), "fff8e7", "eye", 20, 12, turn=-s * 0.26)
+            for y1, z1, r, c in [
+                (0, -0.023, 0.046, INK),
+                (-0.003, -0.028, 0.041, iris),
+                (0.005, -0.034, 0.032, "231c35"),
+            ]:
+                b((-s * 0.007, y1, z1), (r * wide, r * 1.32, 0.016), c, "eye", 18, 10, turn=-s * 0.21)
+            b((-0.015 - s * 0.006, 0.028, -0.05), (0.014, 0.016, 0.006), "fffefd", "eye", 10, 7)
+            b((0.013 - s * 0.008, -0.024, -0.048), (0.006, 0.007, 0.004), "ffebb3", "eye", 8, 5)
+            self.active = self.head
+            if key not in ("hush", "boo", "axle"):
+                slope = 0.026 if key == "baron" else 0.009
+                path = []
+                for t in np.linspace(-1, 1, 9):
+                    u = x + s * t * 0.061
+                    v = eye_y + 0.098 + slope * t + 0.016 * (1 - t * t)
+                    path.append((u, v, surface(u, v) - 0.005))
+                self.stroke(
+                    path,
+                    [0.002, 0.01, 0.014, 0.016, 0.016, 0.016, 0.014, 0.01, 0.002],
+                    "763921" if heavy or cap else "235548",
+                    "mouth",
+                )
+            bx = 0.151 if cap else 0.173
+            by = eye_y - (0.156 if heavy else 0.136 if reptile else 0.069)
+            for j in range(3):
+                u = s * (bx + 0.022 * j - 0.018)
+                v = by + 0.008 * (j % 2)
+                b(
+                    (u, v, surface(u, v) - 0.002),
+                    (0.0085, 0.007, 0.006),
+                    "f68268" if not reptile else "f8be58",
+                    "skin",
+                    8,
+                    5,
+                )
+        # Curved smile ribbon wrapped around the muzzle, with a coral tongue.
+        span = 0.108 if heavy else 0.095 if reptile else 0.071
+        if key == "hush":
+            span = 0.046
+        if key == "boo":
+            span = 0.082
+        if key == "shelby":
+            span = 0.073
+        if key == "baron":
+            span = 0.084
+        if key == "pippa":
+            span = 0.067
+        # The lip curves upward at both corners. A fine strip of ivory
+        # enamel and an inset tongue keep the grin legible at race scale.
+        for part, r, c in [
+            ("lip", span, "571d32"),
+            ("tongue", span * 0.63, "fb7770"),
+            ("teeth", span * 0.78, CREAM),
+        ]:
+            if part == "teeth" and key in ("hush", "pippa", "boo", "shelby"):
+                continue
+            x = np.linspace(-r, r, 21)
+            t = x / span
+            top = (
+                mouth_y
+                + (0.012 if key in ("hush", "pippa", "boo") else 0.021) * t * t
+                + (0.012 * t if key in ("baron", "banana", "axle") else 0.0)
+            )
+            bottom = top - 0.62 * span * (1.0 - t * t)
+            if part == "tongue":
+                top = bottom + 0.224 * span * (1.0 - (x / r) ** 2)
+            if part == "teeth":
+                bottom = top - 0.12 * span * (1.0 - (x / r) ** 2)
+            offset = 0.004 if part == "lip" else 0.007
+            points = np.array(
+                [
+                    (u, v, surface(u, v) - offset)
+                    for q in np.linspace(0, 1, 5)
+                    for u, v in zip(x, top * (1 - q) + bottom * q)
+                ]
+            )
+            i = np.arange(84)
+            i = i[i % 21 != 20]
+            faces = np.vstack([np.stack((i, i + 1, i + 21), 1), np.stack((i + 1, i + 22, i + 21), 1)])
+            self.add("mouth", points, np.tile([0.0, 0.0, -1.0], (len(points), 1)), faces, tint(c))
+
+
+def enamel(path):
+    """Paint warm bounce, cool occlusion and iris depth into glTF COLOR_0.
+
+    This operates on the final local normals (after decimation). Only
+    reflected colour is baked. Key, camera rim, fog and shadow response
+    remain live on the game's packed material, including at night.
+    """
+    raw = bytearray(path.read_bytes())
+    length = struct.unpack_from("<I", raw, 12)[0]
+    doc = json.loads(raw[20 : 20 + length])
+
+    def array(index, dtype, components):
+        a = doc["accessors"][index]
+        offset = 28 + length + doc["bufferViews"][a["bufferView"]]["byteOffset"]
+        return np.frombuffer(raw, dtype, a["count"] * components, offset).reshape(-1, components)
+
+    for node in doc["nodes"]:
+        if "mesh" not in node:
+            continue
+        for prim in doc["meshes"][node["mesh"]]["primitives"]:
+            kind = doc["materials"][prim["material"]]["name"].split("_")[0]
+            attr = prim["attributes"]
+            pigment = array(attr["COLOR_0"], "<u2", 4)[:, :3]
+            n = array(attr["NORMAL"], "<f4", 3)
+            xyz = array(attr["POSITION"], "<f4", 3)
+            rgb = pigment / 65535.0
+            rgb = np.where(rgb < 0.0031308, 12.92 * rgb, 1.055 * rgb ** (1 / 2.4) - 0.055)
+            peak = rgb.max(axis=1, keepdims=True)
+            floor = rgb.min(axis=1, keepdims=True)
+            if node["name"].startswith("Eye_"):
+                # A bright lower iris, ink pupil and cool upper eyelid.
+                t = np.clip(0.49 - xyz[:, 1:2] * 9.0, 0.0, 1.0)
+                chroma = np.clip((peak - floor - 0.06) * 7.0, 0.0, 1.0)
+                ink = np.clip((0.32 - peak) * 6.0, 0.0, 1.0)
+                rgb = rgb * (0.81 + 0.43 * t * chroma + 0.15 * (1.0 - chroma))
+                rgb = rgb * (1.0 - 0.39 * ink) + np.array([0.005, 0.017, 0.066]) * ink
+                rgb += np.array([0.01, 0.047, 0.078]) * t * chroma
+                rgb += np.array([0.006, 0.022, 0.053]) * np.clip((floor - 0.54) * 3.0, 0.0, 1.0)
+            elif kind in ("fabric", "skin", "hair", "plastic"):
+                # Wide shadow planes with peach bounce around the chin.
+                down = np.clip(-n[:, 1:2], 0.0, 1.0)
+                edge = (1.0 - np.abs(n[:, 2:3])) ** 3
+                rgb = peak + (rgb - peak) * (1.14 if kind == "fabric" else 1.085)
+                rgb *= 1.0 - down * [0.145, 0.214, 0.112]
+                rgb += down * [0.036, 0.005, 0.045]
+                rgb += edge * np.clip(1.0 + n[:, 1:2], 0.0, 1.0) * [0.098, 0.054, 0.018]
+                if node["name"] == "Head":
+                    # Cool reflected sky underneath brows and hat brims.
+                    high = np.clip((xyz[:, 1:2] - 0.255) * 6.0, 0.0, 1.0)
+                    rgb *= 1.0 - high * down * [0.11, 0.055, 0.018]
+                    if kind == "skin":
+                        blush = np.exp(
+                            -(((np.abs(xyz[:, 0:1]) - 0.163) / 0.071) ** 2)
+                            - ((xyz[:, 1:2] - 0.165) / 0.047) ** 2
+                        )
+                        blush *= np.clip(-xyz[:, 2:3] * 6.0, 0.0, 1.0)
+                        rgb = rgb * (1.0 - 0.17 * blush) + np.array([1.0, 0.38, 0.24]) * 0.17 * blush
+            rgb = np.clip(rgb, 0.0, 1.0)
+            pigment[:] = np.rint(
+                np.where(rgb <= 0.04045, rgb / 12.92, ((rgb + 0.055) / 1.055) ** 2.4) * 65535
+            )
+    path.write_bytes(raw)
+
+
+def bake(source):
+    star = source.name != "pit.glb"
+    key = source.stem.split()[0] if star else source.parent.name
+    target = Path("assets/drivers") / (source.stem.replace(" ", "_") if star else key)
+    target.mkdir(exist_ok=True)
+    model = Cast(key)
+    if star:
+        model.uniform()
+        if key in CUSTOM:
+            model.face()
+        else:
+            model.inherit(source, True)
+        scene = Path("assets/drivers/juke/driver.tscn").read_text().split("energy")[0]
+        tempo = 0.94 if key in BIG else 1.09 if key in SMALL else 1.0
+        (target / "driver.tscn").write_text(
+            scene.replace("/juke/", f"/{target.name}/") + f"energy = {tempo}\ntempo = {tempo}\n"
+        )
+    else:
+        model.inherit(source)
+    model.collar()
+    model.save(target / "pit.glb")
+    enamel(target / "pit.glb")
+
+
+if __name__ == "__main__":
+    root, *names = sys.argv[sys.argv.index("--") + 1 :]
+    for source in sorted(
+        [*Path(root).glob("drivers/*/pit.glb"), *Path(root).glob("models/racers/* *.glb")]
+    ):
+        if not names or source.parent.name in names or source.stem.split()[0] in names:
+            bake(source)

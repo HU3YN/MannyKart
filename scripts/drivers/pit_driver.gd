@@ -39,6 +39,7 @@ class Arm:
 	var side: float
 	var shoulder: Vector3
 	var pilot := false
+	var compact := false
 	var rest: Basis
 
 	func _init(rig: DriverRig, suffix: String, marker: Marker3D, sign_x: float) -> void:
@@ -48,6 +49,7 @@ class Arm:
 		grip = marker
 		shoulder = upper.position
 		pilot = rig.kart_model.racer_name == "Remy"
+		compact = rig.kart_model.racer_name == "Boo Neutral"
 		side = sign_x
 		rest = rig.kart_model.wheel_anchor.basis.inverse()
 
@@ -63,6 +65,8 @@ class Arm:
 			# Sweep around the cheek before curling the glove up. Keep the
 			# elbow outside the torso as the wrist rises past the shoulder.
 			var raised := a + Vector3(.39, .36 + .115 * pump, -.06)
+			if compact:
+				raised = a + Vector3(.29, .30 + .075 * pump, -.12)
 			if pilot:
 				raised = a + Vector3(.46, .42 + .164 * pump, -.22)
 			b = b.lerp(raised, lift) + Vector3(.09, .035, -.10) * sin(PI * lift)
@@ -71,7 +75,7 @@ class Arm:
 		palm.transform = Transform3D(wrist, b)
 		var delta := b - a
 		var pole := outward.slide(delta.normalized()).normalized()
-		var reach := .37 if pilot else .29
+		var reach := .37 if pilot else (.211 if compact else .29)
 		var bend := sqrt(maxf(.004, reach*reach - delta.length_squared()*.25))
 		var elbow := (a + b)*.5 + pole*bend
 		upper.transform = segment(a, elbow)
@@ -186,7 +190,11 @@ func driver_update(s: DriverState, dt: float) -> void:
 			cheer = maxf(cheer,.38)
 	var happy := cheer*(.65+.35*cos(15.*age)) + gold*.46
 	var breath := sin(t*2.75+phase)
-	var glance := .13*sin(t*1.8+phase)*pow(maxf(0.,cos(.96*t+phase)),4.) if s.frozen else 0.
+	# In the showroom, look over to the other grid slots, pause, then
+	# settle back. Hold the glance long enough to read on a small screen.
+	var beat := fposmod(t + phase, 6.4)
+	var peek := smoothstep(1.45, 1.98, beat) * (1. - smoothstep(2.68, 3.38, beat)) if s.frozen else 0.
+	var glance := .19 * peek * (1. if phase < 3. else -1.)
 	var bank := (lean*.265+jolt*.23+sin(20.*age)*dizzy*.31)*energy
 	var pull := .076*load_shift + thrust*.13 + happy*.16 + sin(16.*age)*dizzy*.13
 	var spring := floating*.036 + hop*(.042-.075*hop) - squash*.046 + happy*.042
@@ -197,7 +205,7 @@ func driver_update(s: DriverState, dt: float) -> void:
 	head.rotation = Vector3(
 		.024*breath-.37*pull-.13*gold-.065*floating-.35*s.pitch,
 		glance-.14*lean-.39*gaze*(1.-dizzy)+.32*dizzy*sin(18.*age),
-		.34*bank-.38*s.roll+.095*cheer*sin(13.*age))
+		.34*bank-.38*s.roll+.095*cheer*sin(13.*age)-.35*glance)
 	# A quick close and a slower release. Stagger the cadence by driver
 	# without consuming the race RNG. The boost and smile ease into a squint.
 	var cycle := 7.6 + .19*phase

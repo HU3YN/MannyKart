@@ -14,8 +14,6 @@ func _run() -> void:
 	var count := 0
 	var failures := 0
 	for c in game.CHARACTERS:
-		if c in game.ALL_STARS:
-			continue
 		for vehicle in game.CHASSIS:
 			var data: Dictionary = c.duplicate()
 			data.chassis = vehicle.id
