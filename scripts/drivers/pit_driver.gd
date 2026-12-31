@@ -4,6 +4,7 @@ extends DriverRig
 @export var model_path: String
 @export var energy := 1.0
 @export var tempo := 1.0
+var hovering := false
 var jacket: Node3D
 var head: Node3D
 var eyes: Node3D
@@ -38,8 +39,7 @@ class Arm:
 	var grip: Marker3D
 	var side: float
 	var shoulder: Vector3
-	var pilot := false
-	var rest: Basis
+	var grip_frame := Basis.IDENTITY
 
 	func _init(rig: DriverRig, suffix: String, marker: Marker3D, sign_x: float) -> void:
 		upper = rig.get_node("Wob_Upper" + suffix)
@@ -47,9 +47,11 @@ class Arm:
 		palm = rig.get_node("Wob_Palm" + suffix)
 		grip = marker
 		shoulder = upper.position
-		pilot = rig.kart_model.racer_name == "Remy"
 		side = sign_x
-		rest = rig.kart_model.wheel_anchor.basis.inverse()
+		# Wheel-local Z is tangent to the rim. On bars the tangent is X,
+		# with the knuckles above the bar and thumbs toward the centre.
+		if rig.kart_model.wheel_anchor.basis.is_equal_approx(Basis.IDENTITY):
+			grip_frame = Basis(Vector3.UP * side, Vector3.BACK, Vector3.RIGHT * side)
 
 	# Equal-length two-link IK. The outward/downward elbow pole stays on the
 	# same side of the wheel. Stretch the knit slightly at maximum reach.
@@ -57,21 +59,21 @@ class Arm:
 		var target := seat_inv * grip.global_transform
 		var a := torso * shoulder
 		var b := target.origin
-		var wrist := target.basis * rest
+		var wrist := target.basis * grip_frame
 		var outward := Vector3(side, -.62, 0.)
 		if lift > 0.:
 			# Sweep around the cheek before curling the glove up. Keep the
 			# elbow outside the torso as the wrist rises past the shoulder.
 			var raised := a + Vector3(.39, .36 + .115 * pump, -.06)
-			if pilot:
-				raised = a + Vector3(.46, .42 + .164 * pump, -.22)
 			b = b.lerp(raised, lift) + Vector3(.09, .035, -.10) * sin(PI * lift)
 			wrist = wrist.slerp(Basis.from_euler(Vector3(1.05, -.4, -.3)), lift)
 			outward = outward.lerp(Vector3(.62, -.8, .35), lift)
 		palm.transform = Transform3D(wrist, b)
+		# End the sleeve at the heel of the glove, clear of the rim.
+		b += wrist.y * .057
 		var delta := b - a
 		var pole := outward.slide(delta.normalized()).normalized()
-		var reach := .37 if pilot else .29
+		var reach := .29
 		var bend := sqrt(maxf(.004, reach*reach - delta.length_squared()*.25))
 		var elbow := (a + b)*.5 + pole*bend
 		upper.transform = segment(a, elbow)
@@ -121,8 +123,17 @@ func rig_attached(model: KartModel) -> void:
 		push_error("Missing pit driver " + model_path)
 		return
 	_install(self, parts)
+	# The vintage roadster seat has no booster for its original pilot.
+	if model.racer_name == "Remy":
+		var rise := maxf(0., model.wheel_anchor.position.y - model.seat_anchor.position.y - .44)
+		jacket.position.y += rise
+		$Wob_UpperL.position.y += rise
+		$Wob_UpperR.position.y += rise
 	waist = jacket.position
 	phase = posmod(model.racer_name.hash(), 70) * .085
+	hovering = model.racer_name == "Boo Neutral"
+	if hovering:
+		return
 	arms.append(Arm.new(self,"L",model.grip_l,-1.0))
 	arms.append(Arm.new(self,"R",model.grip_r,1.0))
 	_pose_arms()
@@ -186,18 +197,24 @@ func driver_update(s: DriverState, dt: float) -> void:
 			cheer = maxf(cheer,.38)
 	var happy := cheer*(.65+.35*cos(15.*age)) + gold*.46
 	var breath := sin(t*2.75+phase)
-	var glance := .13*sin(t*1.8+phase)*pow(maxf(0.,cos(.96*t+phase)),4.) if s.frozen else 0.
+	# In the showroom, look over to the other grid slots, pause, then
+	# settle back. Hold the glance long enough to read on a small screen.
+	var beat := fposmod(t + phase, 6.4)
+	var peek := smoothstep(1.45, 1.98, beat) * (1. - smoothstep(2.68, 3.38, beat)) if s.frozen else 0.
+	var glance := .19 * peek * (1. if phase < 3. else -1.)
 	var bank := (lean*.265+jolt*.23+sin(20.*age)*dizzy*.31)*energy
 	var pull := .076*load_shift + thrust*.13 + happy*.16 + sin(16.*age)*dizzy*.13
 	var spring := floating*.036 + hop*(.042-.075*hop) - squash*.046 + happy*.042
 	jacket.position = waist + Vector3(.022*lean,.005*breath+spring*.5,.015*load_shift)
+	if hovering:
+		jacket.position.y += .043 * sin(3.4*t + phase) + .067 * happy
 	jacket.rotation = Vector3(pull+spring*1.5-.067*pace, .18*s.slip_angle-.088*lean,-bank)
 	jacket.scale.y = 1.+spring+.009*breath
 	# Counter-roll into the turn and keep the eyes level over the landing.
 	head.rotation = Vector3(
 		.024*breath-.37*pull-.13*gold-.065*floating-.35*s.pitch,
 		glance-.14*lean-.39*gaze*(1.-dizzy)+.32*dizzy*sin(18.*age),
-		.34*bank-.38*s.roll+.095*cheer*sin(13.*age))
+		.34*bank-.38*s.roll+.095*cheer*sin(13.*age)-.35*glance)
 	# A quick close and a slower release. Stagger the cadence by driver
 	# without consuming the race RNG. The boost and smile ease into a squint.
 	var cycle := 7.6 + .19*phase
@@ -240,12 +257,13 @@ func driver_update(s: DriverState, dt: float) -> void:
 	if lift > 0.:
 		jacket.rotation.z += lift * .055
 		jacket.position.y += lift * pump * .025
-		head.rotation.z -= lift * (.205 if kart_model.racer_name == "Remy" else .10)
+		head.rotation.z -= lift * .10
 		head.rotation.x += lift * .06 * pump
 		eyes.scale.y = lerpf(eyes.scale.y, 1., lift)
 	if s.finished:
 		head.rotation.y = lerpf(head.rotation.y, kart_model.grid_gaze.y, smoothstep(.9, 1.22, finish_age))
-	_pose_arms(lift, pump)
+	if not hovering:
+		_pose_arms(lift, pump)
 	hop = move_toward(hop,0.,dt*3.9)
 	squash *= exp(-dt*11.)
 	jolt *= exp(-dt*8.)

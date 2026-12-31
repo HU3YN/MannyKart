@@ -45,8 +45,8 @@ func _run() -> void:
 		env.tonemap_exposure = .69 if c.name == "Lumi" else .91
 		km.build(c)
 		km.animate(.016, 0., 0.)
-		var target := km.seat_anchor.global_position + Vector3.UP*(1.02 if c.name == "Remy" else .69)
-		cam.size = 1.26 if c.name == "Remy" else 1.21 if c.name == "Bram" else 1.17
+		var target := km.seat_anchor.global_position + Vector3.UP*.69
+		cam.size = 1.21 if c.name == "Bram" else 1.17
 		if c not in g.TOUR_RACERS:
 			cam.size = 1.32 if c.weight == "heavy" else 1.21
 		cam.position = target + Vector3(-1.28,.77,-4.)
