@@ -27,5 +27,3 @@ New concepts for all 8 racers are designed but not built into the game yet. The 
    - Give Pella's hair more shape.
 2. Show the concepts and get the OK.
 3. Build all 8 into the game as roughly 20k-triangle models through `tools/blender/racer_<name>.py`, then `assets/models/racers/<name>.glb`, then `scripts/kart_model.gd`. Then fix the select-screen framing, run the checks, export Windows and Mac builds, and update `builds/`.
-
-All designs stay original; no likeness to other games' characters.
