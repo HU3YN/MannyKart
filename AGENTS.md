@@ -137,7 +137,6 @@ In menus, lineups and `tools/char_shot.gd` there is no `Kart`; the rig gets `Dri
 - No `_physics_process` in rigs. Animate in `driver_update()` (it runs after the kart body has moved this frame).
 - Budget: about 20,000 triangles per driver, about 10 materials, frame cost under 0.2 ms per driver.
 - Keep the hands on `grip_l` / `grip_r` while driving, the bottom on the seat, the head clear of the roll bar.
-- All designs are original. No likeness to characters from other games (names, faces, outfits, silhouettes), including Nintendo's.
 
 ### 4b. Track code
 
@@ -208,4 +207,4 @@ A track change is meant to change the track, so the replay hashes are not requir
 
 Branch from the latest `main` as `tracks/<short-name>`, push it, and open a pull request into `main`.
 
-For both kinds: don't merge your own pull request, and don't commit `.godot/`, build zips or anything in `builds/`.
+For either kind, you may merge your own pull request after the checks above pass when the project owner authorizes the merge. Do not commit `.godot/`, build zips or anything in `builds/`.

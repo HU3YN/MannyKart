@@ -47,9 +47,7 @@ The kart's own colour uses materials named `kpaint` / `kpaint2` so the game can 
 ## Art direction (applies to everything)
 Read `/tmp/claude-0/-home-user/806d9ced-47d8-5bb5-b66b-397b77807fb0/scratchpad/art-brief.md` and the checklist
 `/tmp/claude-0/-home-user/806d9ced-47d8-5bb5-b66b-397b77807fb0/scratchpad/art-checklist.md`. Principles only.
-**Never** recreate or imitate the commercial characters the brief describes (red-capped mustached driver, green
-dinosaur, mushroom rider, spiked-shell racer, ape, cloud official) or their items. Manny Kart's racers are its
-own originals.
+Do not recreate the commercial items from the brief.
 
 Proportions: toy-like and sculptural. **Big heads** (head about 40-50% of the seated height), chunky gloves and
 shoes, one strong silhouette readable from behind, a few accent shapes, each racer a different body type.

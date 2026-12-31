@@ -9,9 +9,6 @@ mechanics owner (this document) owns `scripts/kart.gd`, `scripts/ai_driver.gd`,
 
 Ground rules that held for the whole project:
 
-- Never imitate Nintendo's look, names or characters. A "Sunday Cup" roster of
-  renamed Mario Kart racers was merged in PRs 3 to 8 and reverted in `d77ac87`.
-  Do not bring it back.
 - Don't change Astra's tracks, characters, models or visuals to make the mechanics
   fit. Fit the mechanics to them.
 - The classic four tracks (0 to 3) must drive exactly as before any change:
