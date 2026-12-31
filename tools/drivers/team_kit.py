@@ -21,9 +21,9 @@ KIT = {
     "lumi": ("f98432", "cb751d", .215, .308, 0),
     "bram": ("da4524", "289a89", .407, -.216, .098),
     "zuzu": ("1b89ae", "963659", .397, -.207, .099),
-    "princess": ("ad255c", "136bbc", .202, .246, 0),
-    "duchess": ("ac382d", "1b9190", .203, .25, 0),
-    "stella": ("32619f", "177aad", .202, .246, 0),
+    "princess": ("ad255c", "136bbc", .202, .271, 0),
+    "duchess": ("ac382d", "1b9190", .203, .274, 0),
+    "stella": ("32619f", "177aad", .202, .271, 0),
     "porto": ("ea512e", "a4541c", 0, 0, 0),
     "pippa": ("a32362", "7740a2", 0, 0, 0),
     "boo": ("6050bb", "774cc7", 0, 0, 0),
@@ -81,6 +81,32 @@ def fit_eyes(model):
                        kind, 16 if r >= .05 else 12, 8 if r >= .05 else 7, turn=tilt)
         model.ball((-.015-side*.006, .027, -.05), (.014,.015,.006), "ffffff", "eye", 10, 6)
         model.ball((.011-side*.006, -.024, -.048), (.006,.007,.005), "fff5cb", "eye", 8, 5)
+
+
+def fit_royal_face(model):
+    """Open up the hairline and keep eyes, cheeks and lips on the same curve."""
+    centre = np.array([0., .15, 0.])
+    face = np.array([1.24, 1.15, 1.12])
+    hair = np.array([1.09, 1.055, 1.055])
+    # Scale around the cheeks, leaving the seat and neck pivots untouched.
+    for node in model.nodes:
+        if node["name"].startswith(("Eye_", "Wob_Layered_ends")):
+            scale = face if node["name"].startswith("Eye_") else hair
+            node["translation"] = (centre + (node["translation"] - centre) * scale).tolist()
+    for (node, material), parts in model.surface.items():
+        name = model.nodes[node]["name"]
+        if node == model.head:
+            kind = model.materials[material]["name"].split("_")[0]
+            scale = face if kind in ("skin", "mouth") else hair
+            pivot = centre
+        elif name.startswith(("Eye_", "Wob_Layered_ends")):
+            scale = face if name.startswith("Eye_") else hair
+            pivot = 0.
+        else:
+            continue
+        for pos, normal, _, _ in parts:
+            pos[:] = pivot + (pos - pivot) * scale
+            normal[:] = unit(normal / scale)
 
 
 def gear(model, suit):

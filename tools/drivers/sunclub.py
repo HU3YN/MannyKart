@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from mathutils.bvhtree import BVHTree
 from portrait import Portrait, tint, unit
 from finish import finish
-from team_kit import KIT, PILOTS, fit_eyes, gear
+from team_kit import KIT, PILOTS, fit_eyes, fit_royal_face, gear
 
 CREAM = "fff0cc"
 INK = "341f32"
@@ -324,20 +324,13 @@ class Cast:
                 b((side*.286,.226,-.043), (.072,.091,.062), "ffa66c", "skin", 16, 9)
                 b((side*.269,.312,-.115), (.046,.111,.054), leather, "hair", 14, 8)
                 if not red:
-                    b((side*.294,.31,.025), (.086,.177,.18), CREAM, "paint", 18, 10)
+                    b((side*.294,.31,.025), (.086,.177,.18), shell, "paint", 18, 10)
                     b((side*.349,.31,.025), (.043,.12,.125), shell, "paint", 16, 9)
             # Deep domed crown and a separate curved peak with a shadow lip.
-            b((0,.512,.009), (.352,.2,.351), shell if red else "fffbef",
+            b((0,.512,.009), (.352,.2,.351), shell,
               "fabric" if red else "paint", 36, 17, power=.91, taper=.08)
             b((0,.451,-.227), (.305,.036,.214), "94152b" if red else "065538", "fabric", 28, 7)
             b((0,.464,-.23), (.31,.04,.216), shell, "fabric", 30, 8)
-            b((0,.568,-.319), (.101,.09,.028), "fffaf0", "fabric", 20, 10)
-            letter = [(-.056,-.036),(-.04,.038),(0,-.007),(.04,.038),(.056,-.036)] if red else [
-                (.027,.045),(.027,-.038),(-.038,-.038)]
-            for start, end in zip(letter, letter[1:]):
-                self.stroke([(x,.568+y,-.347) for x,y in (start,end)], .012, shell, "fabric")
-            for x,y in letter:
-                b((x,.568+y,-.347), (.012,.012,.012), shell, "fabric", 8, 5)
         else:
             count = 48
             # Put the crown stripes directly in the shell to avoid z-fighting.
@@ -1003,6 +996,8 @@ def bake(source):
         model.inherit(source)
     if key not in CUSTOM:
         fit_eyes(model)
+    if key in ("princess", "duchess", "stella"):
+        fit_royal_face(model)
     gear(model, SUITS[key])
     if key != "boo":
         model.gloves()
