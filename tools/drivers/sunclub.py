@@ -381,6 +381,23 @@ class Cast:
                 [.023,.039,.043,.041,.033,.023,.013,.002], "41212a", "hair", 12)
         b((0,.214,-.291), (.093,.077,.085), "ffab7a", "skin", 22, 12, taper=.17)
 
+    def cheek_panel(self, color, kind):
+        """Shape both cheeks on one continuous oval, with a dip under the nose."""
+        skids = self.key == "skids"
+        centre = (0,.149,-.216) if skids else (0,.345,-.227)
+        radii = (.254,.123,.193) if skids else (.216,.135,.083)
+        self.ball(centre, radii, color, kind, 36, 16, power=.91)
+        pos, normal, _, _ = self.surface[self.head, self.palette[kind]][-1]
+        # Offset a whole vertical slice. Transform the analytic normals with
+        # the inverse transpose of that same deformation.
+        width = .143 if skids else .102
+        depth = .053 if skids else .024
+        x = pos[:,0] / width
+        bell = depth * np.exp(-x*x)
+        pos[:,1] -= bell
+        normal[:,0] -= 2*x*bell/width * normal[:,1]
+        normal[:] = unit(normal)
+
     def face(self):
         key = self.key
         self.active = self.head
@@ -440,11 +457,11 @@ class Cast:
             w, h, depth = .352, .342, .334
             eye_x, eye_y, mouth_y = .075, .323, .223
         if key == "banana":
-            eye_x, eye_y = .086, .353
+            eye_x, eye_y = .095, .35
         if key == "skids":
-            eye_x, eye_y = .105, .366
+            eye_x, eye_y = .104, .357
         if key == "shelby":
-            eye_x, eye_y = .105, .339
+            eye_x, eye_y = .105, .324
         if key == "axle":
             eye_y = .351
 
@@ -498,7 +515,7 @@ class Cast:
                 b((side*.325,.177,0), (.126,.071,.086), color, "skin", 18, 10, tilt=side*.44)
         if key == "hush":
             b((0, 0.247, -0.202), (0.276, 0.25, 0.132), "862545", "fabric", 28, 16)
-            b((0, 0.25, -0.221), (0.24, 0.244, 0.125), "fff6df", "plastic", 28, 16, power=0.86)
+            b((0, 0.25, -0.221), (.249,.242,.125), "fff1d2", "plastic", 38, 22, power=.96)
             for s in (-1, 1):
                 b((s * 0.316, 0.251, 0), (0.052, 0.115, 0.11), "213353", "rubber", 16, 10)
                 b((s * 0.349, 0.251, 0), (0.035, 0.087, 0.085), TURQ, "paint", 14, 8)
@@ -534,19 +551,15 @@ class Cast:
                 "shelby": "ffdf92",
             }[key]
             if key == "skids":
-                # Pale cheek pads wrap a high, rounded gecko nose.
-                for side in (-1, 1):
-                    b((side*.105,.366,-.167), (.121,.164,.103), color, fur, 20, 12)
-                    b((side*.154,.158,-.205), (.115,.13,.122), "fff7d9", fur, 16, 10)
-                b((0,.121,-.279), (.19,.097,.138), "fff7d9", fur, 24, 12)
-                b((0,.223,-.326), (.186,.114,.143), "42c66f", fur, 26, 14)
+                self.cheek_panel("fff6db", fur)
+                b((0,.222,-.316), (.181,.109,.147), "49c875", fur, 32, 18)
             elif key == "banana":
-                b((0,.163,-.255), (.285,.153,.169), cheek, fur, 30, 16, power=.78)
+                b((0,.163,-.255), (.267,.153,.169), cheek, fur, 32, 16, power=.91)
             else:
                 b((0,.166,-.251), (.269 if heavy else .239,.142,.168), cheek, fur, 28, 15, power=.9)
             if key == "banana":
+                self.cheek_panel(cheek, fur)
                 for s in (-1, 1):
-                    b((s * 0.092, 0.347, -0.241), (0.129, 0.136, 0.061), cheek, fur, 20, 12, tilt=s * 0.25)
                     b((s * 0.334, 0.274, 0.01), (0.109, 0.113, 0.062), "884032", fur, 16, 10)
                     b((s * 0.351, 0.277, -0.03), (0.062, 0.069, 0.038), "ed9160", fur, 12, 8)
                     for j in range(3):
@@ -564,7 +577,7 @@ class Cast:
                 for s in (-1, 1):
                     b(
                         (s * 0.041, 0.246, -0.449),
-                        (0.022, 0.016, 0.008),
+                        (0.017, 0.012, 0.008),
                         INK,
                         "mouth",
                         10,
@@ -583,7 +596,7 @@ class Cast:
                     )
             elif key == "skids":
                 for side in (-1, 1):
-                    b((side*.057,.267,-.449), (.014,.018,.008), "176d48", "mouth", 10, 6)
+                    b((side*.057,.267,-.444), (.014,.018,.008), "176d48", "mouth", 10, 6)
             else:
                 for s in (-1, 1):
                     b(
@@ -665,20 +678,16 @@ class Cast:
             if key == "axle":
                 # Bone visor with recessed sockets and a segmented jaw.
                 for side in (-1, 1):
-                    b((side*.114,.35,-.199), (.118,.131,.089), "465769", "rubber", 20, 12)
-                    b((side*.114,.35,-.21), (.109,.12,.088), "182036", "rubber", 20, 12)
+                    b((side*.114,.35,-.199), (.111,.114,.081), "70859a", "rubber", 28, 16)
+                    b((side*.114,.35,-.21), (.099,.102,.082), "28314a", "rubber", 28, 16)
                     b((side*.278,.253,0), (.053,.071,.069), GOLD, "metal", 14, 8)
                 for i in range(-2,3):
-                    b((.063*i,.093,-.382+.009*i*i), (.031,.051,.024),
-                      "fff6d9", "skin", 12, 7, power=.68)
+                    b((.057*i,.091+.005*i*i,-.375+.008*i*i), (.03,.04,.025),
+                      "fff6d9", "skin", 16, 9, power=.84)
             if key == "shelby":
                 # Short brim on an amber terrapin with a visible shell rim.
-                b((0,.485,-.151), (.252,.028,.17), SUITS[key], "fabric", 24, 8)
-                b((0,.489,-.105), (.237,.044,.14), "55af81", "fabric", 22, 8)
-                for side in (-1, 1):
-                    for i in range(3):
-                        b((side*(.225+.017*i),.272-.032*i,-.163+.008*i),
-                          (.027,.019,.027), "d07f35", "skin", 10, 6)
+                b((0,.485,-.151), (.241,.023,.168), SUITS[key], "fabric", 30, 8)
+                b((0,.498,-.047), (.248,.076,.211), "41ac81", "fabric", 30, 10)
                 self.active = self.jacket
                 b((0, 0.231, 0.172), (0.29, 0.266, 0.105), CREAM, "skin", 20, 12)
                 b((0, 0.231, 0.197), (0.272, 0.248, 0.113), SUITS[key], "paint", 20, 12)
@@ -760,15 +769,18 @@ class Cast:
             z = surface(x, eye_y) - 0.004
             self.active = self.node("Eye_L" if s < 0 else "Eye_R", (x, eye_y, z), self.head)
             if key in ("boo","hush","axle"):
-                scale = {"boo":[.87,1.12,1.], "hush":[1.46,1.37,1.], "axle":[1.24,1.05,1.]}
+                scale = {"boo":[1.11,1.02,1.], "hush":[1.52,1.26,1.], "axle":[1.58,1.18,1.]}
                 self.nodes[self.active]["scale"] = scale[key]
                 iris = {"boo":"4e385f", "hush":"185362", "axle":"ffac23"}[key]
+                # Lift a broad, soft catchlight on the dark oval eyes.
+                b((-.009,.021,-.027), (.011,.014,.004), "fffefa", "eye", 14, 8)
             if cap or key in ("boo","hush","axle"):
                 # A slender iris keeps the dark oval readable in daylight.
                 b((0,0,0), (.031,.055,.017), INK, "eye", 18, 12)
                 b((0,-.003,-.008), (.027,.048,.014), iris, "eye", 18, 12)
-                b((0,.004,-.014), (.024,.041,.013), "ffdb66" if key == "axle" else "241932", "eye", 16, 10)
-                b((-.006,.024,-.026), (.008,.012,.004), "fffdf3", "eye", 10, 6)
+                b((0,.004,-.014), (.024,.041,.013), "583548" if key == "axle" else "241932", "eye", 16, 10)
+                if cap:
+                    b((-.006,.024,-.026), (.008,.012,.004), "fffdf3", "eye", 10, 6)
                 b((.009,-.017,-.025), (.004,.006,.003), "ffceab", "eye", 8, 5)
                 self.active = self.head
                 continue
@@ -784,19 +796,19 @@ class Cast:
             b((-0.015 - s * 0.006, 0.028, -0.05), (0.014, 0.016, 0.006), "fffefd", "eye", 10, 7)
             b((0.013 - s * 0.008, -0.024, -0.048), (0.006, 0.007, 0.004), "ffebb3", "eye", 8, 5)
             if key in ("banana","shelby","skids"):
-                self.nodes[self.active]["scale"] = [.93,1.23,1.]
+                self.nodes[self.active]["scale"] = [.97,1.07,1.]
             if key in PILOTS:
                 self.nodes[self.active]["scale"] = [1., 1.045, 1.]
             self.active = self.head
             if key not in ("hush", "axle", "porto", "pippa"):
-                slope = .034 if key in ("baron", "banana") else .009
+                slope = .034 if key == "baron" else .005 if key == "banana" else .009
                 path = []
                 for t in np.linspace(-1, 1, 9):
                     u = x + s * t * 0.061
                     v = eye_y + (.079 if key in ("manny", "lou") else .098) + slope * t + 0.016 * (1 - t * t)
                     path.append((u, v, surface(u, v) - 0.005))
                 brow = np.array([.002, .01, .014, .016, .016, .016, .014, .01, .002])
-                if heavy or key in ("manny", "lou"):
+                if key in ("baron", "manny", "lou"):
                     brow *= 1.55
                 self.stroke(
                     path,
@@ -804,6 +816,8 @@ class Cast:
                     "c73320" if key == "baron" else "391f26" if key in ("manny", "lou") else "542337" if key in PILOTS else "763921" if heavy or cap or key == "remy" else "235548",
                     "mouth",
                 )
+            if key in ("skids", "banana", "shelby"):
+                continue
             bx = 0.151 if cap else 0.173
             by = eye_y - (0.156 if heavy else 0.136 if reptile else 0.069)
             for j in range(3):
@@ -819,25 +833,32 @@ class Cast:
                 )
         if key == "boo":
             for side in (-1, 1):
-                path = [(side*x,y,surface(side*x,y)-.007) for x,y in
-                        [(.016,.372),(.042,.388),(.076,.409),(.11,.414),(.14,.399)]]
-                self.stroke(path, [.006,.014,.018,.013,.002], INK, "mouth")
-            for x in np.linspace(-.162,.162,8):
-                y = .211+.017*(x/.162)**2
-                b((x,y,surface(x,y)-.01), (.023,.037,.014),
-                  CREAM, "skin", 12, 8, taper=-.52)
-            b((0,.104,-.317), (.099,.071,.033), "ec507d", "mouth", 22, 12)
+                path = []
+                for t in np.linspace(-1,1,11):
+                    x = side*(.085+.063*t)
+                    y = .405+.018*(1-t*t)+.007*t
+                    path.append((x,y,surface(x,y)-.004))
+                self.stroke(path, .002+.011*np.sin(np.linspace(0,pi,11)), "45304d", "mouth")
+                x = side*.104
+                b((x,.216,surface(x,.216)-.009), (.021,.029,.012),
+                  CREAM, "skin", 16, 10, taper=-.45)
         if key == "hush":
-            b((0,.137,surface(0,.137)-.005), (.035,.032,.014), INK, "mouth", 18, 10)
+            for side in (-1,1):
+                x = side*.149
+                b((x,.19,surface(x,.19)-.002), (.03,.014,.007), "f99580",
+                  "skin", 18, 8, turn=-side*.38)
+            self.stroke([(x,.146+6*x*x,surface(x,.146+6*x*x)-.005)
+                         for x in np.linspace(-.05,.05,13)],
+                        .001+.008*np.sin(np.linspace(0,pi,13)), INK, "mouth", 10)
             return
         if key == "axle":
             return
         # Curved smile ribbon wrapped around the muzzle, with a coral tongue.
         span = 0.108 if heavy else 0.095 if reptile else 0.071
         if key == "boo":
-            span = .174
+            span = .137
         if key == "banana":
-            span = .157
+            span = .123
         if key == "shelby":
             span = 0.073
         if key == "baron":
@@ -866,11 +887,11 @@ class Cast:
                 + (0.012 if key in ("pippa", "boo") else 0.021) * t * t
                 + (0.012 * t if key in ("baron", "banana") else 0.0)
             )
-            bottom = top - (.86 if key == "boo" else .62) * span * (1.0 - t * t)
+            bottom = top - (.79 if key == "boo" else .62) * span * (1.0 - t * t)
             if part == "tongue":
-                top = bottom + 0.224 * span * (1.0 - (x / r) ** 2)
+                top = bottom + (.39 if key == "boo" else .224) * span * (1.0 - (x / r) ** 2)
             if part == "teeth":
-                bottom = top - (.50 if key == "banana" else .12) * span * (1.0 - (x / r) ** 2)
+                bottom = top - (.28 if key == "banana" else .12) * span * (1.0 - (x / r) ** 2)
             offset = 0.004 if part == "lip" else 0.007
             points = np.array(
                 [
