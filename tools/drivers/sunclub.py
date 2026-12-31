@@ -191,6 +191,11 @@ class Cast:
                         p *= [1.12, 1.105, 1.06]
                         p[:, 2] -= 0.002
                     elif in_head:
+                        # Different enamel finishes distinguish the three tiaras.
+                        if kind == "metal" and self.key in ("princess", "duchess", "stella"):
+                            kind = "paint"
+                            rgb = tint({"princess": "ffbb39", "duchess": "fa8543",
+                                        "stella": "9ddcff"}[self.key])
                         rgb = np.asarray(rgb) * [1.04, 1.005, 0.988]
                         if kind in ("skin", "skin_fur", "hair", "fabric"):
                             rgb = rgb * (0.987 + 0.05 * n[:, 1:2])
@@ -295,41 +300,69 @@ class Cast:
         shell, seal, leather = "d82440", "19233d", "542434"
         if self.key != "manny":
             shell = SUITS[self.key]
-        count = 48
-        # Put the crown stripes directly in the shell to avoid z-fighting.
-        a, v = np.meshgrid(np.arange(count) * 2 * pi / count, np.linspace(0, 1, 16))
-        lip = .04 + .66 * np.cos(a)
-        t = lip + (pi / 2 - lip) * v
-        normals = np.stack([np.sin(a)*np.cos(t), np.sin(t), -np.cos(a)*np.cos(t)], axis=-1)
-        xyz = normals * [.342, .364, .343] + [0, .261, .035]
-        stripe = np.clip((.065 - np.abs(xyz[:, :, 0:1])) / .038, 0., 1.)
-        if self.key in ("otto", "vince"):
-            stripe = np.clip((.038 - np.abs(np.abs(xyz[:, :, 0:1]) - .071)) / .026, 0., 1.)
-        rgb = tint(shell) + stripe * (tint(CREAM) - tint(shell))
-        i = np.arange(15 * count)
-        j = i - i % count + (i + 1) % count
-        tris = np.vstack((np.stack((i, i+count, j), 1),
-                          np.stack((j, i+count, j+count), 1)[:-count]))
-        self.add("paint", xyz.reshape(-1, 3), normals.reshape(-1, 3), tris, rgb.reshape(-1, 3))
-        self.stroke(np.vstack((xyz[0], xyz[0, :1])), .017, seal, "rubber")
-        b((0, .278, .054), (.315, .31, .296), leather, "hair", 20, 10)
-        for s in (-1, 1):
-            b((s*.285, .22, -.045), (.062, .087, .058), "ef915c", "skin", 14, 8)
-            b((s*.278, .301, -.105), (.043, .112, .053), leather, "hair", 14, 8, tilt=s*.17)
-            # Padded ear guards with concentric brass fasteners.
-            for x, r, shade, kind in [(.319,.113,seal,"rubber"), (.349,.086,shell,"paint"),
-                                      (.369,.053,GOLD,"metal"), (.381,.028,seal,"rubber")]:
-                b((s*x,.241,.014), (.031,r,r), shade, kind, 12, 7)
-            # Lifted, smoked blue driving goggles.
-            for z, radius, shade, kind in [(-.211,.116,seal,"rubber"), (-.231,.107,GOLD,"metal"),
-                                           (-.247,.092,"106080","paint")]:
-                b((s*.122,.528,z), (radius,.78*radius,.048), shade, kind,
-                  16, 8, turn=-s*.32, power=.81)
-            b((s*.122-.019,.557,-.294), (.023,.009,.006), "90ebf7", "eye", 12, 5, tilt=.37)
-        b((0,.527,-.243), (.049,.019,.021), seal, "rubber", 12, 6)
+        if self.key in ("manny", "lou"):
+            red = self.key == "manny"
+            shell = "ed1930" if red else "049449"
+            b((0,.274,.066), (.316,.304,.274), leather, "hair", 22, 12)
+            for side in (-1, 1):
+                b((side*.286,.226,-.043), (.072,.091,.062), "ffa66c", "skin", 16, 9)
+                b((side*.269,.312,-.115), (.046,.111,.054), leather, "hair", 14, 8)
+                if not red:
+                    b((side*.294,.31,.025), (.086,.177,.18), CREAM, "paint", 18, 10)
+                    b((side*.349,.31,.025), (.043,.12,.125), shell, "paint", 16, 9)
+            # Deep domed crown and a separate curved peak with a shadow lip.
+            b((0,.512,.009), (.352,.2,.351), shell if red else "fffbef",
+              "fabric" if red else "paint", 36, 17, power=.91, taper=.08)
+            b((0,.451,-.227), (.305,.036,.214), "94152b" if red else "065538", "fabric", 28, 7)
+            b((0,.464,-.23), (.31,.04,.216), shell, "fabric", 30, 8)
+            b((0,.568,-.319), (.101,.09,.028), "fffaf0", "fabric", 20, 10)
+            letter = [(-.056,-.036),(-.04,.038),(0,-.007),(.04,.038),(.056,-.036)] if red else [
+                (.027,.045),(.027,-.038),(-.038,-.038)]
+            for start, end in zip(letter, letter[1:]):
+                self.stroke([(x,.568+y,-.347) for x,y in (start,end)], .012, shell, "fabric")
+            for x,y in letter:
+                b((x,.568+y,-.347), (.012,.012,.012), shell, "fabric", 8, 5)
+        else:
+            count = 48
+            # Put the crown stripes directly in the shell to avoid z-fighting.
+            a, v = np.meshgrid(np.arange(count) * 2 * pi / count, np.linspace(0, 1, 16))
+            lip = .04 + .66 * np.cos(a)
+            t = lip + (pi / 2 - lip) * v
+            normals = np.stack([np.sin(a)*np.cos(t), np.sin(t), -np.cos(a)*np.cos(t)], axis=-1)
+            xyz = normals * [.342, .364, .343] + [0, .261, .035]
+            # Separate the four teammates even from a distant chase camera.
+            x = xyz[:, :, 0:1]
+            if self.key == "otto":
+                stripe = np.clip((.042 - np.abs(np.abs(x) - .082)) / .026, 0., 1.)
+            else:
+                stripe = np.clip((.052 - np.abs(x + .27 * xyz[:, :, 2:3])) / .025, 0., 1.)
+                stripe *= .92
+            rgb = tint(shell) + stripe * (tint(CREAM) - tint(shell))
+            i = np.arange(15 * count)
+            j = i - i % count + (i + 1) % count
+            tris = np.vstack((np.stack((i, i+count, j), 1),
+                              np.stack((j, i+count, j+count), 1)[:-count]))
+            self.add("paint", xyz.reshape(-1, 3), normals.reshape(-1, 3), tris, rgb.reshape(-1, 3))
+            self.stroke(np.vstack((xyz[0], xyz[0, :1])), .017, seal, "rubber")
+            b((0, .278, .054), (.315, .31, .296), leather, "hair", 20, 10)
+            for s in (-1, 1):
+                b((s*.285, .22, -.045), (.062, .087, .058), "ef915c", "skin", 14, 8)
+                b((s*.278, .301, -.105), (.043, .112, .053), leather, "hair", 14, 8, tilt=s*.17)
+                # Padded ear guards with concentric brass fasteners.
+                for x, r, shade, kind in [(.319,.113,seal,"rubber"), (.349,.086,shell,"paint"),
+                                          (.369,.053,GOLD,"metal"), (.381,.028,seal,"rubber")]:
+                    b((s*x,.241,.014), (.031,r,r), shade, kind, 12, 7)
+                # Tinted racing glass picks up a complementary team colour.
+                glass = {"otto": "553081", "vince": "a24227"}[self.key]
+                for z, radius, shade, kind in [(-.211,.116,seal,"rubber"), (-.231,.107,GOLD,"metal"),
+                                               (-.247,.092,glass,"paint")]:
+                    b((s*.122,.528,z), (radius,.78*radius,.048), shade, kind,
+                      16, 8, turn=-s*.32, power=.81)
+                b((s*.122-.019,.557,-.294), (.023,.009,.006), "90ebf7", "eye", 12, 5, tilt=.37)
+            b((0,.527,-.243), (.049,.019,.021), seal, "rubber", 12, 6)
         if self.key != "manny":
             reach, curl, size = {
-                "lou": (.158, .042, .022),
+                "lou": (.165, .047, .03),
                 "vince": (.184, .073, .019),
                 "otto": (.164, .017, .038),
             }[self.key]
@@ -345,8 +378,8 @@ class Cast:
             self.stroke([(s*x,y,z) for x,y,z in [
                 (0,.16,-.299),(.033,.166,-.295),(.067,.159,-.284),(.101,.156,-.269),
                 (.13,.166,-.253),(.15,.183,-.243),(.155,.2,-.236),(.15,.211,-.232)]],
-                [.019,.031,.034,.029,.022,.014,.008,.001], "41212a", "hair", 12)
-        b((0,.214,-.291), (.077,.06,.071), "ffab7a", "skin", 22, 12, taper=.17)
+                [.023,.039,.043,.041,.033,.023,.013,.002], "41212a", "hair", 12)
+        b((0,.214,-.291), (.093,.077,.085), "ffab7a", "skin", 22, 12, taper=.17)
 
     def face(self):
         key = self.key
@@ -355,10 +388,10 @@ class Cast:
         # Sculpt in local neck space. The cheek mask is a separate, shallow
         # volume on the hood, with the inset eyes pivoting on its surface.
         color, iris = {
-            "lou": ("ffc58d", "178651"),
+            "lou": ("ffc58d", "1275bb"),
             "otto": ("e59a6c", "98582b"),
             "vince": ("ed9969", "884bc2"),
-            "manny": ("ffb680", "087e96"),
+            "manny": ("ffb680", "1463bc"),
             "remy": ("904f36", "087981"),
             "porto": ("ffb880", "ac511d"),
             "pippa": ("ffbe91", "7544a0"),
@@ -366,8 +399,8 @@ class Cast:
             "shelby": ("92ca63", "416c42"),
             "axle": ("e2ecec", "317285"),
             "banana": ("804032", "944721"),
-            "baron": ("eb8a37", "a54a1b"),
-            "boo": ("ebe5ff", "774cc7"),
+            "baron": ("31824c", "bb381a"),
+            "boo": ("fff8fc", "523265"),
             "hush": ("e83653", "165565"),
         }[key]
         cap = key in ("porto", "pippa")
@@ -423,59 +456,38 @@ class Cast:
             # Rounded bell, scalloped gills, a piping roll and embroidered
             # petal rosettes. Each sits on the curved dome tangent.
             pink = key == "pippa"
-            crown = "ed5591" if pink else "ff7940"
-            petals = "ffe3bd" if pink else "fff1d4"
-            b((0, 0.398, 0.01), (0.374, 0.068, 0.351), CREAM, "fabric", 36, 10, power=0.86)
-            b((0, 0.487, 0.013), (0.382, 0.205, 0.354), crown, "fabric", 36, 18, power=0.86)
-            b((0, 0.363, 0), (0.351, 0.031, 0.331), "a13261" if pink else "ba4426", "fabric", 28, 6)
-            for i in range(7):
-                a = 2 * pi * i / 7
-                x, z = 0.37 * sin(a), -0.346 * cos(a) + 0.013
-                for j in range(5):
-                    t = 2 * pi * j / 5
-                    b(
-                        (x + 0.039 * sin(t) * cos(a), 0.505 + 0.037 * cos(t), z + 0.039 * sin(t) * sin(a)),
-                        (0.029, 0.033, 0.013),
-                        petals,
-                        "fabric",
-                        8,
-                        5,
-                        turn=-a,
-                    )
-                b(
-                    (x + 0.01 * sin(a), 0.505, z - 0.01 * cos(a)),
-                    (0.024, 0.024, 0.014),
-                    GOLD,
-                    "metal",
-                    8,
-                    5,
-                    turn=-a,
-                )
+            crown = "ed5591" if pink else "fff9ed"
+            b((0,.393,.01), (.376,.069,.352), CREAM, "fabric", 36, 10, power=.86)
+            b((0,.499,.013), (.396,.222,.367), crown, "fabric", 40, 20, power=.9)
+            # Curved inlays reach into the cap, including on the rear view.
+            for i in range(6):
+                a = 2*pi*i/6
+                b((.379*sin(a),.51,.013-.35*cos(a)), (.122,.116,.047),
+                  "fff6e8" if pink else "eb2339", "fabric", 18, 10, turn=-a)
             if pink:
                 for s in (-1, 1):
-                    self.active = self.node("Wob_Braid" + str(s), (s * 0.256, 0.345, 0.092), self.head)
+                    self.active = self.node("Wob_Braid" + str(s), (s * 0.29, 0.345, 0.064), self.head)
                     for j in range(4):
                         b(
-                            (s * (0.036 * j + 0.015 * (-1) ** j), -0.071 * j, 0.014 * j),
+                            (s * (0.041 * j + 0.015 * (-1) ** j), -0.071 * j, 0.014 * j),
                             (0.072 - 0.005 * j, 0.072, 0.064),
                             "d33474" if j % 2 else "ff80ae",
                             "hair",
                             12,
                             7,
                         )
-                    b((s * 0.108, -0.244, 0.044), (0.054, 0.028, 0.06), GOLD, "metal", 10, 6)
-                    b((s * 0.119, -0.295, 0.05), (0.068, 0.065, 0.062), crown, "hair", 12, 7)
+                    b((s * 0.123, -0.244, 0.044), (0.054, 0.028, 0.06), GOLD, "metal", 10, 6)
+                    b((s * 0.134, -0.295, 0.05), (0.068, 0.065, 0.062), crown, "hair", 12, 7)
                 self.active = self.head
             else:
-                b((0.018, 0.684, 0.035), (0.074, 0.033, 0.065), TURQ, "fabric", 14, 7)
-                b((0.068, 0.704, 0.041), (0.088, 0.024, 0.049), "3bc8a2", "fabric", 12, 7, tilt=0.36)
+                b((0,.7,.014), (.131,.028,.128), "eb2339", "fabric", 20, 8)
         if key == "boo":
             # A swept crest gives the pearl spirit a readable rear silhouette.
             for j in range(3):
                 b(
-                    (0.065 * j, 0.5 + 0.022 * j, 0.033 + 0.05 * j),
+                    (0.077 * j, 0.5 + 0.038 * j, 0.033 + 0.05 * j),
                     (0.12 - 0.02 * j, 0.105, 0.126),
-                    "ddd5ff",
+                    "bdb1fc",
                     "skin",
                     14,
                     9,
@@ -525,7 +537,7 @@ class Cast:
             if key == "banana":
                 for s in (-1, 1):
                     b((s * 0.121, 0.337, -0.241), (0.129, 0.136, 0.061), cheek, fur, 20, 12, tilt=s * 0.25)
-                    b((s * 0.334, 0.274, 0.01), (0.098, 0.105, 0.062), "884032", fur, 16, 10)
+                    b((s * 0.334, 0.274, 0.01), (0.109, 0.113, 0.062), "884032", fur, 16, 10)
                     b((s * 0.351, 0.277, -0.03), (0.062, 0.069, 0.038), "ed9160", fur, 12, 8)
                     for j in range(3):
                         b(
@@ -552,7 +564,7 @@ class Cast:
                 for j in range(3):
                     b(
                         (0.062 * (j - 1), 0.579 - 0.021 * j, -0.036),
-                        (0.07, 0.127 - 0.013 * j, 0.088),
+                        (0.083, 0.141 - 0.013 * j, 0.088),
                         "90442b",
                         "hair",
                         14,
@@ -597,8 +609,8 @@ class Cast:
                             tilt=s * 0.43,
                         )
                     b(
-                        (s * 0.161, 0.132, -0.383),
-                        (0.024, 0.046, 0.022),
+                        (s * 0.157, 0.143, -0.389),
+                        (0.029, 0.054, 0.025),
                         CREAM,
                         "skin",
                         12,
@@ -621,8 +633,8 @@ class Cast:
                 for j in range(5):
                     b(
                         (0, 0.266 + 0.249 * cos(j * 0.55), 0.264 * sin(j * 0.55)),
-                        (0.065, 0.091 - 0.009 * j, 0.08),
-                        "1c9f79",
+                        (0.074, 0.122 - 0.009 * j, 0.08),
+                        "008576" if j % 2 else "00aa8c",
                         "skin",
                         14,
                         9,
@@ -715,13 +727,40 @@ class Cast:
                 raise ValueError((key, x, y))
             return hit.z
 
+        # Decorative fittings follow the actual curvature of the completed sculpt.
+        if key == "hush":
+            # Twin sound waves on the padded hood.
+            for side in (-1, 1):
+                for i, length in enumerate((.034, .052, .024)):
+                    x = side * (.019 + i * .033)
+                    b((x, .494, surface(x, .494)), (.013, length, .014),
+                      CREAM, "fabric", 10, 6)
+        if key == "shelby":
+            # Fan of shell panels wrapping around the rear of the jacket.
+            self.active = self.jacket
+            for angle in np.arange(6) * pi / 3:
+                path = [(r*.272*cos(angle), .231+r*.248*sin(angle),
+                         .197+.113*np.sqrt(1-r*r)) for r in np.linspace(.34,.97,9)]
+                self.stroke(path, .009, "ffbb40", "paint")
+            b((0,.231,.304), (.103,.094,.021), GOLD, "metal", 16, 7)
+            b((0,.231,.319), (.081,.076,.016), SUITS[key], "paint", 16, 7)
+            self.active = self.head
         for s in (-1, 1):
             # Gentle arch instead of a scowl. Separate catchlights and
             # dark lash line stay together throughout the blink.
             x = eye_x * s
             z = surface(x, eye_y) - 0.004
             self.active = self.node("Eye_L" if s < 0 else "Eye_R", (x, eye_y, z), self.head)
-            wide = 1.02 if cap else 1.17 if reptile or heavy else 1.12
+            if cap:
+                # A slender iris keeps the dark oval readable in daylight.
+                b((0,0,0), (.031,.055,.017), INK, "eye", 18, 12)
+                b((0,-.003,-.008), (.027,.048,.014), iris, "eye", 18, 12)
+                b((0,.004,-.014), (.024,.041,.013), "241932", "eye", 16, 10)
+                b((-.006,.024,-.026), (.008,.012,.004), "fffdf3", "eye", 10, 6)
+                b((.009,-.017,-.025), (.004,.006,.003), "ffceab", "eye", 8, 5)
+                self.active = self.head
+                continue
+            wide = 1.17 if reptile or heavy else 1.12
             b((0, 0.005, 0.003), (0.059 * wide, 0.077, 0.028), INK, "mouth", 20, 12, turn=-s * 0.26)
             b((0, 0, -0.002), (0.057 * wide, 0.074, 0.03), "fff8e7", "eye", 20, 12, turn=-s * 0.26)
             for y1, z1, r, c in [
@@ -735,17 +774,20 @@ class Cast:
             if key in PILOTS:
                 self.nodes[self.active]["scale"] = [1., 1.045, 1.]
             self.active = self.head
-            if key not in ("hush", "boo", "axle"):
-                slope = .026 if key == "baron" else .009
+            if key not in ("hush", "axle", "porto", "pippa"):
+                slope = .031 if key in ("baron", "boo") else .009
                 path = []
                 for t in np.linspace(-1, 1, 9):
                     u = x + s * t * 0.061
-                    v = eye_y + (.101 if key == "manny" else .098) + slope * t + 0.016 * (1 - t * t)
+                    v = eye_y + (.079 if key in ("manny", "lou") else .098) + slope * t + 0.016 * (1 - t * t)
                     path.append((u, v, surface(u, v) - 0.005))
+                brow = np.array([.002, .01, .014, .016, .016, .016, .014, .01, .002])
+                if heavy or key in ("manny", "lou"):
+                    brow *= 1.55
                 self.stroke(
                     path,
-                    [0.002, 0.01, 0.014, 0.016, 0.016, 0.016, 0.014, 0.01, 0.002],
-                    "542337" if key in PILOTS else "763921" if heavy or cap or key == "remy" else "235548",
+                    brow,
+                    "c73320" if key == "baron" else "391f26" if key in ("manny", "lou") else "542337" if key in PILOTS else "763921" if heavy or cap or key == "remy" else "235548",
                     "mouth",
                 )
             bx = 0.151 if cap else 0.173
@@ -761,16 +803,20 @@ class Cast:
                     8,
                     5,
                 )
+        if key == "boo":
+            for x in (-.075,-.038,0,.038,.075):
+                b((x,.122,surface(x,.122)-.009), (.017,.023,.012),
+                  CREAM, "skin", 10, 7, taper=-.46)
         # Curved smile ribbon wrapped around the muzzle, with a coral tongue.
         span = 0.108 if heavy else 0.095 if reptile else 0.071
         if key == "hush":
             span = 0.046
         if key == "boo":
-            span = 0.082
+            span = 0.115
         if key == "shelby":
             span = 0.073
         if key == "baron":
-            span = 0.084
+            span = 0.108
         if key in PILOTS:
             span = .09
         if key == "remy":
@@ -795,11 +841,11 @@ class Cast:
                 + (0.012 if key in ("hush", "pippa", "boo") else 0.021) * t * t
                 + (0.012 * t if key in ("baron", "banana", "axle") else 0.0)
             )
-            bottom = top - 0.62 * span * (1.0 - t * t)
+            bottom = top - (.86 if key == "boo" else .62) * span * (1.0 - t * t)
             if part == "tongue":
                 top = bottom + 0.224 * span * (1.0 - (x / r) ** 2)
             if part == "teeth":
-                bottom = top - 0.12 * span * (1.0 - (x / r) ** 2)
+                bottom = top - (.38 if key == "banana" else .12) * span * (1.0 - (x / r) ** 2)
             offset = 0.004 if part == "lip" else 0.007
             points = np.array(
                 [

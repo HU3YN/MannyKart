@@ -24,15 +24,15 @@ KIT = {
     "princess": ("ad255c", "136bbc", .202, .246, 0),
     "duchess": ("ac382d", "1b9190", .203, .25, 0),
     "stella": ("32619f", "177aad", .202, .246, 0),
-    "porto": ("ea512e", "a4541c", .493, -.353, .099),
-    "pippa": ("a32362", "7740a2", .493, -.353, .099),
-    "boo": ("6050bb", "774cc7", .471, -.212, .097),
-    "skids": ("ff9123", "086561", .470, -.186, .091),
-    "banana": ("0a838e", "944721", .507, -.227, .111),
-    "baron": ("d94121", "a54a1b", .522, -.231, .105),
-    "shelby": ("eb5d24", "416c42", .492, -.307, .089),
-    "hush": ("008b99", "165565", .488, -.231, .094),
-    "axle": ("ea6032", "317285", .490, -.249, .102),
+    "porto": ("ea512e", "a4541c", 0, 0, 0),
+    "pippa": ("a32362", "7740a2", 0, 0, 0),
+    "boo": ("6050bb", "774cc7", 0, 0, 0),
+    "skids": ("ff9123", "086561", 0, 0, 0),
+    "banana": ("0a838e", "944721", 0, 0, 0),
+    "baron": ("d94121", "a54a1b", 0, 0, 0),
+    "shelby": ("eb5d24", "416c42", 0, 0, 0),
+    "hush": ("008b99", "165565", 0, 0, 0),
+    "axle": ("ea6032", "317285", 0, 0, 0),
     "remy": ("d83b32", "087981", .239, .301, 0),
     "lou": ("f58d24", "178651", 0, 0, 0),
     "otto": ("6140a4", "98582b", 0, 0, 0),
@@ -85,9 +85,12 @@ def fit_eyes(model):
 
 def gear(model, suit):
     """Small raised goggles or side-mounted radio cups, using the same enamel trim."""
+    # Let the distinctive headgear, crests and ear pieces read at grid size.
     if model.key in PILOTS:
         return
     accent, _, y, z, width = KIT[model.key]
+    if not (y or z or width):
+        return
     ink, gold = "19233d", "ffb43a"
     model.active = model.head
     b = model.ball
@@ -98,7 +101,7 @@ def gear(model, suit):
                                             (.039,.052,gold,"metal"),(.050,.035,accent,"paint")]:
                 b((s*(z+offset),y,-.018), (.033,r,r), color, kind, 12, 7)
             continue
-        glass = "126085" if model.key not in ("pippa", "vela", "boo", "axle") else "564398"
+        glass = "126085" if model.key != "vela" else "564398"
         # A short temple band dives under the hat or hair. The curved
         # mounts keep the lenses attached when viewed from the side.
         model.stroke([(s*x, y-drop, z+back) for x,drop,back in [
