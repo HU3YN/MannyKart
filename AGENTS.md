@@ -207,4 +207,4 @@ A track change is meant to change the track, so the replay hashes are not requir
 
 Branch from the latest `main` as `tracks/<short-name>`, push it, and open a pull request into `main`.
 
-For both kinds: don't merge your own pull request, and don't commit `.godot/`, build zips or anything in `builds/`.
+For either kind, you may merge your own pull request after the checks above pass when the project owner authorizes the merge. Do not commit `.godot/`, build zips or anything in `builds/`.
