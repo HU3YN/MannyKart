@@ -26,6 +26,16 @@ func _run() -> void:
 			k.vel = k.heading * k.fspeed
 			k.place = 1 if count%2 == 0 else 6
 			var rig = k.model.driver_rig
+			if c.name == "Boo Neutral":
+				k.finished = true
+				for frame in 100:
+					k._update_transform(1./30.)
+					if not rig.head.global_transform.is_finite() or rig.has_node("Wob_PalmR"):
+						failures += 1
+						break
+				count += 1
+				k.free()
+				continue
 			var left := rig.get_node("Wob_PalmL") as Node3D
 			var right := rig.get_node("Wob_PalmR") as Node3D
 			var ok := true

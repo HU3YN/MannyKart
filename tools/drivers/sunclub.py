@@ -251,11 +251,10 @@ class Cast:
             [(0, 0.05, -0.19), (0, 0.17, -0.213), (0, 0.28, -0.207), (0, 0.39, -0.16)], 0.009, GOLD, "metal"
         )
         for s, side in [(-1, "L"), (1, "R")]:
-            compact = key == "boo"
             self.active = self.node(
-                "Wob_Upper" + side, (s * 0.19 * wide, 0.422, -0.136 if compact else -0.03), self.root
+                "Wob_Upper" + side, (s * 0.19 * wide, 0.422, -0.03), self.root
             )
-            sleeve = "d5d4ff" if compact else suit
+            sleeve = suit
             self.ball(
                 (0, 0, -0.133), (0.087 * wide, 0.085 * wide, 0.21), sleeve, "fabric", 14, 9, power=0.84
             )
@@ -268,22 +267,39 @@ class Cast:
             self.ball((0, 0, -0.202), (0.081 * wide, 0.078 * wide, 0.045), "243654", "fabric", 14, 6)
             self.ball((0, 0, -0.221), (0.081 * wide, 0.077 * wide, 0.016), GOLD, "metal", 14, 6)
             self.active = self.node("Wob_Palm" + side, (s * 0.13, 0.46, -0.50), self.root)
-            self.ball((0, 0, 0), (0.091, 0.083, 0.081), CREAM, "fabric", 14, 9, power=0.85)
-            self.ball((-s * 0.062, 0.035, 0.012), (0.045, 0.047, 0.053), CREAM, "fabric", 12, 7)
-            for k in (-1, 0, 1):
-                self.ball(
-                    (k * 0.042, 0.005, -0.054),
-                    (0.029, 0.057 - 0.006 * abs(k), 0.036),
-                    CREAM,
-                    "fabric",
-                    10,
-                    6,
-                )
+
+    def gloves(self):
+        """Local Z follows the rim tangent, Y points back toward the wrist."""
+        for node, item in enumerate(self.nodes):
+            if not item["name"].startswith("Wob_Palm"):
+                continue
+            # Older drivers bring their palm meshes with the arm pivots.
+            for k in [k for k in self.surface if k[0] == node]:
+                del self.surface[k]
+            self.active = node
+            side = -1 if item["name"].endswith("L") else 1
+            # On the densest inherited bodies, keep the same contour with
+            # fewer samples underneath the glove and around the thumb.
+            compact = self.key in ("riva", "marlo")
+            self.ball((side*.018,.052,0), (.061,.038,.072), CREAM, "fabric", 10 if compact else 14, 6 if compact else 7, power=.82)
+            self.ball((-side*.041,.018,-.032), (.031,.051,.033), CREAM, "fabric", 10 if compact else 12, 5 if self.key == "riva" else 6)
+            # Three curled fingers wrap the front and tuck inside the rim.
+            for index in (-1, 0, 1):
+                z = .043 * index
+                inset = .006 * index**2
+                path = [(side*(x-inset),y,z) for x,y in [
+                    (.035,.052),(.052,.034),(.055,.004),(.046,-.026),
+                    (.022,-.044),(-.007,-.048),(-.030,-.041),(-.042,-.028),
+                    (-.043,-.022)]]
+                self.stroke(path, [.022,.028,.028,.027,.026,.025,.023,.016,.003],
+                            CREAM, "fabric", 6 if compact else 8)
 
     def collar(self):
         key = self.key
         self.active = self.jacket
         cloth = "086b80" if key == "manny" else KIT[key][0]
+        if key == "hush":
+            cloth = "d61b31"
         w = 0.253 if key in BIG else 0.215
         self.ball((0, 0.406, 0), (w, 0.083, 0.213), cloth, "fabric", 20, 9, power=0.79)
         self.ball((0, 0.423, 0), (w + 0.003, 0.018, 0.215), CREAM, "fabric", 20, 6)
@@ -414,7 +430,7 @@ class Cast:
             "pippa": ("ffbe91", "7544a0"),
             "skids": ("54c87c", "086561"),
             "shelby": ("ffbd54", "416c42"),
-            "axle": ("e2ecec", "317285"),
+            "axle": ("a7d6cf", "147c82"),
             "banana": ("804032", "944721"),
             "baron": ("31824c", "bb381a"),
             "boo": ("fff8fc", "523265"),
@@ -463,10 +479,11 @@ class Cast:
         if key == "shelby":
             eye_x, eye_y = .105, .324
         if key == "axle":
-            eye_y = .351
+            eye_x, eye_y = .105, .324
 
         if key == "hush":
-            w, h, depth = 0.327, 0.312, 0.298
+            w, h, depth = .313, .333, .305
+            eye_x, eye_y = .101, .292
 
         b(
             (0, y, 0),
@@ -514,34 +531,11 @@ class Cast:
             for side in (-1, 1):
                 b((side*.325,.177,0), (.126,.071,.086), color, "skin", 18, 10, tilt=side*.44)
         if key == "hush":
-            b((0, 0.247, -0.202), (0.276, 0.25, 0.132), "862545", "fabric", 28, 16)
-            b((0, 0.25, -0.221), (.249,.242,.125), "fff1d2", "plastic", 38, 22, power=.96)
-            for s in (-1, 1):
-                b((s * 0.316, 0.251, 0), (0.052, 0.115, 0.11), "213353", "rubber", 16, 10)
-                b((s * 0.349, 0.251, 0), (0.035, 0.087, 0.085), TURQ, "paint", 14, 8)
-                b((s * 0.379, 0.251, 0), (0.013, 0.051, 0.05), GOLD, "metal", 12, 8)
-                b(
-                    (s * 0.176, 0.504, 0),
-                    (0.066, 0.099, 0.074),
-                    CHERRY,
-                    "fabric",
-                    14,
-                    9,
-                    tilt=-s * 0.48,
-                    taper=0.36,
-                )
-            self.stroke(
-                [
-                    (0, 0.518, -0.15),
-                    (0, 0.568, 0),
-                    (0, 0.516, 0.16),
-                    (0, 0.405, 0.266),
-                    (0, 0.25, 0.302),
-                    (0, 0.1, 0.266),
-                ],
-                0.008,
-                "ff896d",
-            )
+            # Padded hood, russet strap and the porcelain mask.
+            b((0,.251,0), (.323,.065,.31), "965235", "fabric", 36, 10, power=.72)
+            b((0,.449,.173), (.223,.119,.204), color, "fabric", 26, 14, tilt=.16)
+            b((0,.247,-.208), (.273,.308,.129), "942133", "fabric", 36, 20)
+            b((0,.249,-.228), (.266,.302,.132), "fffaf5", "plastic", 44, 26)
         if reptile or heavy:
             cheek = {
                 "banana": "f1b072",
@@ -675,19 +669,11 @@ class Cast:
                             10,
                             6,
                         )
-            if key == "axle":
-                # Bone visor with recessed sockets and a segmented jaw.
-                for side in (-1, 1):
-                    b((side*.114,.35,-.199), (.111,.114,.081), "70859a", "rubber", 28, 16)
-                    b((side*.114,.35,-.21), (.099,.102,.082), "28314a", "rubber", 28, 16)
-                    b((side*.278,.253,0), (.053,.071,.069), GOLD, "metal", 14, 8)
-                for i in range(-2,3):
-                    b((.057*i,.091+.005*i*i,-.375+.008*i*i), (.03,.04,.025),
-                      "fff6d9", "skin", 16, 9, power=.84)
-            if key == "shelby":
-                # Short brim on an amber terrapin with a visible shell rim.
+            if key in ("axle", "shelby"):
+                # Coordinated terrapin caps and shells, distinguished by colour.
                 b((0,.485,-.151), (.241,.023,.168), SUITS[key], "fabric", 30, 8)
-                b((0,.498,-.047), (.248,.076,.211), "41ac81", "fabric", 30, 10)
+                b((0,.498,-.047), (.248,.076,.211),
+                  "529fd4" if key == "axle" else "41ac81", "fabric", 30, 10)
                 self.active = self.jacket
                 b((0, 0.231, 0.172), (0.29, 0.266, 0.105), CREAM, "skin", 20, 12)
                 b((0, 0.231, 0.197), (0.272, 0.248, 0.113), SUITS[key], "paint", 20, 12)
@@ -745,14 +731,7 @@ class Cast:
             return hit.z
 
         # Decorative fittings follow the actual curvature of the completed sculpt.
-        if key == "hush":
-            # Twin sound waves on the padded hood.
-            for side in (-1, 1):
-                for i, length in enumerate((.034, .052, .024)):
-                    x = side * (.019 + i * .033)
-                    b((x, .494, surface(x, .494)), (.013, length, .014),
-                      CREAM, "fabric", 10, 6)
-        if key == "shelby":
+        if key in ("axle", "shelby"):
             # Fan of shell panels wrapping around the rear of the jacket.
             self.active = self.jacket
             for angle in np.arange(6) * pi / 3:
@@ -768,17 +747,43 @@ class Cast:
             x = eye_x * s
             z = surface(x, eye_y) - 0.004
             self.active = self.node("Eye_L" if s < 0 else "Eye_R", (x, eye_y, z), self.head)
-            if key in ("boo","hush","axle"):
-                scale = {"boo":[1.11,1.02,1.], "hush":[1.52,1.26,1.], "axle":[1.58,1.18,1.]}
-                self.nodes[self.active]["scale"] = scale[key]
-                iris = {"boo":"4e385f", "hush":"185362", "axle":"ffac23"}[key]
-                # Lift a broad, soft catchlight on the dark oval eyes.
+            if key == "hush":
+                # Project a bevel onto the curved mask. The inner lip is
+                # shaded under the top edge, with ivory bounce at the base.
+                count = 32
+                angle = np.arange(count) * 2*pi/count
+                rings, shades = [], []
+                for radius, lift, shade in [
+                    (1.,.001,"c8bdba"),(.96,.005,"a5a0a6"),
+                    (.91,.006,"413844"),(.87,.005,"211a25"),
+                    (.56,.004,"181420"),(.24,.004,"12101a")]:
+                    u = .074 * radius * np.cos(angle)
+                    v = .104 * radius * np.sin(angle)
+                    depth = [surface(x+dx,eye_y+dy)-z-lift for dx,dy in zip(u,v)]
+                    rings.append(np.column_stack((u,v,depth)))
+                    shades.append(tint(shade)*(1.-.39*np.sin(angle[:,None])))
+                rings = np.array(rings)
+                tangents = np.roll(rings,-1,axis=1)-np.roll(rings,1,axis=1)
+                normals = unit(np.cross(np.gradient(rings,axis=0),tangents))
+                i = np.arange(count*(len(rings)-1))
+                j = i-i%count+(i+1)%count
+                last = count*(len(rings)-1)
+                fan = np.arange(1,count-1)+last
+                faces = np.vstack([np.stack([i,i+count,j],1),
+                                   np.stack([j,i+count,j+count],1),
+                                   np.stack([np.full_like(fan,last),fan+1,fan],1)])
+                self.add("mouth", rings.reshape(-1,3), normals.reshape(-1,3), faces, np.vstack(shades))
+                self.active = self.head
+                continue
+            if key == "boo":
+                self.nodes[self.active]["scale"] = [1.11,1.02,1.]
+                iris = "4e385f"
                 b((-.009,.021,-.027), (.011,.014,.004), "fffefa", "eye", 14, 8)
-            if cap or key in ("boo","hush","axle"):
+            if cap or key == "boo":
                 # A slender iris keeps the dark oval readable in daylight.
                 b((0,0,0), (.031,.055,.017), INK, "eye", 18, 12)
                 b((0,-.003,-.008), (.027,.048,.014), iris, "eye", 18, 12)
-                b((0,.004,-.014), (.024,.041,.013), "583548" if key == "axle" else "241932", "eye", 16, 10)
+                b((0,.004,-.014), (.024,.041,.013), "17131b", "eye", 16, 10)
                 if cap:
                     b((-.006,.024,-.026), (.008,.012,.004), "fffdf3", "eye", 10, 6)
                 b((.009,-.017,-.025), (.004,.006,.003), "ffceab", "eye", 8, 5)
@@ -795,12 +800,12 @@ class Cast:
                 b((-s * 0.007, y1, z1), (r * wide, r * 1.32, 0.016), c, "eye", 18, 10, turn=-s * 0.21)
             b((-0.015 - s * 0.006, 0.028, -0.05), (0.014, 0.016, 0.006), "fffefd", "eye", 10, 7)
             b((0.013 - s * 0.008, -0.024, -0.048), (0.006, 0.007, 0.004), "ffebb3", "eye", 8, 5)
-            if key in ("banana","shelby","skids"):
+            if key in ("banana","shelby","skids","axle"):
                 self.nodes[self.active]["scale"] = [.97,1.07,1.]
             if key in PILOTS:
                 self.nodes[self.active]["scale"] = [1., 1.045, 1.]
             self.active = self.head
-            if key not in ("hush", "axle", "porto", "pippa"):
+            if key not in ("porto", "pippa"):
                 slope = .034 if key == "baron" else .005 if key == "banana" else .009
                 path = []
                 for t in np.linspace(-1, 1, 9):
@@ -816,7 +821,7 @@ class Cast:
                     "c73320" if key == "baron" else "391f26" if key in ("manny", "lou") else "542337" if key in PILOTS else "763921" if heavy or cap or key == "remy" else "235548",
                     "mouth",
                 )
-            if key in ("skids", "banana", "shelby"):
+            if key in ("skids", "banana", "shelby", "axle"):
                 continue
             bx = 0.151 if cap else 0.173
             by = eye_y - (0.156 if heavy else 0.136 if reptile else 0.069)
@@ -843,15 +848,7 @@ class Cast:
                 b((x,.216,surface(x,.216)-.009), (.021,.029,.012),
                   CREAM, "skin", 16, 10, taper=-.45)
         if key == "hush":
-            for side in (-1,1):
-                x = side*.149
-                b((x,.19,surface(x,.19)-.002), (.03,.014,.007), "f99580",
-                  "skin", 18, 8, turn=-side*.38)
-            self.stroke([(x,.146+6*x*x,surface(x,.146+6*x*x)-.005)
-                         for x in np.linspace(-.05,.05,13)],
-                        .001+.008*np.sin(np.linspace(0,pi,13)), INK, "mouth", 10)
-            return
-        if key == "axle":
+            b((0,.106,surface(0,.106)-.003), (.021,.026,.01), "1a1520", "mouth", 20, 12)
             return
         # Curved smile ribbon wrapped around the muzzle, with a coral tongue.
         span = 0.108 if heavy else 0.095 if reptile else 0.071
@@ -859,7 +856,7 @@ class Cast:
             span = .137
         if key == "banana":
             span = .123
-        if key == "shelby":
+        if key in ("shelby", "axle"):
             span = 0.073
         if key == "baron":
             span = 0.108
@@ -878,7 +875,7 @@ class Cast:
             ("tongue", span * 0.63, "fb7770"),
             ("teeth", span * 0.78, CREAM),
         ]:
-            if part == "teeth" and key in ("pippa", "boo", "shelby"):
+            if part == "teeth" and key in ("pippa", "boo", "shelby", "axle"):
                 continue
             x = np.linspace(-r, r, 21)
             t = x / span
@@ -989,7 +986,8 @@ def bake(source):
         model.uniform()
         model.face()
     elif star:
-        model.uniform()
+        if key != "boo":
+            model.uniform()
         if key in CUSTOM:
             model.face()
             if key in PILOTS:
@@ -1006,7 +1004,9 @@ def bake(source):
     if key not in CUSTOM:
         fit_eyes(model)
     gear(model, SUITS[key])
-    model.collar()
+    if key != "boo":
+        model.gloves()
+        model.collar()
     model.save(target / "pit.glb")
     enamel(target / "pit.glb")
 
