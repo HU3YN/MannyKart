@@ -856,7 +856,7 @@ class Cast:
         if key in PILOTS:
             span = .09
         if key == "remy":
-            span = .087
+            span = .105
         if key == "pippa":
             span = 0.067
         if key not in PILOTS:
@@ -969,6 +969,36 @@ def enamel(path):
     path.write_bytes(raw)
 
 
+def original_faces(model):
+    # Half-width, opening, and corner lift in neck space. Preserve the original
+    # lip topology and wrap the expanded grin around the cheek surface.
+    smiles = {
+        "juke": (1.19, 1.36, -.007), "vela": (1.07, 1.32, .006),
+        "brick": (1.10, 1.20, -.007), "riva": (1.16, 1.32, .006),
+        "sorrel": (1.12, 1.35, .005), "pella": (1.13, 1.4, .009),
+        "cedar": (1.03, 1.16, -.005), "pip": (1.17, 1.30, .006),
+        "mochi": (1.09, 1.44, -.006), "rook": (1.15, 1.34, .011),
+        "sol": (1.28, 1.25, -.004), "bram": (1.16, 1.23, .005),
+    }
+    if model.key not in smiles:
+        return
+    shells = []
+    for (node, mat), parts in model.surface.items():
+        if node == model.head and model.materials[mat]["name"].startswith("skin"):
+            shells.extend(BVHTree.FromPolygons(p, f, all_triangles=True) for p, _, f, _ in parts)
+    width, height, lift = smiles[model.key]
+    for points, normals, _, _ in model.surface[model.head, model.palette["mouth"]]:
+        top = points[:23, 1].copy()
+        u = np.tile(np.linspace(-1., 1., 23), len(points)//23)
+        points[:, 0] *= width
+        points[:, 1] += (height-1.) * (points[:, 1] - np.resize(top, len(u))) + lift*u
+        for pos, normal in zip(points, normals):
+            hits = [tree.ray_cast(Vector((pos[0], pos[1], -1)), Vector((0,0,1))) for tree in shells]
+            hit, n, _, _ = min((h for h in hits if h[0] is not None), key=lambda h:h[3])
+            pos[2] = hit.z - .006
+            normal[:] = unit(np.array(n)*.36 - [0.,0.,1.])
+
+
 def bake(source):
     star = source.name != "pit.glb"
     key = source.stem.split()[0] if star else source.parent.name
@@ -998,6 +1028,7 @@ def bake(source):
         fit_eyes(model)
     if key in ("princess", "duchess", "stella"):
         fit_royal_face(model)
+    original_faces(model)
     gear(model, SUITS[key])
     if key != "boo":
         model.gloves()
