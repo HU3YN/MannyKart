@@ -3,40 +3,39 @@ import numpy as np
 from portrait import tint, unit
 
 PILOTS = {"manny", "lou", "otto", "vince"}
-# Scarf, iris, raised lens centre height and depth, lens half-width.
-# A zero lens width reserves room for glasses, crowns or existing goggles.
+# Scarf and iris colours. Only radio-equipped drivers get extra headgear.
 KIT = {
-    "juke": ("188eaa", "087492", .485, -.266, .105),
-    "vela": ("ff8e31", "613d99", .469, -.264, .091),
-    "brick": ("f19a20", "b25625", .508, -.231, .115),
-    "riva": ("f5544c", "167ead", .478, -.298, .096),
-    "sorrel": ("e68838", "108b86", .274, .305, 0),
-    "pella": ("019782", "17845c", .441, -.235, .092),
-    "marlo": ("e96030", "187492", .222, .298, 0),
-    "cedar": ("ffac30", "118576", .438, -.203, .104),
-    "pip": ("1d83a3", "85459c", .241, .292, 0),
-    "mochi": ("246ab4", "853a8e", .393, -.251, .094),
-    "rook": ("ed5332", "227ab1", .477, -.348, .110),
-    "sol": ("178e9a", "a85819", .451, -.229, .109),
-    "lumi": ("f98432", "cb751d", .215, .308, 0),
-    "bram": ("da4524", "289a89", .407, -.216, .098),
-    "zuzu": ("1b89ae", "963659", .397, -.207, .099),
-    "princess": ("ad255c", "136bbc", .202, .271, 0),
-    "duchess": ("ac382d", "1b9190", .203, .274, 0),
-    "stella": ("32619f", "177aad", .202, .271, 0),
-    "porto": ("ea512e", "a4541c", 0, 0, 0),
-    "pippa": ("a32362", "7740a2", 0, 0, 0),
-    "boo": ("6050bb", "774cc7", 0, 0, 0),
-    "skids": ("ff9123", "086561", 0, 0, 0),
-    "banana": ("0a838e", "944721", 0, 0, 0),
-    "baron": ("d94121", "a54a1b", 0, 0, 0),
-    "shelby": ("eb5d24", "416c42", 0, 0, 0),
-    "hush": ("008b99", "165565", 0, 0, 0),
-    "axle": ("ea6032", "317285", 0, 0, 0),
-    "remy": ("d83b32", "087981", .239, .301, 0),
-    "lou": ("f58d24", "178651", 0, 0, 0),
-    "otto": ("6140a4", "98582b", 0, 0, 0),
-    "vince": ("eab331", "884bc2", 0, 0, 0),
+    "juke": ("188eaa", "087492"),
+    "vela": ("ff8e31", "613d99"),
+    "brick": ("f19a20", "b25625"),
+    "riva": ("f5544c", "167ead"),
+    "sorrel": ("e68838", "108b86"),
+    "pella": ("019782", "17845c"),
+    "marlo": ("e96030", "187492"),
+    "cedar": ("ffac30", "118576"),
+    "pip": ("1d83a3", "85459c"),
+    "mochi": ("246ab4", "853a8e"),
+    "rook": ("ed5332", "227ab1"),
+    "sol": ("178e9a", "a85819"),
+    "lumi": ("f98432", "cb751d"),
+    "bram": ("da4524", "289a89"),
+    "zuzu": ("1b89ae", "963659"),
+    "princess": ("ad255c", "136bbc"),
+    "duchess": ("ac382d", "1b9190"),
+    "stella": ("32619f", "177aad"),
+    "porto": ("ea512e", "a4541c"),
+    "pippa": ("a32362", "7740a2"),
+    "boo": ("6050bb", "774cc7"),
+    "skids": ("ff9123", "086561"),
+    "banana": ("0a838e", "944721"),
+    "baron": ("d94121", "a54a1b"),
+    "shelby": ("eb5d24", "416c42"),
+    "hush": ("008b99", "165565"),
+    "axle": ("ea6032", "317285"),
+    "remy": ("d83b32", "087981"),
+    "lou": ("f58d24", "178651"),
+    "otto": ("6140a4", "98582b"),
+    "vince": ("eab331", "884bc2"),
 }
 
 
@@ -65,6 +64,22 @@ def fit_eyes(model):
         model.active = node
         side = -1 if item["name"] == "Eye_L" else 1
         scale = np.clip(width / .112, .88, 1.16)
+        if key not in ("princess", "stella", "duchess"):
+            # A larger white crescent around a single coloured iris reads at grid size.
+            scale = .55 * scale + .52
+            turn = -.31 * side
+            for y, z, rx, ry, depth, shade, kind in [
+                (.004, .004, .064, .085, .032, "3b2030", "mouth"),
+                (0., -.002, .062, .081, .033, "fff9ec", "eye"),
+                (.001, -.026, .044, .062, .019, "24152b", "eye"),
+                (-.002, -.030, .041, .057, .018, iris, "eye"),
+                (.005, -.037, .031, .043, .016, "19142b", "eye"),
+            ]:
+                offset = -side * .009 if rx < .05 else 0.
+                model.ball((offset, y, z), (rx*scale, ry*scale, depth), shade,
+                           kind, 16, 8, turn=turn)
+            model.ball((-.012-side*.009, .025, -.051), (.013,.014,.005), "ffffff", "eye", 10, 6)
+            continue
         tilt = -.27 * side
         if key in ("princess", "stella", "duchess"):
             tilt += -.16 if key == "duchess" else .16
@@ -110,56 +125,18 @@ def fit_royal_face(model):
 
 
 def gear(model, suit):
-    """Small raised goggles or side-mounted radio cups, using the same enamel trim."""
-    # Let the distinctive headgear, crests and ear pieces read at grid size.
-    if model.key in PILOTS:
+    """Radio cup height and distance from the centre of the head."""
+    mounts = {
+        "sorrel": (.274, .305), "pip": (.241, .292), "remy": (.239, .301),
+        "princess": (.202, .271), "duchess": (.203, .274), "stella": (.202, .271),
+    }
+    if model.key not in mounts:
         return
-    accent, _, y, z, width = KIT[model.key]
-    if not (y or z or width):
-        return
+    y, z = mounts[model.key]
+    accent = KIT[model.key][0]
     ink, gold = "19233d", "ffb43a"
     model.active = model.head
-    b = model.ball
     for s in (-1, 1):
-        if width == 0:
-            # Here y and z denote the headset height and distance from centre.
-            for offset, r, color, kind in [(0,.093,ink,"fabric"),(.022,.078,suit,"paint"),
-                                            (.039,.052,gold,"metal"),(.050,.035,accent,"paint")]:
-                b((s*(z+offset),y,-.018), (.033,r,r), color, kind, 12, 7)
-            continue
-        glass = "126085" if model.key != "vela" else "564398"
-        # A short temple band dives under the hat or hair. The curved
-        # mounts keep the lenses attached when viewed from the side.
-        model.stroke([(s*x, y-drop, z+back) for x,drop,back in [
-            (1.65*width,0,.024), (1.95*width,.003,.051),
-            (2.20*width,.012,.087), (2.32*width,.033,.135),
-            (2.23*width,.063,.186), (1.70*width,.092,.233),
-        ]], [.023,.025,.025,.024,.023,.012], ink, "fabric", 8)
-        # A continuous bezel profile avoids hidden intersecting spheres.
-        # Each ring is a step from the back seal to the glass centre.
-        profile = [(0.,.086,ink),(.84,.057,ink),(1.,.018,ink),(1.,0.,ink),
-                   (.94,-.016,gold),(.85,-.024,gold),(.79,-.023,ink),
-                   (.76,-.03,glass),(.55,-.048,glass),(0.,-.061,glass)]
-        count = 12 if model.key == "riva" else 16
-        angle = 2 * np.pi * np.arange(count) / count
-        ellipse = np.stack((width*np.cos(angle), width*.78*np.sin(angle)), 1)
-        rings = np.array([np.column_stack((ellipse*r, np.full(count,dz)))
-                          for r,dz,_ in profile])
-        across = np.roll(rings,-1,axis=1) - np.roll(rings,1,axis=1)
-        across[[0,-1]] = across[[1,-2]]
-        normal = unit(np.cross(np.gradient(rings, axis=0), across))
-        normal[0] = (0,0,1)
-        normal[-1] = (0,0,-1)
-        t = -s*.30
-        rot = np.array([[np.cos(t),0,np.sin(t)],[0,1,0],[-np.sin(t),0,np.cos(t)]])
-        xyz = rings.reshape(-1,3) @ rot.T + [s*width*1.04,y,z]
-        i = np.arange(count*(len(profile)-1))
-        j = i - i % count + (i+1) % count
-        tri = np.vstack((np.stack((i,i+count,j),1)[count:],
-                         np.stack((j,i+count,j+count),1)[:-count]))
-        # Winding around the two collapsed poles leaves one fan at each end.
-        colors = np.repeat([tint(c) for _,_,c in profile],count,axis=0)
-        model.add("paint", xyz, normal.reshape(-1,3) @ rot.T, tri, colors)
-        b((s*width*1.04-.014,y+.025,z-.059), (.018,.007,.005), "aceaff", "eye", 8, 5, tilt=.4)
-    if width:
-        b((0,y,z-.019), (.042,.018,.026), ink, "fabric", 10, 6)
+        for offset, r, color, kind in [(0,.093,ink,"fabric"),(.022,.078,suit,"paint"),
+                                       (.039,.052,gold,"metal"),(.050,.035,accent,"paint")]:
+            model.ball((s*(z+offset),y,-.018), (.033,r,r), color, kind, 12, 7)
