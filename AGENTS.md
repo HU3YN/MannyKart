@@ -1,18 +1,13 @@
 # AGENTS.md: rules for AI agents in this repo
 
 Manny Kart is an original kart racer in **Godot 4.7** (standard build, not .NET; tested with 4.7.2),
-renderer Forward+. Four kinds of work share this repo, each on its own branches:
-
-| Work | Owner | Where it lives |
-|---|---|---|
-| Driving, drifting, items, karts, AI, race rules, menus, kart bodies | racing/drifting work (Claude) | everything not listed below |
-| Racer body models (`.glb`) and roster entries | character builder | see `ADDING_RACERS` notes kept with the project; branches `characters/*` |
-| **Animated drivers** | **Astra** | `assets/drivers/`, `scripts/drivers/`, `tools/drivers/`; branches `drivers/*` (section 1) |
-| **Tracks**: layouts, road, scenery, sky and world look | **Astra** | the track files in section 1b; branches `tracks/*` |
+renderer Forward+. Astra maintains the whole repository, including gameplay, UI scripts and assets,
+drivers, karts, tracks, tools, configuration and documentation. The owner authorizes Astra to push
+tested work on topic branches and merge passing pull requests into `main` (section 6).
 
 Keep driver work and track work in separate pull requests.
 
-## 1. What Astra owns
+## 1. Driver and track files
 
 ### 1a. Drivers (create these folders; everything for drivers goes here)
 
@@ -49,47 +44,13 @@ If the file is missing, the game uses its built-in driver exactly as before.
 - New folders for anything new: `assets/tracks/`, `scripts/tracks/`, `tools/tracks/`.
 - The `.uid` and `.import` files next to all of these.
 
-The game has exactly four tracks, in this order: Sunset Lagoon, Redrock Canyon, Frostpeak Pass, Midnight Causeway
-(`Game.TRACK_NAMES` in `scripts/game.gd`). Reshape, restyle and redecorate them freely. Adding a fifth track or renaming one
-needs changes in read-only files (`game.gd`, the menus), so put a new layout in the pull request as a proposal (for example
-a new function in `tracks_extra.gd` that nothing calls yet) and say what wiring it needs.
+Use `Game.TRACK_NAMES` and `Game.track_def()` for the current roster of courses. When adding or
+renaming courses, check the menu, cup assignments, saved records and race modes that use track indices.
 
-## 2. Read-only for Astra (do not edit, move, rename or delete)
+## 2. Repository-wide work
 
-Everything not listed in section 1 is read-only. In particular these exact paths:
-
-**Driver contract (read it, never change it):**
-`scripts/driver_state.gd` (class `DriverState`), `scripts/driver_rig.gd` (class `DriverRig`),
-`scripts/kart.gd` (class `Kart`), `scripts/kart_model.gd` (class `KartModel`).
-
-**Game code:**
-`scripts/ai_driver.gd`, `scripts/engine_audio.gd`, `scripts/game.gd`, `scripts/hud.gd`, `scripts/item_box.gd`,
-`scripts/items.gd`, `scripts/menu_stage.gd`, `scripts/menu_transition.gd`, `scripts/menu_ui.gd`,
-`scripts/mesh_builder.gd`, `scripts/projectiles.gd`, `scripts/race.gd`, `scripts/title.gd`, `scripts/util.gd`,
-`scripts/ui/branding.gd`, `scripts/ui/launch_overlay.gd`, `scripts/ui/menu_backdrop.gdshader`,
-`scripts/ui/panel.gdshader`, `scripts/ui/wordmark.gd`, `scripts/ui/wordmark_foil.gdshader`,
-and every `*.gd.uid` / `*.gdshader.uid` next to them.
-
-**Scenes and shaders:** `scenes/race.tscn`, `scenes/title.tscn`, and every file in `shaders/` that is not a track shader
-from section 1b: `burst`, `flame`, `fx_sprite`, `goo`, `hud_icon_mask`, `hud_pos`, `hud_slot`, `item_box`, `kart_model`,
-`shard`, `shield`, `skid`, `spark_glow`, `speed_shell`, `speedblur`, `speedlines` (each `shaders/<name>.gdshader`).
-
-**Assets:** `assets/models/karts/`, `assets/models/racers/`, `assets/audio/`, `assets/fonts/`, and `assets/ui/` except `assets/ui/tracks/`.
-
-**Tools:** `tools/audio_check.gd`, `tools/audio_dsp.py`, `tools/audio_frontend.py`, `tools/audio_inst.py`,
-`tools/char_shot.gd`, `tools/drive_replay_check.gd`, `tools/drive_replay_check.tscn`, `tools/fe_launch_frames.gd`,
-`tools/fe_loading_shots.gd`, `tools/fe_menu_perf.gd`, `tools/fe_track_stills.gd`, `tools/fe_wordmark_test.gd`,
-`tools/gem_shot.gd`, `tools/gen_audio.py`, `tools/gp_check.gd`, `tools/handling_check.gd`, `tools/handling_check.tscn`,
-`tools/input_check.gd`, `tools/lineup.gd`, `tools/lineup.tscn`, `tools/mechanics_check.gd`, `tools/mechanics_check.tscn`,
-`tools/model_preview.gd`, `tools/perf_probe.gd`, `tools/props_lineup.gd`, `tools/race_input_check.gd`,
-`tools/race_watch.gd`, `tools/road_closeup.gd`, `tools/start_check.gd`, `tools/track_check.gd`, `tools/track_check.tscn`,
-`tools/track_preview.py`, and everything in `tools/blender/` except the two props scripts in section 1b.
-
-**Project files:** `project.godot`, `export_presets.cfg`, `default_bus_layout.tres`, `icon.png`, `icon.png.import`,
-`icon.ico`, `.gitignore`, `README.md`, `STATUS.md`, `LICENSES.md`, `AGENTS.md`, and `builds/` (release zips are made from `main` only).
-
-If a driver or a track needs something these files don't give, stop and write down what is missing in the pull request;
-don't change the files above to get it.
+Use focused changes. Keep shared interfaces compatible with their callers or update and test the
+callers together. Preserve local work. Make release archives from `main` only.
 
 ## 3. The driver contract
 
@@ -207,4 +168,16 @@ A track change is meant to change the track, so the replay hashes are not requir
 
 Branch from the latest `main` as `tracks/<short-name>`, push it, and open a pull request into `main`.
 
-For either kind, you may merge your own pull request after the checks above pass when the project owner authorizes the merge. Do not commit `.godot/`, build zips or anything in `builds/`.
+### 6c. UI, gameplay and other work
+
+Branch from the latest `main` using a descriptive topic branch such as `ui/driver-cards`. Test the
+affected workflows before pushing. For UI assets, run the Godot import, inspect the visuals and
+check each screen that uses them. For gameplay changes, run the relevant mechanics, handling
+and race checks. Document intentional changes to replay results.
+
+### 6d. All pull requests
+
+Review the diff, push the tested branch and open a pull request into `main` with the test results.
+Astra may merge after the applicable checks pass. If the merge changes what was tested, rerun
+affected checks before merging. Verify the resulting `main` commit.
+Do not commit `.godot/`, build zips or anything in `builds/`.
