@@ -180,4 +180,4 @@ and race checks. Document intentional changes to replay results.
 Review the diff, push the tested branch and open a pull request into `main` with the test results.
 Astra may merge after the applicable checks pass. If the merge changes what was tested, rerun
 affected checks before merging. Verify the resulting `main` commit.
-Do not commit `.godot/`, build zips or anything in `builds/`.
+Keep `.godot/` out of Git. Astra may commit tested desktop ZIPs to `builds/` on a release branch. Verify each archive and record the source revision before merging.
