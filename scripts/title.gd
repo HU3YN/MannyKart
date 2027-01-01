@@ -37,7 +37,7 @@ const CLASS_INFO := [
 	["The classic arcade speed."],
 	["Flat out. Hold on tight."],
 ]
-const OPT_ROWS := ["Laps", "Graphics", "Music", "Sound FX", "Fullscreen", "Back"]
+const OPT_ROWS := ["Laps", "Graphics", "3D resolution cap", "Sun shadows", "Music", "Sound FX", "Fullscreen", "Back"]
 const VERSION := "v1.2"
 const LEFT := 112.0
 ## The title wordmark: lower-left, at up to this scale of its 168 px design size,
@@ -881,6 +881,8 @@ func _opt_value(row: String) -> String:
 	match row:
 		"Laps": return str(Game.laps)
 		"Graphics": return Game.GRAPHICS_NAMES[Game.graphics]
+		"3D resolution cap": return "%dp" % Game.HEIGHT_LIMITS[Game.height_limit] if Game.height_limit else "Auto"
+		"Sun shadows": return "On" if Game.sun_shadows else "Off"
 		"Music": return "%d%%" % roundi(Game.music_volume * 100)
 		"Sound FX": return "%d%%" % roundi(Game.sfx_volume * 100)
 		"Fullscreen": return "On" if Game.fullscreen else "Off"
@@ -891,6 +893,12 @@ func _opt_change(row: String, d: int) -> void:
 	match row:
 		"Laps": Game.laps = clampi(Game.laps + d, 1, 9)
 		"Graphics": Game.graphics = wrapi(Game.graphics + d, 0, 3)
+		"3D resolution cap":
+			Game.height_limit = wrapi(Game.height_limit + d, 0, Game.HEIGHT_LIMITS.size())
+			get_viewport().scaling_3d_scale = Game.base_3d_scale()
+		"Sun shadows":
+			Game.sun_shadows = not Game.sun_shadows
+			stage.sun.shadow_enabled = Game.sun_shadows
 		"Music": Game.set_volumes(Game.music_volume + d * 0.1, Game.sfx_volume)
 		"Sound FX": Game.set_volumes(Game.music_volume, Game.sfx_volume + d * 0.1)
 		"Fullscreen":
@@ -921,7 +929,7 @@ func _screen_options() -> void:
 	for i in OPT_ROWS.size():
 		var row: String = OPT_ROWS[i]
 		var is_back := row == "Back"
-		var y := 248.0 + i * 94.0 + (16.0 if is_back else 0.0)
+		var y := 218.0 + i * 89.0 + (16.0 if is_back else 0.0)
 		var _draw2 := func(ci: CanvasItem, r: Rect2) -> void:
 			var card := ci as MenuUI.Card
 			if is_back:

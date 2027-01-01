@@ -109,6 +109,10 @@ var speed_class := 1
 var bot_level := 1
 var laps := 3
 var graphics := 1
+var _base_m1 := false
+const HEIGHT_LIMITS := [0, 540, 720, 900, 1080]
+var height_limit := 0
+var sun_shadows := true
 var show_fps := false
 const SETTINGS_VERSION := 3  # bump to reset old heavy video settings
 var music_volume := 0.7
@@ -216,6 +220,9 @@ func _ready() -> void:
 	_setup_fx()
 	load_settings()
 	_parse_args()
+	if OS.get_name() == "macOS":
+		_base_m1 = is_base_m1(OS.get_processor_name(), RenderingServer.get_video_adapter_name())
+	get_window().size_changed.connect(_resize_3d)
 	apply_window()
 
 
@@ -351,6 +358,8 @@ func load_settings() -> void:
 	graphics = clampi(cf.get_value("video", "graphics", graphics), 0, 2)
 	if int(cf.get_value("video", "version", 0)) < SETTINGS_VERSION:
 		graphics = 1  # older builds could leave a heavy preset saved
+	height_limit = clampi(cf.get_value("video", "height_limit", 0), 0, HEIGHT_LIMITS.size() - 1)
+	sun_shadows = bool(cf.get_value("video", "sun_shadows", true))
 	show_fps = bool(cf.get_value("video", "show_fps", false))
 	fullscreen = cf.get_value("video", "fullscreen", fullscreen)
 	music_volume = cf.get_value("audio", "music", music_volume)
@@ -416,6 +425,8 @@ func save_settings() -> void:
 	for id in favorites:
 		cf.set_value("favorites", id, favorites[id])
 	cf.set_value("video", "graphics", graphics)
+	cf.set_value("video", "height_limit", height_limit)
+	cf.set_value("video", "sun_shadows", sun_shadows)
 	cf.set_value("video", "version", SETTINGS_VERSION)
 	cf.set_value("video", "show_fps", show_fps)
 	cf.set_value("video", "fullscreen", fullscreen)
@@ -1168,7 +1179,7 @@ func apply_graphics(env: Environment, sun: DirectionalLight3D = null) -> void:
 	# Laptop path, Low: glow is a chain of full-screen blur passes on the OpenGL renderer.
 	env.glow_enabled = not (laptop and g == 0)
 	if sun:
-		sun.shadow_enabled = true
+		sun.shadow_enabled = sun_shadows
 		# PCF on the laptop path. Only Ultra pays for angular contact shadows.
 		sun.shadow_blur = 1.1 if g > 0 else 1.
 		sun.light_angular_distance = .62 if ultra else 0.
@@ -1211,6 +1222,8 @@ func apply_graphics(env: Environment, sun: DirectionalLight3D = null) -> void:
 ## True on the OpenGL (compatibility) renderer, which Godot falls back to when Vulkan
 ## is missing, and on integrated graphics such as Intel Iris: the laptop path.
 func light_gpu() -> bool:
+	if _base_m1:
+		return true
 	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
 		return true
 	return RenderingServer.get_video_adapter_type() == RenderingDevice.DEVICE_TYPE_INTEGRATED_GPU
@@ -1224,14 +1237,48 @@ func scaling_mode() -> Viewport.Scaling3DMode:
 	return Viewport.SCALING_3D_MODE_BILINEAR
 
 
+static func is_base_m1(cpu: String, gpu: String) -> bool:
+	# Exact matches keep M1 Pro, Max, Ultra and later generations on their own defaults.
+	return cpu.strip_edges() == "Apple M1" or gpu.strip_edges() == "Apple M1"
+
+
+static func m1_scale(preset: int, pixels: Vector2i) -> float:
+	# Limit 3D work in backing pixels. The window and CanvasLayer UI stay native.
+	if preset == 2:
+		return 1.0
+	var budget := 1024000.0 if preset == 0 else 1600000.0
+	var ceiling := 0.7 if preset == 0 else 0.85
+	return clampf(sqrt(budget / maxi(1, pixels.x * pixels.y)), 0.25, ceiling)
+
+
+func _resize_3d() -> void:
+	if height_limit or (_base_m1 and graphics < 2):
+		get_window().scaling_3d_scale = base_3d_scale()
+
+
 func base_3d_scale() -> float:
-	# Integrated graphics start a step lower; the race's slow-frame guard still
-	# steps the 3D resolution down (to 60%) or back up from here.
+	var scale := _preset_scale()
+	if height_limit:
+		var limit := float(HEIGHT_LIMITS[height_limit]) / maxi(1, get_window().size.y)
+		scale = minf(scale, maxf(0.25, limit))
+	return scale
+
+
+func _preset_scale() -> float:
+	if _base_m1:
+		return m1_scale(graphics, get_window().size)
 	if graphics == 0:
 		return 0.7 if light_gpu() else 0.8
 	if graphics == 1 and light_gpu():
 		return 0.85
 	return 1.0
+
+
+func minimum_3d_scale() -> float:
+	# Never let a slow frame increase resolution on a large Retina display.
+	if height_limit or (_base_m1 and graphics < 2):
+		return clampf(base_3d_scale() * 0.8, 0.25, 0.6)
+	return 0.6
 
 
 func ordinal(n: int) -> String:

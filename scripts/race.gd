@@ -478,11 +478,11 @@ func _frame_guard(delta: float) -> void:
 	# Recover sooner under sustained GPU pressure. Keep the conservative
 	# time-only fallback for devices without trustworthy GPU timestamps.
 	var delay := (.45 if _gpu_ms > 24. else .95) if timed else 1.5
-	if _slow_t > delay and sc > 0.61:
+	if _slow_t > delay and sc > Game.minimum_3d_scale() + 0.01:
 		if Time.get_ticks_msec() / 1000.0 - _guard_raised_t < 10.0:
 			_guard_lock = true
 		vp.scaling_3d_mode = Game.scaling_mode()
-		vp.scaling_3d_scale = maxf(0.6, sc - 0.1)
+		vp.scaling_3d_scale = maxf(Game.minimum_3d_scale(), sc - 0.1)
 		_slow_t = 0.0
 		_guard_cool = 1.0
 		print("[guard] slow frames (%.1f ms, GPU %.1f ms), 3D resolution now %d%%" % [_avg_ms, _gpu_ms, int(round(vp.scaling_3d_scale * 100.0))])
