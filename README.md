@@ -66,10 +66,12 @@ Duel, Pure Race, Last Dash and Turbo Rush each keep separate records and offer t
 Choose your speed class and bot difficulty, then pick your driver and kart. Navigate with the arrow keys, D-pad, stick or mouse. Press Enter, Space or A to confirm and Esc, Backspace or B to go back. During a race, press F4 to toggle the speed meter and race strip.
 
 ## Download and play
-For the current beta, use the ZIP supplied with your test invitation. The [builds](builds) folder contains older builds.
+Download the beta built from [9d48a35](https://github.com/HU3YN/MannyKart/commit/9d48a35).
+
+[Mac with Apple Silicon (M1 or newer)](https://github.com/HU3YN/MannyKart/raw/refs/heads/main/builds/MannyKart-macOS.zip) · [Intel Mac](https://github.com/HU3YN/MannyKart/raw/refs/heads/main/builds/MannyKart-macOS-Intel.zip) · [Windows](https://github.com/HU3YN/MannyKart/raw/refs/heads/main/builds/MannyKart-Windows.zip) · [Checksums](builds/SHA256SUMS.txt)
 
 - **Windows** — Extract the entire ZIP before opening `MannyKart.exe`. The beta is unsigned.
-- **macOS** — Unzip in Finder and open `Manny Kart.app`. The universal build supports Apple Silicon and Intel. Apple has not notarized it, so macOS may block it.
+- **macOS** — Unzip in Finder and open `Manny Kart.app`. Choose the ZIP for your chip under About This Mac. Apple has not notarized it, so macOS may block it.
 - **First race** — Choose **Classic → Single Race**, select speed and bot difficulty, then pick your driver, vehicle, paint and course. Try Sunset Lagoon first. On integrated graphics, start with **Options → Graphics → Low**.
 
 If the game closes unexpectedly, include your build revision, OS, GPU, graphics setting and the last screen or course you saw. On Windows, copy the latest log from `%APPDATA%\Godot\app_userdata\Starlight Circuit\logs` before restarting. Review it for personal information before sharing.

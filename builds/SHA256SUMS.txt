@@ -1,0 +1,3 @@
+985f5d1f247f460848da8a348ce0e3ffa4b7d6cb28554c92a35f479b97db5cbb  MannyKart-Windows.zip
+aac9bca3e3a95037770b30df63bf3930ad800e6102ce4e53e0edcb3e455a83c1  MannyKart-macOS-Intel.zip
+3c058ce3e563a57606624cb478ebbe0f9b17b00b8bc781a6ef3908e5a81376d4  MannyKart-macOS.zip
