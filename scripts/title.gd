@@ -108,7 +108,7 @@ func _ready() -> void:
 	elif Game.title_shot and Game.shots_dir != "":
 		await get_tree().create_timer(1.5).timeout
 		get_viewport().get_texture().get_image().save_png(Game.shots_dir.path_join("title.png"))
-		get_tree().quit()
+		Game.request_quit()
 
 
 # ------------------------------------------------------------------ launch
@@ -835,7 +835,7 @@ func _screen_main() -> void:
 			"options": _goto("options")
 			"quit":
 				Game.save_settings()
-				get_tree().quit()
+				Game.request_quit()
 			_:
 				Game.mode = action
 				_goto("class")
@@ -2001,7 +2001,7 @@ func _run_menu_shots() -> void:
 			Game.mode = "single"
 			Game.track_index = 0
 	if not only.is_empty():
-		get_tree().quit()
+		Game.request_quit()
 		return
 	Game.preview_card(true)
 	await _snap_and_settle(1.2)
@@ -2043,7 +2043,7 @@ func _run_menu_shots() -> void:
 		await _shot("12_results_" + m)
 		hud.queue_free()
 	print("[menu-shots] done")
-	get_tree().quit()
+	Game.request_quit()
 
 
 ## Four made-up finishing orders that work for any number of racers.

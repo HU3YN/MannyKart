@@ -134,7 +134,7 @@ func _run() -> void:
 	await create_timer(0.5).timeout
 	print("[gp] after podium: screen=%s mode=%s" % [current_scene.screen, g.mode])
 	print("[gp] done")
-	quit(0 if passed and current_scene.screen == "main" else 1)
+	root.get_node("Game").request_quit(0 if passed and current_scene.screen == "main" else 1)
 
 
 func _finalize() -> void:

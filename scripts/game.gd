@@ -178,7 +178,38 @@ const SFX_DUCK := {"beep": [-4.0, 0.45], "go": [-7.0, 1.4], "final_lap": [-12.0,
 var _bus_base: Dictionary = {}
 
 
+var _quitting := false
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and is_inside_tree():
+		request_quit()
+
+
+func request_quit(code := 0) -> void:
+	if _quitting:
+		return
+	_quitting = true
+	# Defer until the current input or physics callback has finished.
+	_finish_quit.call_deferred(code)
+
+
+func _finish_quit(code: int) -> void:
+	var tree := get_tree()
+	tree.paused = true
+	for type in ["AudioStreamPlayer", "AudioStreamPlayer2D", "AudioStreamPlayer3D"]:
+		for player in tree.root.find_children("*", type, true, false):
+			player.stop()
+	# Allow the mixer to retire stopped voices before resource teardown.
+	# Fixed-FPS runs can advance many frames between two real mixer ticks.
+	var deadline := Time.get_ticks_msec() + 120
+	while Time.get_ticks_msec() < deadline:
+		await tree.process_frame
+	tree.quit(code)
+
+
 func _ready() -> void:
+	get_tree().auto_accept_quit = false
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_setup_input()
 	_setup_audio()
@@ -525,6 +556,8 @@ func get_sfx(sfx_name: String) -> AudioStream:
 
 
 func play_sfx(sfx_name: String, volume_db := 0.0, pitch := 1.0) -> void:
+	if _quitting:
+		return
 	var s: AudioStream = _sfx.get(sfx_name)
 	if s == null:
 		return
@@ -577,6 +610,8 @@ func duck_music(db: float, secs: float) -> void:
 
 ## Start a music loop, crossfading from whatever is playing.
 func play_music(music_name: String, volume_db := -6.0, fade := 0.8) -> void:
+	if _quitting:
+		return
 	if _music_name == music_name and _music.playing:
 		return
 	var path := music_path(music_name)

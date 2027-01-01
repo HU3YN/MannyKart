@@ -1,6 +1,6 @@
 extends SceneTree
 ## Run with godot --headless --path . -s tools/tracks/cover_check.gd
-## Exercise the real track picker, including the three-race Starway Cup.
+## Exercise the real track picker, including the four-race Starway Cup.
 
 var failures := 0
 
@@ -82,4 +82,4 @@ func _run() -> void:
 	_check(game.cup_tracks(game.cup_index) == [30, 31, 32, 33], "Incorrect Starway race order")
 	_check(game.cup_field.size() == 8, "Wrong GP field size")
 	print("cover_check: %d covers, %d failure(s)" % [covers.size(), failures])
-	quit(1 if failures else 0)
+	game.request_quit(1 if failures else 0)

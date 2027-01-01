@@ -90,4 +90,4 @@ func _run() -> void:
 	print("Esc again: paused=%s" % race.paused)
 	_check(not race.paused, "resume")
 	print("race_input_check: %d failure(s)" % failures)
-	quit(0 if failures == 0 else 1)
+	root.get_node("Game").request_quit(0 if failures == 0 else 1)

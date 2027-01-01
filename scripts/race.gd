@@ -512,7 +512,7 @@ func _perf_sample(delta: float) -> void:
 		for k in _perf_acc:
 			print("[perf] %s avg=%.1f" % [k, _perf_acc[k] / n * (1000.0 if k == "process_ms" else 1.0)])
 		print("[perf] nodes=%d" % get_tree().get_node_count())
-		get_tree().quit()
+		Game.request_quit()
 
 
 func _avg(a: PackedFloat32Array) -> float:
@@ -1455,16 +1455,16 @@ func _autotest(dt: float) -> void:
 			shot_index += 1
 	if Game.shots_dir != "" and shot_index >= shot_times.size() and not Game.title_shot:
 		print("[autotest] shots done")
-		get_tree().quit(0)
+		Game.request_quit(0)
 		return
 	if results_shown and state_t > 4.5:
 		if Game.shots_dir != "":
 			_save_shot("results")
 		print("[autotest] done")
-		get_tree().quit(0)
+		Game.request_quit(0)
 	if race_time > 600.0:
 		print("[autotest] TIMEOUT: race did not finish in 10 minutes")
-		get_tree().quit(1)
+		Game.request_quit(1)
 
 
 func _save_shot(shot_name: String) -> void:
