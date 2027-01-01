@@ -108,7 +108,7 @@ func _run() -> void:
 	_p("Held Down 1.0s from %d (repeats)" % s0)
 	# Check each visible group and return focus, including both navigation routes.
 	var classic := ["gp", "single", "time_trial", "options", "quit"]
-	var arcade := ["duel", "pure", "sprint", "turbo", "options", "quit"]
+	var arcade := ["elimination", "free_drive", "duel", "pure", "sprint", "turbo", "options", "quit"]
 	var action := func(card): return card[0]
 	menu._select(0)
 	for group in [classic, arcade]:
@@ -128,6 +128,10 @@ func _run() -> void:
 			if menu.screen != "main" or menu.sel != i or menu.main_entries.map(action) != group:
 				_finish(false)
 				return
+	await _tap(KEY_LEFT)  # Turbo Rush to Last Dash in the left column
+	if menu.sel != arcade.find("sprint"):
+		_finish(false)
+		return
 	await _tap(KEY_LEFT)
 	if menu.main_entries.map(action) != classic:
 		_finish(false)
@@ -268,7 +272,7 @@ func _finish(ok: bool) -> void:
 	if not ok:
 		push_error("Menu flow failed on %s at row %d" % [menu.screen, menu.sel])
 	print("[menu] done")
-	quit(0 if ok else 1)
+	root.get_node("Game").request_quit(0 if ok else 1)
 
 
 func _finalize() -> void:

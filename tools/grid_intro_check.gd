@@ -70,4 +70,4 @@ func _run() -> void:
 		_check(race.camera.position.is_equal_approx(race._chase_pose()[0]), "Chase discontinuity")
 		print("[grid] ", title.course, " / ", title.ride, " / ", race.karts.size(), " entrants")
 	print("[grid] %d failure(s)" % failures)
-	quit(int(failures > 0))
+	root.get_node("Game").request_quit(int(failures > 0))

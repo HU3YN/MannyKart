@@ -84,4 +84,4 @@ func _run() -> void:
 			_check(entries.size() == 8 and entries[1].value.begins_with("EST") and board.note != "", "Missing estimate")
 		print("[finish] ", board.mode, " / ", board.driver, " / ", entries.size(), " rows")
 	print("[finish] %d failure(s)" % failures)
-	quit(int(failures > 0))
+	root.get_node("Game").request_quit(int(failures > 0))
