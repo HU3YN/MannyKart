@@ -116,7 +116,11 @@ Tracks: the Manny Cup has Sunset Lagoon (tropical island), Redrock Canyon (deser
 Crossings on the Horizons courses: jumps and cannons launch you over a gap (steer in the air to line up the rings for extra speed and a landing boost); glides open a glider over your kart (fly through the three rings, then hold brake to dive for speed); underwater sections slow you down and make the kart slide more.
 
 ## Smoothness
-The game starts on the High graphics preset (Options > Graphics: Low / High / Ultra). If a race drops below about 50 fps, it lowers the 3D resolution in small steps (down to 60%, upscaled with AMD FSR) and raises it again when there is headroom. Press F3 during a race to see fps and the current 3D resolution.
+On a base Apple M1, try **High** with **3D resolution cap → Auto**. The game limits 3D rendering to about 1.6 million pixels on High or 1 million on Low at typical Retina resolutions. Ultra keeps the full resolution available. The HUD and menus stay at display resolution.
+
+For a weaker GPU, start with **Low**, set **3D resolution cap** to **720p** and turn **Sun shadows** off. Try **540p** for more headroom. A cap limits the height of the 3D image, so it never forces the game to render above the preset. Return to **Auto** to remove the manual cap.
+
+The game starts on the High graphics preset (Options > Graphics: Low / High / Ultra). If a race drops below about 50 fps, it lowers the 3D resolution in small steps (normally down to 60%, lower on high-resolution displays with an M1 or a manual cap) and raises it again when there is headroom. Press F3 during a race to see fps and the current 3D resolution.
 
 On a laptop with built-in graphics (Intel Iris, UHD and the like), the game switches to a lighter path by itself: shorter scenery draw distance, a smaller shadow map, earlier model detail levels and no full-screen lens or boost blur, and it starts at 85% 3D resolution on High (70% on Low). For the smoothest play there, pick **Low**. On Intel Iris Plus and UHD graphics under Windows, the game draws through Direct3D (ANGLE) instead of Intel's OpenGL driver, which is unreliable with older driver versions. Updating the Intel graphics driver also helps.
 

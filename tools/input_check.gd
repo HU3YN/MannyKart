@@ -90,6 +90,8 @@ func _run() -> void:
 	g.kart_chassis = ""
 	g.kart_paint = -1
 	g.laps = 1
+	g.height_limit = 0
+	g.sun_shadows = true
 	g.menu_screen = ""
 	change_scene_to_file("res://scenes/title.tscn")
 	await _wait_menu()
@@ -161,6 +163,17 @@ func _run() -> void:
 	print("[menu] Right on Laps: %d -> %d" % [laps0, g.laps])
 	await _tap(KEY_LEFT)
 	print("[menu] Left on Laps: -> %d" % g.laps)
+	menu._select(menu.OPT_ROWS.find("3D resolution cap"))
+	await _tap(KEY_RIGHT)
+	await _tap(KEY_RIGHT)
+	await _tap(KEY_DOWN)
+	await _tap(KEY_LEFT)
+	g.height_limit = 0
+	g.sun_shadows = true
+	g.load_settings()
+	if g.HEIGHT_LIMITS[g.height_limit] != 720 or g.sun_shadows or menu.stage.sun.shadow_enabled:
+		_finish(false)
+		return
 	await _tap(KEY_ESCAPE)
 	_p("Esc from Options")
 	await _tap(KEY_ESCAPE)
@@ -264,7 +277,8 @@ func _run() -> void:
 	print("[race] player=%s chassis=%s paint=%s stats=%s" % [p.display_name, p.char_data.get("chassis"), (p.char_data["kart"] as Color).to_html(false), p.stats])
 	var ok: bool = p.char_data.kart == g.PAINTS[paint] and p.char_data.chassis == chassis
 	ok = ok and g.track_index == course and race.karts.size() == 8
-	print("[race] vehicle, paint, course and field match: ", ok)
+	ok = ok and not race.sun.shadow_enabled and root.scaling_3d_scale * root.size.y <= 721.
+	print("[race] vehicle, paint, course, field and graphics match: ", ok)
 	_finish(ok)
 
 
