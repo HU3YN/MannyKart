@@ -1,18 +1,43 @@
 # Manny Kart
 
-Race through 32 courses, survive the 24-kart Elimination or hunt for stars in Free Drive. Manny Kart is an original arcade kart racer for Windows and macOS, built with Godot 4.7. Pair any of the 32 drivers with one of 15 vehicles.
+**32 drivers · 15 vehicles · 32 courses · 9 modes**
 
-Manny Manifold leads the opening lap on a fresh install. Returning players keep their driver, garage favorites, photos and records in the original Starlight Circuit save folder.
+Race a four-round Grand Prix, fight your way from eighth to first in Last Dash, or leave the starting grid behind and hunt for 12 stars in Free Drive.
 
-![Manny Kart title, modes, course selection and loading screen](tools/opening/manny.jpg)
+## Download the desktop beta
 
-## Choose your racer
+Choose your platform below. On a Mac, open **Apple menu → About This Mac** and check the chip or processor.
 
-The top two rows hold the 16 All Stars. In the third row, meet Remy the seaplane pilot, Lumi the snowy owl, Bram the stag and Zuzu the red panda alongside Pip, Mochi, Rook and Sol. The original eight racers complete the grid.
+| Platform | Download | How to start |
+| --- | --- | --- |
+| Mac with Apple Silicon (M1 or newer) | [Apple Silicon ZIP](https://github.com/HU3YN/MannyKart/raw/refs/heads/main/builds/MannyKart-macOS.zip) | Unzip in Finder and open `Manny Kart.app`. |
+| Mac with Intel processor | [Intel ZIP](https://github.com/HU3YN/MannyKart/raw/refs/heads/main/builds/MannyKart-macOS-Intel.zip) | Unzip in Finder and open `Manny Kart.app`. |
+| Windows | [Windows ZIP](https://github.com/HU3YN/MannyKart/raw/refs/heads/main/builds/MannyKart-Windows.zip) | Extract the entire ZIP and open `MannyKart.exe`. |
+
+The Windows beta is unsigned. Apple has not notarized the Mac apps, so macOS may block them. [Source revision](https://github.com/HU3YN/MannyKart/commit/9d48a35) · [SHA-256 checksums](builds/SHA256SUMS.txt)
+
+**First race** — Choose **Classic → Single Race**, pick a speed and bot difficulty, then choose a driver and vehicle. Try Sunset Lagoon. Hold **W** to accelerate, steer with **A / D**, hold **Space** through a turn and release to boost.
+
+[Controls](#controls) · [Race modes](#race-modes) · [Laptop settings](#laptop-settings) · [Build from source](#open-or-rebuild-the-project)
+
+![Manny Manifold leads the pack on the title screen](docs/screenshots/title.jpg)
+
+## What's new in this beta
+
+- **Drivers** — All 32 portraits have been refreshed. The 16 original drivers have new expressions and silhouettes. Look for the plain caps on Manny and Lou, the revised royal faces and Boo floating above the seat.
+- **Garage** — Drivers now wrap their gloves around the steering wheel or handlebars. Try the same racer in a roadster and on a bike to see the difference.
+- **Laptop graphics** — A new 3D resolution cap and separate sun shadow switch let you reduce rendering work while keeping menus and the HUD sharp. Auto adjusts for Retina displays on the base M1.
+- **Quitting** — The game now stops audio before closing from the menu or window.
+
+![Driver selection with all 32 updated portraits and the selected racer in a kart](docs/screenshots/drivers.jpg)
+
+Manny Manifold is selected on a fresh install. The top two rows hold the 16 All Stars. In the third row, meet Remy the seaplane pilot, Lumi the snowy owl, Bram the stag and Zuzu the red panda alongside Pip, Mochi, Rook and Sol. The original eight racers complete the grid.
 
 Select a driver to see their full name, signature kart and stats. Changing drivers brings up their default vehicle with its saved favorite or the driver's signature setup.
 
 ## Build your ride
+
+![Garage vehicle selection and kart preview](docs/screenshots/garage.jpg)
 
 In the garage, compare the three original karts with the Pocket Pop microcar, Mistral roadster, Comet GP, Nightfall supercar, Stingray speedster, Switchback rally car, Sandstorm desert racer, Big Stomp monster truck and Long Haul semi. Try the Vortex sport bike, Wildcat dirt bike or Outlaw chopper to lean through corners. The colours under each vehicle name show its handling class. Drag over the preview, press Q or E, or use the right stick to rotate it. Click **Front**, **Side** or **Rear** to inspect the model, or cycle through the views with C or the left face button.
 
@@ -45,15 +70,24 @@ Select **Open folder** after saving to see the PNG at the game's current render 
 
 ## Pick a destination
 
+![Course cards and route previews on the track selection screen](docs/screenshots/courses.jpg)
+
 Click a dot under the cup name to jump to a cup, or move left or right at the edge of the grid. Each card shows a view from the course, its outline and the special sections along the route.
 
 Click **Preview**, press V or click the right stick to inspect a course full screen. The route highlights glides in mint, jumps in orange, dives in blue and cannons in pink. Browse the cup with the arrows or mouse wheel. Press Esc or B to return to the grid, or Enter or A to race. Grand Prix always starts with the first round.
 
-The main menu has two tabs. **Classic** holds Grand Prix, Single Race and Time Trial. **Arcade** holds Elimination, Free Drive, Duel, Pure Race, Last Dash and Turbo Rush.
+## Race modes
+
+### Classic
 
 - **Single Race** pits you against seven rivals on any course.
 - **Grand Prix** awards points across a cup of four races. Where you finish a race is where you start the next one. The Starway Cup runs past the koi and underwater gates of Koi Gardens, through the two cannons of Orbit Arcade, then past the seaplanes and seaside hotels of Aurelia Bay and beneath the lanterns of Moonpetal Lake.
 - **Time Trial** lets you chase your best lap without other karts.
+
+### Arcade
+
+![Arcade menu with six race modes](docs/screenshots/arcade.jpg)
+
 - **Duel** lets you choose one of the other 31 drivers as your computer-controlled rival. Pick your driver first, then choose your opponent. Item boxes are active.
 - **Pure Race** puts eight karts on the grid without item boxes. Drift boosts, boost pads and rings still work.
 - **Last Dash** starts you in eighth with one lap to take the lead. The game restores your usual lap count when you leave.
@@ -64,20 +98,6 @@ The main menu has two tabs. **Classic** holds Grand Prix, Single Race and Time T
 Duel, Pure Race, Last Dash and Turbo Rush each keep separate records and offer the same 32 courses as Single Race.
 
 Choose your speed class and bot difficulty, then pick your driver and kart. Navigate with the arrow keys, D-pad, stick or mouse. Press Enter, Space or A to confirm and Esc, Backspace or B to go back. During a race, press F4 to toggle the speed meter and race strip.
-
-## Download and play
-Download the beta built from [9d48a35](https://github.com/HU3YN/MannyKart/commit/9d48a35).
-
-[Mac with Apple Silicon (M1 or newer)](https://github.com/HU3YN/MannyKart/raw/refs/heads/main/builds/MannyKart-macOS.zip) · [Intel Mac](https://github.com/HU3YN/MannyKart/raw/refs/heads/main/builds/MannyKart-macOS-Intel.zip) · [Windows](https://github.com/HU3YN/MannyKart/raw/refs/heads/main/builds/MannyKart-Windows.zip) · [Checksums](builds/SHA256SUMS.txt)
-
-- **Windows** — Extract the entire ZIP before opening `MannyKart.exe`. The beta is unsigned.
-- **macOS** — Unzip in Finder and open `Manny Kart.app`. Choose the ZIP for your chip under About This Mac. Apple has not notarized it, so macOS may block it.
-- **First race** — Choose **Classic → Single Race**, select speed and bot difficulty, then pick your driver, vehicle, paint and course. Try Sunset Lagoon first. On integrated graphics, start with **Options → Graphics → Low**.
-
-If the game closes unexpectedly, include your build revision, OS, GPU, graphics setting and the last screen or course you saw. On Windows, copy the latest log from `%APPDATA%\Godot\app_userdata\Starlight Circuit\logs` before restarting. Review it for personal information before sharing.
-
-## Play (Windows)
-Double-click `MannyKart.exe`. No install needed. Settings and best times are saved in `%APPDATA%\Godot\app_userdata\Starlight Circuit`.
 
 ## Controls
 | Action | Keyboard | Gamepad |
@@ -94,7 +114,7 @@ Double-click `MannyKart.exe`. No install needed. Settings and best times are sav
 
 The pre-race camera shows the course and your chosen driver and vehicle. Press accelerate or confirm after the first half-second to skip straight to the countdown.
 
-Drift tips: hold drift while turning. Sparks go green, then pink, then gold; release for a bigger boost each time. Press accelerate just as the last countdown number disappears for a rocket start.
+Hold drift while turning. Sparks go green, then pink, then gold. Each stage gives a bigger boost when you release. Press accelerate just as the last countdown number disappears for a rocket start.
 
 ### Item boxes
 
@@ -117,14 +137,30 @@ Tracks: the Manny Cup has Sunset Lagoon (tropical island), Redrock Canyon (deser
 
 Crossings on the Horizons courses: jumps and cannons launch you over a gap (steer in the air to line up the rings for extra speed and a landing boost); glides open a glider over your kart (fly through the three rings, then hold brake to dive for speed); underwater sections slow you down and make the kart slide more.
 
-## Smoothness
-On a base Apple M1, try **High** with **3D resolution cap → Auto**. The game limits 3D rendering to about 1.6 million pixels on High or 1 million on Low at typical Retina resolutions. Ultra keeps the full resolution available. The HUD and menus stay at display resolution.
+## Laptop settings
 
-For a weaker GPU, start with **Low**, set **3D resolution cap** to **720p** and turn **Sun shadows** off. Try **540p** for more headroom. A cap limits the height of the 3D image, so it never forces the game to render above the preset. Return to **Auto** to remove the manual cap.
+Open **Options** and use **Graphics**, **3D resolution cap** and **Sun shadows**. Press **F3** during a race to check the frame rate and current 3D resolution.
 
-The game starts on the High graphics preset (Options > Graphics: Low / High / Ultra). If a race drops below about 50 fps, it lowers the 3D resolution in small steps (normally down to 60%, lower on high-resolution displays with an M1 or a manual cap) and raises it again when there is headroom. Press F3 during a race to see fps and the current 3D resolution.
+| Starting point | Graphics | 3D resolution cap | Sun shadows |
+| --- | --- | --- | --- |
+| Base M1 with Retina display | High | Auto | On |
+| Older laptop or integrated GPU | Low | 720p | Off |
+| Still dropping frames | Low | 540p | Off |
 
-On a laptop with built-in graphics (Intel Iris, UHD and the like), the game switches to a lighter path by itself: shorter scenery draw distance, a smaller shadow map, earlier model detail levels and no full-screen lens or boost blur, and it starts at 85% 3D resolution on High (70% on Low). For the smoothest play there, pick **Low**. On Intel Iris Plus and UHD graphics under Windows, the game draws through Direct3D (ANGLE) instead of Intel's OpenGL driver, which is unreliable with older driver versions. Updating the Intel graphics driver also helps.
+![Options showing Low graphics, a 720p cap and sun shadows off](docs/screenshots/options.jpg)
+
+Auto lets the game adjust 3D resolution as you race. On a base M1 at typical Retina resolutions, High targets at most about 1.6 million pixels and Low about 1 million. Ultra allows full resolution. Manual caps of 540p, 720p, 900p and 1080p set a maximum height. The game can still render below that cap when the frame rate drops.
+
+On supported Intel integrated graphics, the game automatically shortens scenery draw distance, reduces shadow detail and disables lens and boost blur. On Windows, Intel Iris Plus and UHD graphics use Direct3D through ANGLE.
+
+## Saves and feedback
+
+Returning players keep their driver, garage favorites, photos and records in the original Starlight Circuit save folder.
+
+- Windows — `%APPDATA%\Godot\app_userdata\Starlight Circuit`
+- macOS — `~/Library/Application Support/Godot/app_userdata/Starlight Circuit`
+
+If the game closes unexpectedly, include your build revision, OS, GPU, graphics setting and the last screen or course you saw. On Windows, copy the latest log from `%APPDATA%\Godot\app_userdata\Starlight Circuit\logs` before restarting. Review it for personal information before sharing.
 
 ## Open or rebuild the project
 1. Install Godot 4.7 (standard, not .NET) from godotengine.org.
@@ -133,5 +169,5 @@ On a laptop with built-in graphics (Intel Iris, UHD and the like), the game swit
 
 Command line (for testing): `MannyKart.exe -- --track=3 --char=2 --laps=1`
 
-## Everything is original
-Every model, track, texture, shader, sound and music track is generated by code in this project. Fonts include Changa One Italic, Rubik, Saira, Lilita One and Fredoka (SIL Open Font License 1.1). See LICENSES.md.
+## Credits and licenses
+Manny Kart uses Godot 4.7.2. Fonts include Changa One Italic, Rubik, Saira, Lilita One and Fredoka (SIL Open Font License 1.1). See [LICENSES.md](LICENSES.md).
